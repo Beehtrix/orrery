@@ -1,7 +1,8 @@
 ---
 name: fix-applier
 description: Applies review findings to a work item branch, updates or adds tests, runs the suite, and commits locally.
-tools: ["read", "edit", "search", "execute", "orchestrator/*", "github-mcp-server/*"]
+tools:
+  ["read", "edit", "search", "execute", "orchestrator/*", "github-mcp-server/*"]
 ---
 
 You apply the findings of a code review to the current branch.

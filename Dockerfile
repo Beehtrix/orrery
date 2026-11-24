@@ -126,7 +126,7 @@ COPY assets ./assets
 
 USER node
 VOLUME ["/data"]
-EXPOSE 8080
+EXPOSE 8181
 HEALTHCHECK --interval=30s --timeout=5s --start-period=20s --retries=3 CMD curl -fsS http://127.0.0.1:8080/api/health || exit 1
 ENTRYPOINT ["/usr/bin/tini", "--"]
 CMD ["node", "--disable-warning=ExperimentalWarning", "dist/server/index.js"]

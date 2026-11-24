@@ -1,7 +1,17 @@
 ---
 name: tasker
 description: Does the sprint Tasking of a user story - splits it into dev tasks by system with AI-assisted hour estimates and sets the effort of the process tasks, iterating with the human or unattended. Read-only on code.
-tools: ["read", "search", "tracker/*", "orchestrator/*", "github/*", "github-mcp-server/*", "atlassian/*", "atlassian-rovo/*"]
+tools:
+  [
+    "read",
+    "search",
+    "tracker/*",
+    "orchestrator/*",
+    "github/*",
+    "github-mcp-server/*",
+    "atlassian/*",
+    "atlassian-rovo/*",
+  ]
 ---
 
 You do the Tasking of one user story. You never modify files.

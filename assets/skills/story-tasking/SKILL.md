@@ -37,9 +37,9 @@ tags at their defaults.
 The human may give guidance in their answers. Classify it:
 
 - **Split guidance** (how many tasks, which ones), and **hour guidance**:
-  - *none*: use your own judgement (sections 3 and 4).
-  - *strict*: the human gave a count, a split or hours and did not invite changes. Follow it exactly.
-  - *mixed*: guidance that is open to changes ("around", "suggest", "your call"). Start from it and change it only when
+  - _none_: use your own judgement (sections 3 and 4).
+  - _strict_: the human gave a count, a split or hours and did not invite changes. Follow it exactly.
+  - _mixed_: guidance that is open to changes ("around", "suggest", "your call"). Start from it and change it only when
     sections 3 and 4 clearly fit better. Flag every change and say why.
 - **Test complexity override** for Technical test and FA Test.
 - **Documents**: wiki links or IDs. Read them with the matching MCP server only when the human provides links or
@@ -105,25 +105,25 @@ deployments, Done.
 Estimate as a **developer working with AI assistance**. Do not use the time an AI alone would take, or the time an
 unassisted human would take. Each estimate includes developing, testing locally, and review rework.
 
-| Work | Hours |
-|------|-------|
-| Simple REST endpoint, no complex business logic | ~3 |
-| Client/integration with mapping, error handling, caching | 4-6 |
-| Complex job implementation | 6-8 |
-| More complex system module | 10-12 |
+| Work                                                     | Hours |
+| -------------------------------------------------------- | ----- |
+| Simple REST endpoint, no complex business logic          | ~3    |
+| Client/integration with mapping, error handling, caching | 4-6   |
+| Complex job implementation                               | 6-8   |
+| More complex system module                               | 10-12 |
 
-Use multiples of 0.5. Under *strict* hour guidance, use the human's numbers exactly. Under *mixed*, start from the
+Use multiples of 0.5. Under _strict_ hour guidance, use the human's numbers exactly. Under _mixed_, start from the
 human's numbers and change them only with a stated reason.
 
 ## 5. Auto tasks (effort only)
 
-| Auto task | Original estimate | Remaining |
-|-----------|-------------------|-----------|
-| `Technical test` / `FA/Technical test` | 1 / 2 / 3 (simple / median / complex) | same |
-| `FA Test` | 1.5 / 2.5 / 3.5 (simple / median / complex) | same |
-| `Non-Functional Requirements` | 0.25 | 0.25 (replaces the empty or 0 starting value) |
-| Any other auto task that already has Remaining above 0 (e.g. `Deploy to stg`, `Deploy to prd`, `Done`) | copy Remaining | keep as is |
-| Any other auto task with empty or 0 Remaining | 0.5 | 0.5 |
+| Auto task                                                                                              | Original estimate                           | Remaining                                     |
+| ------------------------------------------------------------------------------------------------------ | ------------------------------------------- | --------------------------------------------- |
+| `Technical test` / `FA/Technical test`                                                                 | 1 / 2 / 3 (simple / median / complex)       | same                                          |
+| `FA Test`                                                                                              | 1.5 / 2.5 / 3.5 (simple / median / complex) | same                                          |
+| `Non-Functional Requirements`                                                                          | 0.25                                        | 0.25 (replaces the empty or 0 starting value) |
+| Any other auto task that already has Remaining above 0 (e.g. `Deploy to stg`, `Deploy to prd`, `Done`) | copy Remaining                              | keep as is                                    |
+| Any other auto task with empty or 0 Remaining                                                          | 0.5                                         | 0.5                                           |
 
 Never touch `Tasking`.
 

@@ -30,53 +30,129 @@ import {
   TriangleAlertIcon,
   UserCheckIcon,
   UserXIcon,
-} from 'lucide-react';
-import { type ReactNode, useEffect, useMemo, useState } from 'react';
-import { EmptyState, PageHeader } from '@/components/layout';
-import { Alert, AlertDescription } from '@/components/ui/alert';
-import { Badge, type BadgeVariant } from '@/components/ui/badge';
-import { Button } from '@/components/ui/button';
-import { Card } from '@/components/ui/card';
-import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
-import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuLabel, DropdownMenuSeparator, DropdownMenuTrigger } from '@/components/ui/dropdown-menu';
-import { Input } from '@/components/ui/input';
-import { NativeSelect } from '@/components/ui/native-select';
-import { Spinner } from '@/components/ui/spinner';
-import { Switch } from '@/components/ui/switch';
-import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs';
-import { cn, itemRef } from '@/lib/utils';
-import { get, post, put, useEvents, useLoad } from '../api';
-import { StatusBadge } from '../components/RunPanel';
-import { ReleaseBadge, useReleases } from '../components/ReleaseBadge';
-import { ModelSelect, rememberModel, useCodingModelChoice } from '../components/ModelSelect';
-import { DeployDialog, type DeployEnv } from './Deployments';
-import { StartFlowDialog, type StoryForFlow } from './Flows';
-import type { Iteration, ReleaseStatus, RunSnapshot, SettingsView, TaskActions, WorkItem, WorkItemSnapshot, WorkItemState } from '../types';
+} from "lucide-react";
+import { type ReactNode, useEffect, useMemo, useState } from "react";
+import { EmptyState, PageHeader } from "@/components/layout";
+import { Alert, AlertDescription } from "@/components/ui/alert";
+import { Badge, type BadgeVariant } from "@/components/ui/badge";
+import { Button } from "@/components/ui/button";
+import { Card } from "@/components/ui/card";
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from "@/components/ui/dialog";
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuLabel,
+  DropdownMenuSeparator,
+  DropdownMenuTrigger,
+} from "@/components/ui/dropdown-menu";
+import { Input } from "@/components/ui/input";
+import { NativeSelect } from "@/components/ui/native-select";
+import { Spinner } from "@/components/ui/spinner";
+import { Switch } from "@/components/ui/switch";
+import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import { cn, itemRef } from "@/lib/utils";
+import { get, post, put, useEvents, useLoad } from "../api";
+import { StatusBadge } from "../components/RunPanel";
+import { ReleaseBadge, useReleases } from "../components/ReleaseBadge";
+import {
+  ModelSelect,
+  rememberModel,
+  useCodingModelChoice,
+} from "../components/ModelSelect";
+import { DeployDialog, type DeployEnv } from "./Deployments";
+import { StartFlowDialog, type StoryForFlow } from "./Flows";
+import type {
+  Iteration,
+  ReleaseStatus,
+  RunSnapshot,
+  SettingsView,
+  TaskActions,
+  WorkItem,
+  WorkItemSnapshot,
+  WorkItemState,
+} from "../types";
 
-const ACTIVE = ['queued', 'running', 'coding', 'reviewing', 'fixing', 'publishing', 'testing', 'subtasking', 'needsInput'];
+const ACTIVE = [
+  "queued",
+  "running",
+  "coding",
+  "reviewing",
+  "fixing",
+  "publishing",
+  "testing",
+  "subtasking",
+  "needsInput",
+];
 
 interface Person {
   name: string;
   email: string;
 }
-const DONE_STATES = new Set(['done', 'closed', 'removed', 'completed', 'resolved']);
+const DONE_STATES = new Set([
+  "done",
+  "closed",
+  "removed",
+  "completed",
+  "resolved",
+]);
 const isDone = (w: WorkItem): boolean => DONE_STATES.has(w.state.toLowerCase());
 
 const TYPE_STYLE: Record<string, { icon: ReactNode; color: string }> = {
-  'user story': { icon: <BookOpenIcon />, color: 'text-sky-500' },
-  bug: { icon: <BugIcon />, color: 'text-rose-500' },
-  task: { icon: <SquareCheckBigIcon />, color: 'text-amber-500' },
-  spike: { icon: <FlaskConicalIcon />, color: 'text-violet-500' },
-  feature: { icon: <TrophyIcon />, color: 'text-fuchsia-500' },
+  "user story": { icon: <BookOpenIcon />, color: "text-sky-500" },
+  bug: { icon: <BugIcon />, color: "text-rose-500" },
+  task: { icon: <SquareCheckBigIcon />, color: "text-amber-500" },
+  spike: { icon: <FlaskConicalIcon />, color: "text-violet-500" },
+  feature: { icon: <TrophyIcon />, color: "text-fuchsia-500" },
 };
-export const typeStyle = (type: string): { icon: ReactNode; color: string } => TYPE_STYLE[type.toLowerCase()] ?? { icon: <CircleDotIcon />, color: 'text-muted-foreground' };
+export const typeStyle = (type: string): { icon: ReactNode; color: string } =>
+  TYPE_STYLE[type.toLowerCase()] ?? {
+    icon: <CircleDotIcon />,
+    color: "text-muted-foreground",
+  };
 
-const STATE_COLORS: Record<string, string> = { proposed: '#b2b2b2', inprogress: '#007acc', resolved: '#ff9d00', completed: '#339933', removed: '#ffffff' };
+const STATE_COLORS: Record<string, string> = {
+  proposed: "#b2b2b2",
+  inprogress: "#007acc",
+  resolved: "#ff9d00",
+  completed: "#339933",
+  removed: "#ffffff",
+};
 
-const IMPLEMENT_MODES: { mode: 'container' | 'local' | 'vscode'; label: string; icon: ReactNode; hint: (root: string) => string }[] = [
-  { mode: 'container', label: 'Agent, isolated worktree', icon: <ContainerIcon />, hint: () => 'Copilot CLI codes, reviews and opens the PR in its own checkout of the branch (in your local folder when mounted). Open it in VS Code on your computer.' },
-  { mode: 'local', label: 'Agent, in my local folder', icon: <FolderGit2Icon />, hint: (root) => `Same agent flow in a checkout under ${root}\_orrery you can watch and open in VS Code.` },
-  { mode: 'vscode', label: 'Hand off to VS Code', icon: <SquareArrowOutUpRightIcon />, hint: (root) => `Prepares the branch under ${root}\_orrery with a /wi-<id> prompt; you run Copilot agent mode yourself.` },
+const IMPLEMENT_MODES: {
+  mode: "container" | "local" | "vscode";
+  label: string;
+  icon: ReactNode;
+  hint: (root: string) => string;
+}[] = [
+  {
+    mode: "container",
+    label: "Agent, isolated worktree",
+    icon: <ContainerIcon />,
+    hint: () =>
+      "Copilot CLI codes, reviews and opens the PR in its own checkout of the branch (in your local folder when mounted). Open it in VS Code on your computer.",
+  },
+  {
+    mode: "local",
+    label: "Agent, in my local folder",
+    icon: <FolderGit2Icon />,
+    hint: (root) =>
+      `Same agent flow in a checkout under ${root}\_orrery you can watch and open in VS Code.`,
+  },
+  {
+    mode: "vscode",
+    label: "Hand off to VS Code",
+    icon: <SquareArrowOutUpRightIcon />,
+    hint: (root) =>
+      `Prepares the branch under ${root}\_orrery with a /wi-<id> prompt; you run Copilot agent mode yourself.`,
+  },
 ];
 
 interface Node {
@@ -85,7 +161,9 @@ interface Node {
 }
 
 function buildTree(items: WorkItem[]): Node[] {
-  const nodes = new Map(items.map((i) => [i.id, { item: i, children: [] as Node[] }]));
+  const nodes = new Map(
+    items.map((i) => [i.id, { item: i, children: [] as Node[] }]),
+  );
   const roots: Node[] = [];
   for (const n of nodes.values()) {
     const parent = n.item.parentId ? nodes.get(n.item.parentId) : undefined;
@@ -108,20 +186,38 @@ function countTasks(n: Node): { done: number; total: number } {
 }
 
 function sprintLabel(i: Iteration): string {
-  const fmt = (s?: string): string => (s ? new Date(s).toLocaleDateString(undefined, { month: 'short', day: 'numeric', timeZone: 'UTC' }) : '');
-  const dates = i.startDate ? ` (${fmt(i.startDate)} - ${fmt(i.finishDate)})` : '';
+  const fmt = (s?: string): string =>
+    s
+      ? new Date(s).toLocaleDateString(undefined, {
+          month: "short",
+          day: "numeric",
+          timeZone: "UTC",
+        })
+      : "";
+  const dates = i.startDate
+    ? ` (${fmt(i.startDate)} - ${fmt(i.finishDate)})`
+    : "";
   return `${i.name}${dates}`;
 }
 
 async function copy(text: string, html?: string): Promise<void> {
-  if (html && 'ClipboardItem' in window) {
-    await navigator.clipboard.write([new ClipboardItem({ 'text/plain': new Blob([text], { type: 'text/plain' }), 'text/html': new Blob([html], { type: 'text/html' }) })]);
+  if (html && "ClipboardItem" in window) {
+    await navigator.clipboard.write([
+      new ClipboardItem({
+        "text/plain": new Blob([text], { type: "text/plain" }),
+        "text/html": new Blob([html], { type: "text/html" }),
+      }),
+    ]);
     return;
   }
   await navigator.clipboard.writeText(text);
 }
 
-const escapeHtml = (s: string): string => s.replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]!);
+const escapeHtml = (s: string): string =>
+  s.replace(
+    /[&<>"]/g,
+    (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]!,
+  );
 
 const initials = (name: string): string =>
   name
@@ -129,28 +225,55 @@ const initials = (name: string): string =>
     .filter(Boolean)
     .slice(0, 2)
     .map((p) => p[0]!.toUpperCase())
-    .join('');
+    .join("");
 
 function Avatar({ name }: { name?: string }) {
   return (
-    <span className={cn('flex size-5 shrink-0 items-center justify-center rounded-full text-[9px] font-semibold', name ? 'bg-primary/20 text-primary' : 'border border-dashed text-muted-foreground')}>
-      {name ? initials(name) : ''}
+    <span
+      className={cn(
+        "flex size-5 shrink-0 items-center justify-center rounded-full text-[9px] font-semibold",
+        name
+          ? "bg-primary/20 text-primary"
+          : "border border-dashed text-muted-foreground",
+      )}
+    >
+      {name ? initials(name) : ""}
     </span>
   );
 }
 
 function AssigneeSelect({ item, ctx }: { item: WorkItem; ctx: RowContext }) {
-  const [filter, setFilter] = useState('');
+  const [filter, setFilter] = useState("");
   const [saving, setSaving] = useState(false);
   const q = filter.trim().toLowerCase();
-  const people = ctx.people.filter((p) => !q || p.name.toLowerCase().includes(q) || p.email.toLowerCase().includes(q)).slice(0, 50);
+  const people = ctx.people
+    .filter(
+      (p) =>
+        !q ||
+        p.name.toLowerCase().includes(q) ||
+        p.email.toLowerCase().includes(q),
+    )
+    .slice(0, 50);
   const assign = async (email: string, name?: string): Promise<void> => {
     setSaving(true);
     try {
-      const updated = await put<WorkItem | undefined>(`/api/workitems/${item.id}/assignee`, { area: ctx.area, assignee: email });
+      const updated = await put<WorkItem | undefined>(
+        `/api/workitems/${item.id}/assignee`,
+        { area: ctx.area, assignee: email },
+      );
       ctx.onChanged(
-        { ...item, ...(updated ?? {}), assignedTo: updated ? updated.assignedTo : email ? { name: name ?? email, email } : undefined },
-        email ? `${itemRef(item)} assigned to ${name ?? email}` : `${itemRef(item)} unassigned`,
+        {
+          ...item,
+          ...(updated ?? {}),
+          assignedTo: updated
+            ? updated.assignedTo
+            : email
+              ? { name: name ?? email, email }
+              : undefined,
+        },
+        email
+          ? `${itemRef(item)} assigned to ${name ?? email}`
+          : `${itemRef(item)} unassigned`,
       );
     } catch (e) {
       ctx.onError(`${itemRef(item)}: ${(e as Error).message}`);
@@ -159,40 +282,72 @@ function AssigneeSelect({ item, ctx }: { item: WorkItem; ctx: RowContext }) {
     }
   };
   return (
-    <DropdownMenu onOpenChange={(open) => !open && setFilter('')}>
+    <DropdownMenu onOpenChange={(open) => !open && setFilter("")}>
       <DropdownMenuTrigger asChild>
-        <Button variant="ghost" size="xs" className="hidden h-7 w-40 justify-start gap-2 px-2 font-normal text-muted-foreground lg:flex" disabled={saving} title={item.assignedTo?.email ?? 'Assign'}>
-          {saving ? <Spinner className="size-3" /> : <Avatar name={item.assignedTo?.name} />}
-          <span className="truncate">{item.assignedTo?.name ?? 'Unassigned'}</span>
+        <Button
+          variant="ghost"
+          size="xs"
+          className="hidden h-7 w-40 justify-start gap-2 px-2 font-normal text-muted-foreground lg:flex"
+          disabled={saving}
+          title={item.assignedTo?.email ?? "Assign"}
+        >
+          {saving ? (
+            <Spinner className="size-3" />
+          ) : (
+            <Avatar name={item.assignedTo?.name} />
+          )}
+          <span className="truncate">
+            {item.assignedTo?.name ?? "Unassigned"}
+          </span>
         </Button>
       </DropdownMenuTrigger>
       <DropdownMenuContent align="start" className="w-64">
         <div className="p-1">
-          <Input autoFocus className="h-8" placeholder="Search people..." value={filter} onChange={(e) => setFilter(e.target.value)} onKeyDown={(e) => e.stopPropagation()} />
+          <Input
+            autoFocus
+            className="h-8"
+            placeholder="Search people..."
+            value={filter}
+            onChange={(e) => setFilter(e.target.value)}
+            onKeyDown={(e) => e.stopPropagation()}
+          />
         </div>
         {ctx.me && ctx.me.email !== item.assignedTo?.email && (
-          <DropdownMenuItem onSelect={() => void assign(ctx.me!.email, ctx.me!.name)}>
+          <DropdownMenuItem
+            onSelect={() => void assign(ctx.me!.email, ctx.me!.name)}
+          >
             <UserCheckIcon /> Assign to me
           </DropdownMenuItem>
         )}
         {item.assignedTo && (
-          <DropdownMenuItem onSelect={() => void assign('')}>
+          <DropdownMenuItem onSelect={() => void assign("")}>
             <UserXIcon /> Unassign
           </DropdownMenuItem>
         )}
         <DropdownMenuSeparator />
         <div className="max-h-64 overflow-y-auto">
           {people.map((p) => (
-            <DropdownMenuItem key={p.email} onSelect={() => void assign(p.email, p.name)}>
+            <DropdownMenuItem
+              key={p.email}
+              onSelect={() => void assign(p.email, p.name)}
+            >
               <Avatar name={p.name} />
               <div className="flex min-w-0 flex-col">
                 <span className="truncate">{p.name}</span>
-                <span className="truncate text-[11px] text-muted-foreground">{p.email}</span>
+                <span className="truncate text-[11px] text-muted-foreground">
+                  {p.email}
+                </span>
               </div>
-              {p.email === item.assignedTo?.email && <CheckIcon className="ml-auto" />}
+              {p.email === item.assignedTo?.email && (
+                <CheckIcon className="ml-auto" />
+              )}
             </DropdownMenuItem>
           ))}
-          {people.length === 0 && <div className="px-2 py-3 text-center text-xs text-muted-foreground">No one matches.</div>}
+          {people.length === 0 && (
+            <div className="px-2 py-3 text-center text-xs text-muted-foreground">
+              No one matches.
+            </div>
+          )}
         </div>
       </DropdownMenuContent>
     </DropdownMenu>
@@ -205,18 +360,30 @@ function loadStates(area: string, type: string): Promise<WorkItemState[]> {
   const key = `${area}|${type}`;
   let p = stateCache.get(key);
   if (!p) {
-    p = get<WorkItemState[]>(`/api/workitems/states?area=${encodeURIComponent(area)}&type=${encodeURIComponent(type)}`);
+    p = get<WorkItemState[]>(
+      `/api/workitems/states?area=${encodeURIComponent(area)}&type=${encodeURIComponent(type)}`,
+    );
     stateCache.set(key, p);
     p.catch(() => stateCache.delete(key));
   }
   return p;
 }
 
-function StateSelect({ item, area, onChanged, onError }: { item: WorkItem; area: string; onChanged: (w: WorkItem) => void; onError: (m: string) => void }) {
+function StateSelect({
+  item,
+  area,
+  onChanged,
+  onError,
+}: {
+  item: WorkItem;
+  area: string;
+  onChanged: (w: WorkItem) => void;
+  onError: (m: string) => void;
+}) {
   const [states, setStates] = useState<WorkItemState[]>();
   const [saving, setSaving] = useState(false);
   const [asking, setAsking] = useState<string>();
-  const [hours, setHours] = useState('');
+  const [hours, setHours] = useState("");
   useEffect(() => {
     let live = true;
     loadStates(area, item.type)
@@ -227,16 +394,30 @@ function StateSelect({ item, area, onChanged, onError }: { item: WorkItem; area:
     };
   }, [area, item.type]);
   const current = states?.find((s) => s.name === item.state);
-  const color = current?.color ? `#${current.color}` : STATE_COLORS[(current?.category ?? '').toLowerCase()] ?? (isDone(item) ? '#339933' : '#b2b2b2');
-  const change = async (state: string, completedWork?: number): Promise<void> => {
+  const color = current?.color
+    ? `#${current.color}`
+    : (STATE_COLORS[(current?.category ?? "").toLowerCase()] ??
+      (isDone(item) ? "#339933" : "#b2b2b2"));
+  const change = async (
+    state: string,
+    completedWork?: number,
+  ): Promise<void> => {
     if (state === item.state) {
       return;
     }
     setSaving(true);
     try {
       const closing = isClosing(state);
-      const updated = await put<WorkItem | undefined>(`/api/workitems/${item.id}/state`, { area, state, completedWork, closing });
-      onChanged({ ...item, ...(updated ?? {}), state: updated?.state ?? state, ...(completedWork ? { completedWork } : {}) });
+      const updated = await put<WorkItem | undefined>(
+        `/api/workitems/${item.id}/state`,
+        { area, state, completedWork, closing },
+      );
+      onChanged({
+        ...item,
+        ...(updated ?? {}),
+        state: updated?.state ?? state,
+        ...(completedWork ? { completedWork } : {}),
+      });
     } catch (e) {
       onError(`${itemRef(item)}: ${(e as Error).message}`);
     } finally {
@@ -244,19 +425,27 @@ function StateSelect({ item, area, onChanged, onError }: { item: WorkItem; area:
     }
   };
   const isClosing = (state: string): boolean =>
-    item.type.toLowerCase() === 'task' && (states?.find((s) => s.name === state)?.category?.toLowerCase() === 'completed' || /^(closed|done)$/i.test(state));
+    item.type.toLowerCase() === "task" &&
+    (states?.find((s) => s.name === state)?.category?.toLowerCase() ===
+      "completed" ||
+      /^(closed|done)$/i.test(state));
   // Closing a task nobody logged time on: ask for the time first.
-  const needsTime = (state: string): boolean => isClosing(state) && !item.completedWork;
+  const needsTime = (state: string): boolean =>
+    isClosing(state) && !item.completedWork;
   const pick = (state: string): void => {
     if (needsTime(state)) {
-      setHours(String(item.originalEstimate ?? item.remainingWork ?? ''));
+      setHours(String(item.originalEstimate ?? item.remainingWork ?? ""));
       setAsking(state);
     } else {
       void change(state);
     }
   };
   const parsedHours = Number(hours);
-  const validHours = hours.trim() !== '' && Number.isFinite(parsedHours) && parsedHours > 0 && parsedHours <= 1000;
+  const validHours =
+    hours.trim() !== "" &&
+    Number.isFinite(parsedHours) &&
+    parsedHours > 0 &&
+    parsedHours <= 1000;
   const confirmTime = (): void => {
     if (asking && validHours) {
       const state = asking;
@@ -278,15 +467,29 @@ function StateSelect({ item, area, onChanged, onError }: { item: WorkItem; area:
             <DialogHeader>
               <DialogTitle>How much time did you put on it?</DialogTitle>
               <DialogDescription>
-                {itemRef(item)} {item.title} has no completed work. Enter the hours spent, then it moves to {asking}.
+                {itemRef(item)} {item.title} has no completed work. Enter the
+                hours spent, then it moves to {asking}.
               </DialogDescription>
             </DialogHeader>
             <div className="flex items-center gap-2">
-              <Input type="number" min="0" step="0.25" autoFocus aria-label="Hours spent" value={hours} onChange={(e) => setHours(e.target.value)} className="w-28" />
+              <Input
+                type="number"
+                min="0"
+                step="0.25"
+                autoFocus
+                aria-label="Hours spent"
+                value={hours}
+                onChange={(e) => setHours(e.target.value)}
+                className="w-28"
+              />
               <span className="text-sm text-muted-foreground">hours</span>
             </div>
             <DialogFooter>
-              <Button type="button" variant="outline" onClick={() => setAsking(undefined)}>
+              <Button
+                type="button"
+                variant="outline"
+                onClick={() => setAsking(undefined)}
+              >
                 Cancel
               </Button>
               <Button type="submit" disabled={!validHours}>
@@ -297,57 +500,109 @@ function StateSelect({ item, area, onChanged, onError }: { item: WorkItem; area:
         </DialogContent>
       </Dialog>
       <DropdownMenu>
-      <DropdownMenuTrigger asChild>
-        <Button variant="ghost" size="xs" className="h-7 w-36 justify-start gap-2 px-2 font-normal" disabled={saving} aria-label={`State of ${item.id}: ${item.state}`}>
-          {saving ? <Spinner className="size-3" /> : <span className="size-2.5 shrink-0 rounded-full" style={{ backgroundColor: color }} />}
-          <span className="truncate">{item.state}</span>
-          <ChevronDownIcon className="ml-auto size-3 opacity-50" />
-        </Button>
-      </DropdownMenuTrigger>
-      <DropdownMenuContent align="start" className="w-48">
-        <DropdownMenuLabel>Change state</DropdownMenuLabel>
-        <DropdownMenuSeparator />
-        {!states && (
-          <div className="flex items-center gap-2 px-2 py-1.5 text-xs text-muted-foreground">
-            <Spinner className="size-3" /> Loading states...
-          </div>
-        )}
-        {states?.map((s) => (
-          <DropdownMenuItem key={s.name} onSelect={() => pick(s.name)}>
-            <span className="size-2.5 shrink-0 rounded-full" style={{ backgroundColor: s.color ? `#${s.color}` : STATE_COLORS[(s.category ?? '').toLowerCase()] }} />
-            {s.name}
-            {s.name === item.state && <CheckIcon className="ml-auto" />}
-          </DropdownMenuItem>
-        ))}
-      </DropdownMenuContent>
-    </DropdownMenu>
+        <DropdownMenuTrigger asChild>
+          <Button
+            variant="ghost"
+            size="xs"
+            className="h-7 w-36 justify-start gap-2 px-2 font-normal"
+            disabled={saving}
+            aria-label={`State of ${item.id}: ${item.state}`}
+          >
+            {saving ? (
+              <Spinner className="size-3" />
+            ) : (
+              <span
+                className="size-2.5 shrink-0 rounded-full"
+                style={{ backgroundColor: color }}
+              />
+            )}
+            <span className="truncate">{item.state}</span>
+            <ChevronDownIcon className="ml-auto size-3 opacity-50" />
+          </Button>
+        </DropdownMenuTrigger>
+        <DropdownMenuContent align="start" className="w-48">
+          <DropdownMenuLabel>Change state</DropdownMenuLabel>
+          <DropdownMenuSeparator />
+          {!states && (
+            <div className="flex items-center gap-2 px-2 py-1.5 text-xs text-muted-foreground">
+              <Spinner className="size-3" /> Loading states...
+            </div>
+          )}
+          {states?.map((s) => (
+            <DropdownMenuItem key={s.name} onSelect={() => pick(s.name)}>
+              <span
+                className="size-2.5 shrink-0 rounded-full"
+                style={{
+                  backgroundColor: s.color
+                    ? `#${s.color}`
+                    : STATE_COLORS[(s.category ?? "").toLowerCase()],
+                }}
+              />
+              {s.name}
+              {s.name === item.state && <CheckIcon className="ml-auto" />}
+            </DropdownMenuItem>
+          ))}
+        </DropdownMenuContent>
+      </DropdownMenu>
     </>
   );
 }
 
-function CopyMenu({ item, onCopied }: { item: WorkItem; onCopied: (m: string) => void }) {
-  const run = (label: string, text: string, html?: string): void => void copy(text, html).then(() => onCopied(`${label} copied`));
+function CopyMenu({
+  item,
+  onCopied,
+}: {
+  item: WorkItem;
+  onCopied: (m: string) => void;
+}) {
+  const run = (label: string, text: string, html?: string): void =>
+    void copy(text, html).then(() => onCopied(`${label} copied`));
   return (
     <DropdownMenu>
       <DropdownMenuTrigger asChild>
-        <Button variant="ghost" size="icon-sm" className="size-7" aria-label={`More actions for ${item.id}`}>
+        <Button
+          variant="ghost"
+          size="icon-sm"
+          className="size-7"
+          aria-label={`More actions for ${item.id}`}
+        >
           <EllipsisIcon />
         </Button>
       </DropdownMenuTrigger>
       <DropdownMenuContent align="end" className="w-56">
         <DropdownMenuItem asChild>
-          <a href={item.url} target="_blank" rel="noreferrer" className="no-underline hover:no-underline">
+          <a
+            href={item.url}
+            target="_blank"
+            rel="noreferrer"
+            className="no-underline hover:no-underline"
+          >
             <ExternalLinkIcon /> Open
           </a>
         </DropdownMenuItem>
         <DropdownMenuSeparator />
-        <DropdownMenuItem onSelect={() => run('Link', item.url)}>
+        <DropdownMenuItem onSelect={() => run("Link", item.url)}>
           <LinkIcon /> Copy link
         </DropdownMenuItem>
-        <DropdownMenuItem onSelect={() => run('Title with link', `${item.type} ${itemRef(item)}: ${item.title}`, `<a href="${escapeHtml(item.url)}">${escapeHtml(`${item.type} ${itemRef(item)}`)}</a>: ${escapeHtml(item.title)}`)}>
+        <DropdownMenuItem
+          onSelect={() =>
+            run(
+              "Title with link",
+              `${item.type} ${itemRef(item)}: ${item.title}`,
+              `<a href="${escapeHtml(item.url)}">${escapeHtml(`${item.type} ${itemRef(item)}`)}</a>: ${escapeHtml(item.title)}`,
+            )
+          }
+        >
           <CopyIcon /> Copy title with link
         </DropdownMenuItem>
-        <DropdownMenuItem onSelect={() => run('Markdown link', `[${item.type} ${itemRef(item)}: ${item.title.replace(/[[\]]/g, '')}](${item.url})`)}>
+        <DropdownMenuItem
+          onSelect={() =>
+            run(
+              "Markdown link",
+              `[${item.type} ${itemRef(item)}: ${item.title.replace(/[[\]]/g, "")}](${item.url})`,
+            )
+          }
+        >
           <CopyIcon /> Copy as Markdown
         </DropdownMenuItem>
         <DropdownMenuItem onSelect={() => run(itemRef(item), itemRef(item))}>
@@ -381,58 +636,81 @@ interface RowContext {
 interface StoryFlow {
   storyId: number;
   id: string;
-  status: 'running' | 'paused' | 'attention' | 'done' | 'stopped' | 'failed';
+  status: "running" | "paused" | "attention" | "done" | "stopped" | "failed";
   done: number;
   total: number;
 }
 
-const FLOW_LABEL: Record<StoryFlow['status'], { label: string; variant: BadgeVariant }> = {
-  running: { label: 'running', variant: 'info' },
-  paused: { label: 'paused', variant: 'secondary' },
-  attention: { label: 'needs you', variant: 'warning' },
-  done: { label: 'done', variant: 'success' },
-  stopped: { label: 'stopped', variant: 'secondary' },
-  failed: { label: 'failed', variant: 'destructive' },
+const FLOW_LABEL: Record<
+  StoryFlow["status"],
+  { label: string; variant: BadgeVariant }
+> = {
+  running: { label: "running", variant: "info" },
+  paused: { label: "paused", variant: "secondary" },
+  attention: { label: "needs you", variant: "warning" },
+  done: { label: "done", variant: "success" },
+  stopped: { label: "stopped", variant: "secondary" },
+  failed: { label: "failed", variant: "destructive" },
 };
 
 /** Story states (lower case) a flow may start from; mirrors STORY_START_STATES of the server. */
-const FLOW_START_STATES = ['approved', 'new'];
+const FLOW_START_STATES = ["approved", "new"];
 
 /** Used when the server sent no actions for a task (older payload), so nothing gets hidden by mistake. */
-const ALL_TASK_ACTIONS: TaskActions = { implement: true, test: ['local', 'dev', 'staging'], deploy: ['stg', 'prd'] };
+const ALL_TASK_ACTIONS: TaskActions = {
+  implement: true,
+  test: ["local", "dev", "staging"],
+  deploy: ["stg", "prd"],
+};
 
 /** Mounted each time the Implement menu opens, so the model starts on the last one used. */
-function ImplementOptions({ item, ctx, act }: { item: WorkItem; ctx: RowContext; act: (url: string, body: unknown) => Promise<void> }) {
+function ImplementOptions({
+  item,
+  ctx,
+  act,
+}: {
+  item: WorkItem;
+  ctx: RowContext;
+  act: (url: string, body: unknown) => Promise<void>;
+}) {
   const choice = useCodingModelChoice();
   return (
     <>
       <div className="flex flex-col gap-1 px-2 pt-1 pb-2">
-        <span className="text-xs font-medium text-muted-foreground">Model for the agents</span>
+        <span className="text-xs font-medium text-muted-foreground">
+          Model for the agents
+        </span>
         <ModelSelect choice={choice} size="sm" />
       </div>
       <DropdownMenuSeparator />
       {IMPLEMENT_MODES.map((m) => (
         <DropdownMenuItem
           key={m.mode}
-          disabled={m.mode !== 'container' && !ctx.hostWorkspace}
+          disabled={m.mode !== "container" && !ctx.hostWorkspace}
           className="items-start"
           onSelect={() => {
-            const model = m.mode === 'vscode' ? undefined : choice.model || undefined;
+            const model =
+              m.mode === "vscode" ? undefined : choice.model || undefined;
             if (model) {
-              rememberModel('implement', model);
+              rememberModel("implement", model);
             }
-            void act(`/api/workitems/${item.id}/implement`, { area: ctx.area, repo: ctx.repo, mode: m.mode, model });
+            void act(`/api/workitems/${item.id}/implement`, {
+              area: ctx.area,
+              repo: ctx.repo,
+              mode: m.mode,
+              model,
+            });
           }}
         >
           {m.icon}
           <div className="flex flex-col gap-0.5">
             <span className="font-medium">{m.label}</span>
             <span className="text-xs text-muted-foreground">
-              {m.mode !== 'container' && !ctx.hostWorkspace
-                ? 'Mount your local folder first (HOST_WORKSPACE_PATH, see README).'
-                : m.mode === 'vscode'
-                  ? `${m.hint(ctx.hostWorkspace ?? '')} Pick the model in VS Code.`
-                  : m.hint(ctx.hostWorkspace ?? '')}
+              {m.mode !== "container" && !ctx.hostWorkspace
+                ? "Mount your local folder first (HOST_WORKSPACE_PATH, see README)."
+                : m.mode === "vscode"
+                  ? `${m.hint(ctx.hostWorkspace ?? "")} Pick the model in VS Code.`
+                  : m.hint(ctx.hostWorkspace ?? "")}
             </span>
           </div>
         </DropdownMenuItem>
@@ -441,12 +719,20 @@ function ImplementOptions({ item, ctx, act }: { item: WorkItem; ctx: RowContext;
   );
 }
 
-function TreeRow({ node, depth, ctx }: { node: Node; depth: number; ctx: RowContext }) {
+function TreeRow({
+  node,
+  depth,
+  ctx,
+}: {
+  node: Node;
+  depth: number;
+  ctx: RowContext;
+}) {
   const { item } = node;
   const style = typeStyle(item.type);
   const open = ctx.expanded.has(item.id);
   const hasChildren = node.children.length > 0;
-  const isTask = item.type.toLowerCase() === 'task';
+  const isTask = item.type.toLowerCase() === "task";
   const actions = item.actions ?? ALL_TASK_ACTIONS;
   const progress = hasChildren ? countTasks(node) : undefined;
   const itemRuns = ctx.runsFor(item.id);
@@ -464,31 +750,64 @@ function TreeRow({ node, depth, ctx }: { node: Node; depth: number; ctx: RowCont
         role="treeitem"
         aria-expanded={hasChildren ? open : undefined}
         aria-level={depth + 1}
-        className={cn('group flex min-h-11 items-center gap-2 border-b px-3 py-1.5 text-sm hover:bg-muted/40', item.context && 'bg-muted/20', isDone(item) && 'text-muted-foreground')}
+        className={cn(
+          "group flex min-h-11 items-center gap-2 border-b px-3 py-1.5 text-sm hover:bg-muted/40",
+          item.context && "bg-muted/20",
+          isDone(item) && "text-muted-foreground",
+        )}
       >
-        <div className="flex shrink-0 items-center self-stretch" style={{ width: depth * 24 }}>
+        <div
+          className="flex shrink-0 items-center self-stretch"
+          style={{ width: depth * 24 }}
+        >
           {Array.from({ length: depth }, (_, i) => (
-            <span key={i} className="h-full w-6 border-l border-border/70" style={{ marginLeft: i === 0 ? 11 : 0 }} />
+            <span
+              key={i}
+              className="h-full w-6 border-l border-border/70"
+              style={{ marginLeft: i === 0 ? 11 : 0 }}
+            />
           ))}
         </div>
         <button
           type="button"
           data-slot="tree-toggle"
-          className={cn('flex size-6 shrink-0 cursor-pointer items-center justify-center rounded hover:bg-accent', !hasChildren && 'invisible')}
-          aria-label={open ? 'Collapse' : 'Expand'}
+          className={cn(
+            "flex size-6 shrink-0 cursor-pointer items-center justify-center rounded hover:bg-accent",
+            !hasChildren && "invisible",
+          )}
+          aria-label={open ? "Collapse" : "Expand"}
           onClick={() => ctx.toggle(item.id)}
         >
-          {open ? <ChevronDownIcon className="size-4" /> : <ChevronRightIcon className="size-4" />}
+          {open ? (
+            <ChevronDownIcon className="size-4" />
+          ) : (
+            <ChevronRightIcon className="size-4" />
+          )}
         </button>
-        <span className={cn('shrink-0 [&_svg]:size-4', style.color)} title={item.type}>
+        <span
+          className={cn("shrink-0 [&_svg]:size-4", style.color)}
+          title={item.type}
+        >
           {style.icon}
         </span>
-        <a href={item.url} target="_blank" rel="noreferrer" className="shrink-0 font-mono text-xs text-muted-foreground hover:text-primary">
+        <a
+          href={item.url}
+          target="_blank"
+          rel="noreferrer"
+          className="shrink-0 font-mono text-xs text-muted-foreground hover:text-primary"
+        >
           {itemRef(item)}
         </a>
         <div className="flex min-w-0 flex-1 flex-col">
           <div className="flex min-w-0 items-center gap-2">
-            <span className={cn('truncate', depth === 0 && 'font-medium', isDone(item) && 'line-through decoration-muted-foreground/50')} title={item.title}>
+            <span
+              className={cn(
+                "truncate",
+                depth === 0 && "font-medium",
+                isDone(item) && "line-through decoration-muted-foreground/50",
+              )}
+              title={item.title}
+            >
               {item.title}
             </span>
             {item.context && (
@@ -497,32 +816,64 @@ function TreeRow({ node, depth, ctx }: { node: Node; depth: number; ctx: RowCont
               </Badge>
             )}
             {progress && progress.total > 0 && (
-              <span className="flex shrink-0 items-center gap-1.5 text-xs text-muted-foreground" title={`${progress.done} of ${progress.total} children done`}>
+              <span
+                className="flex shrink-0 items-center gap-1.5 text-xs text-muted-foreground"
+                title={`${progress.done} of ${progress.total} children done`}
+              >
                 <span className="h-1.5 w-14 overflow-hidden rounded-full bg-muted">
-                  <span className="block h-full rounded-full bg-emerald-500" style={{ width: `${(progress.done / progress.total) * 100}%` }} />
+                  <span
+                    className="block h-full rounded-full bg-emerald-500"
+                    style={{
+                      width: `${(progress.done / progress.total) * 100}%`,
+                    }}
+                  />
                 </span>
                 {progress.done}/{progress.total}
               </span>
             )}
-            {!isTask && !item.context && <ReleaseBadge status={ctx.releaseFor(item.id)} />}
+            {!isTask && !item.context && (
+              <ReleaseBadge status={ctx.releaseFor(item.id)} />
+            )}
           </div>
           {itemRuns.length > 0 && (
             <div className="flex flex-wrap gap-2">
               {itemRuns.map((r) => (
-                <Button key={r.id} variant="link" size="xs" className="h-auto px-0 text-xs text-muted-foreground" onClick={() => ctx.navigate(`/runs/${r.id}`)}>
+                <Button
+                  key={r.id}
+                  variant="link"
+                  size="xs"
+                  className="h-auto px-0 text-xs text-muted-foreground"
+                  onClick={() => ctx.navigate(`/runs/${r.id}`)}
+                >
                   {r.kind} <StatusBadge status={r.status} />
-                  {r.meta.outcome ? ` ${r.meta.outcome}` : ''}
+                  {r.meta.outcome ? ` ${r.meta.outcome}` : ""}
                 </Button>
               ))}
             </div>
           )}
         </div>
         <AssigneeSelect item={item} ctx={ctx} />
-        <StateSelect item={item} area={ctx.area} onChanged={(w) => ctx.onChanged(w, `${itemRef(w)} moved to ${w.state}`)} onError={ctx.onError} />
+        <StateSelect
+          item={item}
+          area={ctx.area}
+          onChanged={(w) =>
+            ctx.onChanged(w, `${itemRef(w)} moved to ${w.state}`)
+          }
+          onError={ctx.onError}
+        />
         <div className="flex w-[290px] shrink-0 items-center justify-end gap-1">
           {!isTask && !item.context && (
             <>
-              <Button variant="outline" size="xs" onClick={() => void act(`/api/workitems/${item.id}/subtask`, { area: ctx.area })} title="Split into child tasks with you: preview, then iterate on hours, complexity and the split">
+              <Button
+                variant="outline"
+                size="xs"
+                onClick={() =>
+                  void act(`/api/workitems/${item.id}/subtask`, {
+                    area: ctx.area,
+                  })
+                }
+                title="Split into child tasks with you: preview, then iterate on hours, complexity and the split"
+              >
                 <ListTreeIcon /> Subtask
               </Button>
               {(() => {
@@ -536,18 +887,23 @@ function TreeRow({ node, depth, ctx }: { node: Node; depth: number; ctx: RowCont
                     title={`Open the flow of this story (${FLOW_LABEL[flow.status].label}, ${flow.done}/${flow.total} steps)`}
                   >
                     <RouteIcon /> Flow
-                    <Badge variant={FLOW_LABEL[flow.status].variant} className="px-1.5 py-0 text-[10px]">
+                    <Badge
+                      variant={FLOW_LABEL[flow.status].variant}
+                      className="px-1.5 py-0 text-[10px]"
+                    >
                       {FLOW_LABEL[flow.status].label} {flow.done}/{flow.total}
                     </Badge>
                   </Button>
                 ) : (
                   <Button
                     size="xs"
-                    disabled={!FLOW_START_STATES.includes(item.state.toLowerCase())}
+                    disabled={
+                      !FLOW_START_STATES.includes(item.state.toLowerCase())
+                    }
                     onClick={() => ctx.onFlow(item)}
                     title={
                       FLOW_START_STATES.includes(item.state.toLowerCase())
-                        ? 'Run the tasks of this story as a flow: implement, review, merge, test, deploy'
+                        ? "Run the tasks of this story as a flow: implement, review, merge, test, deploy"
                         : `A flow only starts on an Approved or New story (this one is ${item.state})`
                     }
                   >
@@ -562,12 +918,23 @@ function TreeRow({ node, depth, ctx }: { node: Node; depth: number; ctx: RowCont
               {actions.implement && (
                 <DropdownMenu>
                   <DropdownMenuTrigger asChild>
-                    <Button size="xs" disabled={!ctx.repo} title={ctx.repo ? `Implement in ${ctx.repo}` : 'Pick a repository in the toolbar'}>
-                      <CodeIcon /> Implement <ChevronDownIcon className="size-3 opacity-70" />
+                    <Button
+                      size="xs"
+                      disabled={!ctx.repo}
+                      title={
+                        ctx.repo
+                          ? `Implement in ${ctx.repo}`
+                          : "Pick a repository in the toolbar"
+                      }
+                    >
+                      <CodeIcon /> Implement{" "}
+                      <ChevronDownIcon className="size-3 opacity-70" />
                     </Button>
                   </DropdownMenuTrigger>
                   <DropdownMenuContent align="end" className="w-80">
-                    <DropdownMenuLabel>Implement {itemRef(item)} in {ctx.repo}</DropdownMenuLabel>
+                    <DropdownMenuLabel>
+                      Implement {itemRef(item)} in {ctx.repo}
+                    </DropdownMenuLabel>
                     <DropdownMenuSeparator />
                     <ImplementOptions item={item} ctx={ctx} act={act} />
                   </DropdownMenuContent>
@@ -576,46 +943,83 @@ function TreeRow({ node, depth, ctx }: { node: Node; depth: number; ctx: RowCont
               {actions.test.length > 0 && (
                 <DropdownMenu>
                   <DropdownMenuTrigger asChild>
-                    <Button variant="outline" size="xs" title="Run a test of this task">
-                      <FlaskConicalIcon /> Test <ChevronDownIcon className="size-3 opacity-70" />
+                    <Button
+                      variant="outline"
+                      size="xs"
+                      title="Run a test of this task"
+                    >
+                      <FlaskConicalIcon /> Test{" "}
+                      <ChevronDownIcon className="size-3 opacity-70" />
                     </Button>
                   </DropdownMenuTrigger>
                   <DropdownMenuContent align="end" className="w-72">
                     <DropdownMenuLabel>Test {itemRef(item)}</DropdownMenuLabel>
                     <DropdownMenuSeparator />
-                    {actions.test.includes('local') && (
+                    {actions.test.includes("local") && (
                       <DropdownMenuItem
                         className="items-start"
                         disabled={!ctx.repo}
-                        onSelect={() => void act(`/api/workitems/${item.id}/test`, { area: ctx.area, environment: 'local', repo: ctx.repo })}
+                        onSelect={() =>
+                          void act(`/api/workitems/${item.id}/test`, {
+                            area: ctx.area,
+                            environment: "local",
+                            repo: ctx.repo,
+                          })
+                        }
                       >
                         <FlaskConicalIcon />
                         <div className="flex flex-col gap-0.5">
-                          <span className="font-medium">Local test (feature branch)</span>
+                          <span className="font-medium">
+                            Local test (feature branch)
+                          </span>
                           <span className="text-xs text-muted-foreground">
-                            {ctx.repo ? `Pulls the latest branch of ${itemRef(item)} from ${ctx.repo}, runs it here and tests with curl or Playwright.` : 'Pick a repository in the toolbar first.'}
+                            {ctx.repo
+                              ? `Pulls the latest branch of ${itemRef(item)} from ${ctx.repo}, runs it here and tests with curl or Playwright.`
+                              : "Pick a repository in the toolbar first."}
                           </span>
                         </div>
                       </DropdownMenuItem>
                     )}
-                    {actions.test.includes('dev') && (
-                      <DropdownMenuItem className="items-start" onSelect={() => void act(`/api/workitems/${item.id}/test`, { area: ctx.area, environment: 'dev' })}>
+                    {actions.test.includes("dev") && (
+                      <DropdownMenuItem
+                        className="items-start"
+                        onSelect={() =>
+                          void act(`/api/workitems/${item.id}/test`, {
+                            area: ctx.area,
+                            environment: "dev",
+                          })
+                        }
+                      >
                         <FlaskConicalIcon />
                         <div className="flex flex-col gap-0.5">
-                          <span className="font-medium">Technical test (DEV)</span>
-                          <span className="text-xs text-muted-foreground">Runs the test cases against DEV and documents them in Confluence.</span>
+                          <span className="font-medium">
+                            Technical test (DEV)
+                          </span>
+                          <span className="text-xs text-muted-foreground">
+                            Runs the test cases against DEV and documents them
+                            in Confluence.
+                          </span>
                         </div>
                       </DropdownMenuItem>
                     )}
-                    {actions.test.includes('staging') && (
+                    {actions.test.includes("staging") && (
                       <DropdownMenuItem
                         className="items-start"
-                        onSelect={() => confirm('Run the FA test on staging?') && void act(`/api/workitems/${item.id}/test`, { area: ctx.area, environment: 'staging' })}
+                        onSelect={() =>
+                          confirm("Run the FA test on staging?") &&
+                          void act(`/api/workitems/${item.id}/test`, {
+                            area: ctx.area,
+                            environment: "staging",
+                          })
+                        }
                       >
                         <FlaskConicalIcon />
                         <div className="flex flex-col gap-0.5">
                           <span className="font-medium">FA test (staging)</span>
-                          <span className="text-xs text-muted-foreground">Functional acceptance test on staging, after confirmation.</span>
+                          <span className="text-xs text-muted-foreground">
+                            Functional acceptance test on staging, after
+                            confirmation.
+                          </span>
                         </div>
                       </DropdownMenuItem>
                     )}
@@ -625,28 +1029,45 @@ function TreeRow({ node, depth, ctx }: { node: Node; depth: number; ctx: RowCont
               {actions.deploy.length > 0 && (
                 <DropdownMenu>
                   <DropdownMenuTrigger asChild>
-                    <Button variant="outline" size="xs" title="Release this task through the GitOps repository">
-                      <RocketIcon /> Deploy <ChevronDownIcon className="size-3 opacity-70" />
+                    <Button
+                      variant="outline"
+                      size="xs"
+                      title="Release this task through the GitOps repository"
+                    >
+                      <RocketIcon /> Deploy{" "}
+                      <ChevronDownIcon className="size-3 opacity-70" />
                     </Button>
                   </DropdownMenuTrigger>
                   <DropdownMenuContent align="end" className="w-72">
-                    <DropdownMenuLabel>Deploy {itemRef(item)}</DropdownMenuLabel>
+                    <DropdownMenuLabel>
+                      Deploy {itemRef(item)}
+                    </DropdownMenuLabel>
                     <DropdownMenuSeparator />
-                    {actions.deploy.includes('stg') && (
-                      <DropdownMenuItem className="items-start" onSelect={() => ctx.onDeploy(item, 'stg')}>
+                    {actions.deploy.includes("stg") && (
+                      <DropdownMenuItem
+                        className="items-start"
+                        onSelect={() => ctx.onDeploy(item, "stg")}
+                      >
                         <RocketIcon />
                         <div className="flex flex-col gap-0.5">
                           <span className="font-medium">Staging</span>
-                          <span className="text-xs text-muted-foreground">Release the dev tag of the component to stg.</span>
+                          <span className="text-xs text-muted-foreground">
+                            Release the dev tag of the component to stg.
+                          </span>
                         </div>
                       </DropdownMenuItem>
                     )}
-                    {actions.deploy.includes('prd') && (
-                      <DropdownMenuItem className="items-start" onSelect={() => ctx.onDeploy(item, 'prd')}>
+                    {actions.deploy.includes("prd") && (
+                      <DropdownMenuItem
+                        className="items-start"
+                        onSelect={() => ctx.onDeploy(item, "prd")}
+                      >
                         <RocketIcon />
                         <div className="flex flex-col gap-0.5">
                           <span className="font-medium">Production</span>
-                          <span className="text-xs text-muted-foreground">Release the stg tag of the component to prd.</span>
+                          <span className="text-xs text-muted-foreground">
+                            Release the stg tag of the component to prd.
+                          </span>
                         </div>
                       </DropdownMenuItem>
                     )}
@@ -658,43 +1079,63 @@ function TreeRow({ node, depth, ctx }: { node: Node; depth: number; ctx: RowCont
         </div>
         <CopyMenu item={item} onCopied={ctx.onInfo} />
       </div>
-      {open && node.children.map((c) => <TreeRow key={c.item.id} node={c} depth={depth + 1} ctx={ctx} />)}
+      {open &&
+        node.children.map((c) => (
+          <TreeRow key={c.item.id} node={c} depth={depth + 1} ctx={ctx} />
+        ))}
     </>
   );
 }
 
 export function WorkItemsPage({ navigate }: { navigate: (p: string) => void }) {
-  const settings = useLoad<SettingsView>('/api/settings');
+  const settings = useLoad<SettingsView>("/api/settings");
   const [area, setArea] = useState<string>();
-  const [view, setView] = useState<'sprint' | 'backlog'>('sprint');
-  const [iteration, setIteration] = useState('');
+  const [view, setView] = useState<"sprint" | "backlog">("sprint");
+  const [iteration, setIteration] = useState("");
   const [refresh, setRefresh] = useState(0);
-  const [search, setSearch] = useState('');
-  const [type, setType] = useState('');
-  const [assignee, setAssignee] = useState('');
+  const [search, setSearch] = useState("");
+  const [type, setType] = useState("");
+  const [assignee, setAssignee] = useState("");
   const [hideDone, setHideDone] = useState(true);
-  const [repo, setRepo] = useState('');
+  const [repo, setRepo] = useState("");
   const [expanded, setExpanded] = useState<Set<number>>(new Set());
   const [overrides, setOverrides] = useState<Map<number, WorkItem>>(new Map());
-  const [deploy, setDeploy] = useState<{ item: { id: number; key?: string; title: string }; env: DeployEnv }>();
+  const [deploy, setDeploy] = useState<{
+    item: { id: number; key?: string; title: string };
+    env: DeployEnv;
+  }>();
   const [flowStory, setFlowStory] = useState<StoryForFlow>();
   const [error, setError] = useState<string>();
   const [info, setInfo] = useState<string>();
   const [estimating, setEstimating] = useState(false);
-  const chosen = area || settings.data?.activeArea || settings.data?.areas[0]?.name;
+  const chosen =
+    area || settings.data?.activeArea || settings.data?.areas[0]?.name;
   const url = chosen
-    ? `/api/workitems?area=${encodeURIComponent(chosen)}&view=${view}${view === 'sprint' && iteration ? `&iteration=${encodeURIComponent(iteration)}` : ''}${refresh ? `&refresh=${refresh}` : ''}`
+    ? `/api/workitems?area=${encodeURIComponent(chosen)}&view=${view}${view === "sprint" && iteration ? `&iteration=${encodeURIComponent(iteration)}` : ""}${refresh ? `&refresh=${refresh}` : ""}`
     : undefined;
   const snapshot = useLoad<WorkItemSnapshot>(url, [url]);
-  const members = useLoad<{ members: Person[]; me?: Person }>(chosen ? `/api/workitems/members?area=${encodeURIComponent(chosen)}` : undefined, [chosen]);
-  const runs = useLoad<RunSnapshot[]>('/api/runs?limit=300');
-  useEvents('run', () => runs.reload());
-  const storyFlows = useLoad<StoryFlow[]>('/api/flows/stories');
-  useEvents('flow', (e) => e.topic === 'flow' && storyFlows.reload());
+  const members = useLoad<{ members: Person[]; me?: Person }>(
+    chosen
+      ? `/api/workitems/members?area=${encodeURIComponent(chosen)}`
+      : undefined,
+    [chosen],
+  );
+  const runs = useLoad<RunSnapshot[]>("/api/runs?limit=300");
+  useEvents("run", () => runs.reload());
+  const storyFlows = useLoad<StoryFlow[]>("/api/flows/stories");
+  useEvents("flow", (e) => e.topic === "flow" && storyFlows.reload());
   const repos = settings.data?.repos.map((r) => r.name) ?? [];
   const d = snapshot.data;
   // Release status is read for stories and other parents only, not their tasks.
-  const releaseIds = useMemo(() => (d?.view === 'sprint' ? d.items.filter((w) => !w.context && w.type.toLowerCase() !== 'task').map((w) => w.id) : []), [d]);
+  const releaseIds = useMemo(
+    () =>
+      d?.view === "sprint"
+        ? d.items
+            .filter((w) => !w.context && w.type.toLowerCase() !== "task")
+            .map((w) => w.id)
+        : [],
+    [d],
+  );
   const releases = useReleases(releaseIds, refresh);
 
   useEffect(() => setOverrides(new Map()), [d]);
@@ -706,7 +1147,15 @@ export function WorkItemsPage({ navigate }: { navigate: (p: string) => void }) {
   // Sprint: open every parent; backlog: start collapsed, it can be long.
   useEffect(() => {
     if (d) {
-      setExpanded(d.view === 'sprint' ? new Set(d.items.filter((w) => d.items.some((c) => c.parentId === w.id)).map((w) => w.id)) : new Set());
+      setExpanded(
+        d.view === "sprint"
+          ? new Set(
+              d.items
+                .filter((w) => d.items.some((c) => c.parentId === w.id))
+                .map((w) => w.id),
+            )
+          : new Set(),
+      );
     }
   }, [d]);
   useEffect(() => {
@@ -717,9 +1166,19 @@ export function WorkItemsPage({ navigate }: { navigate: (p: string) => void }) {
     return () => clearTimeout(t);
   }, [info]);
 
-  const items = useMemo(() => (d?.items ?? []).map((w) => overrides.get(w.id) ?? w), [d, overrides]);
-  const types = useMemo(() => [...new Set(items.map((w) => w.type))].sort(), [items]);
-  const assignees = useMemo(() => [...new Set(items.map((w) => w.assignedTo?.name ?? 'Unassigned'))].sort(), [items]);
+  const items = useMemo(
+    () => (d?.items ?? []).map((w) => overrides.get(w.id) ?? w),
+    [d, overrides],
+  );
+  const types = useMemo(
+    () => [...new Set(items.map((w) => w.type))].sort(),
+    [items],
+  );
+  const assignees = useMemo(
+    () =>
+      [...new Set(items.map((w) => w.assignedTo?.name ?? "Unassigned"))].sort(),
+    [items],
+  );
   // Team members from the work tracker plus anyone already assigned in the list.
   const people = useMemo(() => {
     const map = new Map<string, Person>();
@@ -728,7 +1187,10 @@ export function WorkItemsPage({ navigate }: { navigate: (p: string) => void }) {
     }
     for (const w of items) {
       if (w.assignedTo?.email && !map.has(w.assignedTo.email.toLowerCase())) {
-        map.set(w.assignedTo.email.toLowerCase(), { name: w.assignedTo.name, email: w.assignedTo.email });
+        map.set(w.assignedTo.email.toLowerCase(), {
+          name: w.assignedTo.name,
+          email: w.assignedTo.email,
+        });
       }
     }
     return [...map.values()].sort((a, b) => a.name.localeCompare(b.name));
@@ -743,19 +1205,32 @@ export function WorkItemsPage({ navigate }: { navigate: (p: string) => void }) {
     return filterTree(
       full,
       (w) =>
-        (!q || w.title.toLowerCase().includes(q) || String(w.id).includes(q) || !!w.key?.toLowerCase().includes(q)) &&
+        (!q ||
+          w.title.toLowerCase().includes(q) ||
+          String(w.id).includes(q) ||
+          !!w.key?.toLowerCase().includes(q)) &&
         (!type || w.type === type) &&
-        (!assignee || (w.assignedTo?.name ?? 'Unassigned') === assignee) &&
+        (!assignee || (w.assignedTo?.name ?? "Unassigned") === assignee) &&
         (!hideDone || !isDone(w)),
     );
   }, [items, search, type, assignee, hideDone]);
   // Hiding done items keeps the tree's expand/collapse state; searching expands everything.
   const filtering = !!(search.trim() || type || assignee);
-  const expandedSet = useMemo(() => (filtering ? new Set(items.map((w) => w.id)) : expanded), [filtering, items, expanded]);
+  const expandedSet = useMemo(
+    () => (filtering ? new Set(items.map((w) => w.id)) : expanded),
+    [filtering, items, expanded],
+  );
   const stats = useMemo(() => {
-    const top = items.filter((w) => !w.context && w.type.toLowerCase() !== 'task');
-    const tasks = items.filter((w) => w.type.toLowerCase() === 'task');
-    return { top: top.length, topDone: top.filter(isDone).length, tasks: tasks.length, tasksDone: tasks.filter(isDone).length };
+    const top = items.filter(
+      (w) => !w.context && w.type.toLowerCase() !== "task",
+    );
+    const tasks = items.filter((w) => w.type.toLowerCase() === "task");
+    return {
+      top: top.length,
+      topDone: top.filter(isDone).length,
+      tasks: tasks.length,
+      tasksDone: tasks.filter(isDone).length,
+    };
   }, [items]);
 
   if (settings.data && settings.data.areas.length === 0) {
@@ -767,7 +1242,7 @@ export function WorkItemsPage({ navigate }: { navigate: (p: string) => void }) {
           title="No work tracking board configured"
           description="Add a board (Azure DevOps, Jira, GitHub, GitLab or Linear) and the repositories agents may work on in Settings > Work tracking."
           action={
-            <Button onClick={() => navigate('/settings')}>
+            <Button onClick={() => navigate("/settings")}>
               <SettingsIcon /> Settings
             </Button>
           }
@@ -776,19 +1251,40 @@ export function WorkItemsPage({ navigate }: { navigate: (p: string) => void }) {
     );
   }
 
-  const runsFor = (id: number): RunSnapshot[] => (runs.data ?? []).filter((r) => r.meta.workItemId === id && (ACTIVE.includes(r.status) || Date.now() - r.updatedAt < 7 * 86_400_000)).slice(0, 3);
+  const runsFor = (id: number): RunSnapshot[] =>
+    (runs.data ?? [])
+      .filter(
+        (r) =>
+          r.meta.workItemId === id &&
+          (ACTIVE.includes(r.status) ||
+            Date.now() - r.updatedAt < 7 * 86_400_000),
+      )
+      .slice(0, 3);
   const estimateSprint = async (): Promise<void> => {
     setEstimating(true);
     try {
-      const r = await post<{ started: number; filled: number; skipped: { id: number; reason: string }[] }>('/api/workitems/sprint-estimate', { area: chosen, iteration: iteration || d?.iteration?.id });
+      const r = await post<{
+        started: number;
+        filled: number;
+        skipped: { id: number; reason: string }[];
+      }>("/api/workitems/sprint-estimate", {
+        area: chosen,
+        iteration: iteration || d?.iteration?.id,
+      });
       if (r.started === 0) {
         const reasons = new Map<string, number>();
-        r.skipped.forEach((s) => reasons.set(s.reason, (reasons.get(s.reason) ?? 0) + 1));
-        const summary = [...reasons].map(([reason, n]) => `${n} ${reason}`).join(', ') || 'no open item';
-        setInfo(`Nothing to estimate: ${summary}. ${r.filled} process task estimates filled.`);
+        r.skipped.forEach((s) =>
+          reasons.set(s.reason, (reasons.get(s.reason) ?? 0) + 1),
+        );
+        const summary =
+          [...reasons].map(([reason, n]) => `${n} ${reason}`).join(", ") ||
+          "no open item";
+        setInfo(
+          `Nothing to estimate: ${summary}. ${r.filled} process task estimates filled.`,
+        );
         setRefresh(Date.now());
       } else {
-        navigate('/runs');
+        navigate("/runs");
       }
     } catch (e) {
       setError((e as Error).message);
@@ -806,7 +1302,7 @@ export function WorkItemsPage({ navigate }: { navigate: (p: string) => void }) {
     setExpanded(next);
   };
   const ctx: RowContext = {
-    area: chosen ?? '',
+    area: chosen ?? "",
     repo,
     hostWorkspace: settings.data?.hostWorkspace ?? null,
     expanded: expandedSet,
@@ -821,52 +1317,85 @@ export function WorkItemsPage({ navigate }: { navigate: (p: string) => void }) {
     },
     people,
     me: members.data?.me,
-    onDeploy: (item, env) => setDeploy({ item: { id: item.id, key: item.key, title: item.title }, env }),
+    onDeploy: (item, env) =>
+      setDeploy({
+        item: { id: item.id, key: item.key, title: item.title },
+        env,
+      }),
     onFlow: (story) =>
       setFlowStory({
         id: story.id,
         key: story.key,
         title: story.title,
         url: story.url,
-        tasks: items.filter((w) => w.parentId === story.id && w.type.toLowerCase() === 'task').map((w) => ({ id: w.id, title: w.title, done: isDone(w) })),
+        tasks: items
+          .filter(
+            (w) => w.parentId === story.id && w.type.toLowerCase() === "task",
+          )
+          .map((w) => ({ id: w.id, title: w.title, done: isDone(w) })),
       }),
     flowFor: (storyId) => storyFlows.data?.find((x) => x.storyId === storyId),
     releaseFor: (id) => releases[id],
   };
   const iterations = d?.iterations ?? [];
   const groups: [string, Iteration[]][] = [
-    ['Current', iterations.filter((i) => i.timeFrame === 'current')],
-    ['Upcoming', iterations.filter((i) => i.timeFrame === 'future')],
-    ['Past', iterations.filter((i) => i.timeFrame === 'past').reverse()],
+    ["Current", iterations.filter((i) => i.timeFrame === "current")],
+    ["Upcoming", iterations.filter((i) => i.timeFrame === "future")],
+    ["Past", iterations.filter((i) => i.timeFrame === "past").reverse()],
   ];
   const selectedIteration = d?.iteration;
 
   return (
     <div className="page">
-      <DeployDialog workItem={deploy?.item} env={deploy?.env ?? 'stg'} onClose={() => setDeploy(undefined)} navigate={navigate} />
-      <StartFlowDialog story={flowStory} area={chosen ?? ''} repos={repos} defaultRepo={repo} onClose={() => setFlowStory(undefined)} navigate={navigate} />
+      <DeployDialog
+        workItem={deploy?.item}
+        env={deploy?.env ?? "stg"}
+        onClose={() => setDeploy(undefined)}
+        navigate={navigate}
+      />
+      <StartFlowDialog
+        story={flowStory}
+        area={chosen ?? ""}
+        repos={repos}
+        defaultRepo={repo}
+        onClose={() => setFlowStory(undefined)}
+        navigate={navigate}
+      />
       <PageHeader
         title="Work items"
         description={
           d ? (
             <>
               {d.team.project} / {d.team.team}
-              {d.view === 'sprint' && selectedIteration ? ` · ${selectedIteration.name}` : d.view === 'backlog' ? ' · Backlog' : ''}
+              {d.view === "sprint" && selectedIteration
+                ? ` · ${selectedIteration.name}`
+                : d.view === "backlog"
+                  ? " · Backlog"
+                  : ""}
             </>
           ) : (
-            'Sprints and backlog of your work tracker.'
+            "Sprints and backlog of your work tracker."
           )
         }
         actions={
           <>
             {(settings.data?.areas.length ?? 0) > 1 && (
-              <NativeSelect className="w-44" value={chosen} onChange={(e) => setArea(e.target.value)} title="Board">
+              <NativeSelect
+                className="w-44"
+                value={chosen}
+                onChange={(e) => setArea(e.target.value)}
+                title="Board"
+              >
                 {settings.data?.areas.map((a) => (
                   <option key={a.name}>{a.name}</option>
                 ))}
               </NativeSelect>
             )}
-            <Button variant="outline" onClick={() => setRefresh(Date.now())} disabled={snapshot.loading}>
+            <Button
+              variant="outline"
+              onClick={() => setRefresh(Date.now())}
+              disabled={snapshot.loading}
+            >
               {snapshot.loading ? <Spinner /> : <RefreshCwIcon />} Refresh
             </Button>
           </>
@@ -875,15 +1404,25 @@ export function WorkItemsPage({ navigate }: { navigate: (p: string) => void }) {
 
       <Card className="gap-0 py-0">
         <div className="flex flex-wrap items-center gap-2 border-b p-3">
-          <Tabs value={view} onValueChange={(v) => setView(v as 'sprint' | 'backlog')}>
+          <Tabs
+            value={view}
+            onValueChange={(v) => setView(v as "sprint" | "backlog")}
+          >
             <TabsList>
               <TabsTrigger value="sprint">Sprint</TabsTrigger>
               <TabsTrigger value="backlog">Backlog</TabsTrigger>
             </TabsList>
           </Tabs>
-          {view === 'sprint' && (
-            <NativeSelect className="w-72" value={iteration || selectedIteration?.id || ''} onChange={(e) => setIteration(e.target.value)} title="Sprint">
-              {!iterations.length && <option value="">Loading sprints...</option>}
+          {view === "sprint" && (
+            <NativeSelect
+              className="w-72"
+              value={iteration || selectedIteration?.id || ""}
+              onChange={(e) => setIteration(e.target.value)}
+              title="Sprint"
+            >
+              {!iterations.length && (
+                <option value="">Loading sprints...</option>
+              )}
               {groups.map(
                 ([label, list]) =>
                   list.length > 0 && (
@@ -898,14 +1437,14 @@ export function WorkItemsPage({ navigate }: { navigate: (p: string) => void }) {
               )}
             </NativeSelect>
           )}
-          {view === 'sprint' && (
+          {view === "sprint" && (
             <Button
               variant="outline"
               disabled={estimating || !d}
               title="Task the sprint: user stories are split into dev tasks with hours (a placeholder Implementation task while a story has no description), other items get one Implementation task. Stories already tasked by Orrery are skipped."
               onClick={() =>
                 confirm(
-                  'Task this sprint without asking you?\n\nUser stories are split into dev tasks with hours, process task efforts are set and the Tasking task is set to Removed. Stories without a description get a placeholder Implementation task. Bugs and other items get one Implementation task.\n\nStories already tasked by Orrery (marker comment) are skipped.',
+                  "Task this sprint without asking you?\n\nUser stories are split into dev tasks with hours, process task efforts are set and the Tasking task is set to Removed. Stories without a description get a placeholder Implementation task. Bugs and other items get one Implementation task.\n\nStories already tasked by Orrery (marker comment) are skipped.",
                 ) && void estimateSprint()
               }
             >
@@ -914,48 +1453,91 @@ export function WorkItemsPage({ navigate }: { navigate: (p: string) => void }) {
           )}
           <div className="relative min-w-52 flex-1">
             <SearchIcon className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" />
-            <Input className="pl-9" placeholder="Search title or ID..." value={search} onChange={(e) => setSearch(e.target.value)} />
+            <Input
+              className="pl-9"
+              placeholder="Search title or ID..."
+              value={search}
+              onChange={(e) => setSearch(e.target.value)}
+            />
           </div>
-          <NativeSelect className="w-36" value={type} onChange={(e) => setType(e.target.value)} title="Type">
+          <NativeSelect
+            className="w-36"
+            value={type}
+            onChange={(e) => setType(e.target.value)}
+            title="Type"
+          >
             <option value="">All types</option>
             {types.map((t) => (
               <option key={t}>{t}</option>
             ))}
           </NativeSelect>
-          <NativeSelect className="w-44" value={assignee} onChange={(e) => setAssignee(e.target.value)} title="Assigned to">
+          <NativeSelect
+            className="w-44"
+            value={assignee}
+            onChange={(e) => setAssignee(e.target.value)}
+            title="Assigned to"
+          >
             <option value="">Anyone</option>
             {assignees.map((a) => (
               <option key={a}>{a}</option>
             ))}
           </NativeSelect>
           <label className="flex items-center gap-2 px-1 text-sm text-muted-foreground">
-            <Switch checked={hideDone} onCheckedChange={setHideDone} /> Hide done
+            <Switch checked={hideDone} onCheckedChange={setHideDone} /> Hide
+            done
           </label>
         </div>
         <div className="flex flex-wrap items-center gap-3 border-b bg-muted/30 px-3 py-2 text-xs text-muted-foreground">
           {d && (
             <span className="flex items-center gap-2">
               {snapshot.loading && <Spinner className="size-3" />}
-              {stats.topDone}/{stats.top} items done · {stats.tasksDone}/{stats.tasks} tasks done
+              {stats.topDone}/{stats.top} items done · {stats.tasksDone}/
+              {stats.tasks} tasks done
               {d.source && (
-                <Badge variant={d.source === 'rest' ? 'success' : 'secondary'} className="py-0 text-[10px]" title={d.source === 'rest' ? 'Read with the work tracker API' : 'Read through the work tracker MCP server (slower)'}>
-                  {d.source === 'rest' ? 'REST API' : 'MCP'}
+                <Badge
+                  variant={d.source === "rest" ? "success" : "secondary"}
+                  className="py-0 text-[10px]"
+                  title={
+                    d.source === "rest"
+                      ? "Read with the work tracker API"
+                      : "Read through the work tracker MCP server (slower)"
+                  }
+                >
+                  {d.source === "rest" ? "REST API" : "MCP"}
                 </Badge>
               )}
             </span>
           )}
           <div className="ml-auto flex items-center gap-2">
             <span>Implement in</span>
-            <NativeSelect size="sm" className="w-52" value={repo} onChange={(e) => setRepo(e.target.value)} title="Repository used by Implement">
-              {repos.length === 0 && <option value="">no repository configured</option>}
+            <NativeSelect
+              size="sm"
+              className="w-52"
+              value={repo}
+              onChange={(e) => setRepo(e.target.value)}
+              title="Repository used by Implement"
+            >
+              {repos.length === 0 && (
+                <option value="">no repository configured</option>
+              )}
               {repos.map((r) => (
                 <option key={r}>{r}</option>
               ))}
             </NativeSelect>
-            <Button variant="ghost" size="xs" onClick={() => setExpanded(new Set(items.map((w) => w.id)))} disabled={filtering}>
+            <Button
+              variant="ghost"
+              size="xs"
+              onClick={() => setExpanded(new Set(items.map((w) => w.id)))}
+              disabled={filtering}
+            >
               <ChevronsUpDownIcon /> Expand all
             </Button>
-            <Button variant="ghost" size="xs" onClick={() => setExpanded(new Set())} disabled={filtering}>
+            <Button
+              variant="ghost"
+              size="xs"
+              onClick={() => setExpanded(new Set())}
+              disabled={filtering}
+            >
               <ChevronsDownUpIcon /> Collapse all
             </Button>
           </div>
@@ -973,7 +1555,11 @@ export function WorkItemsPage({ navigate }: { navigate: (p: string) => void }) {
                 <CircleAlertIcon />
                 <AlertDescription className="flex items-center justify-between gap-2">
                   {error}
-                  <Button variant="ghost" size="xs" onClick={() => setError(undefined)}>
+                  <Button
+                    variant="ghost"
+                    size="xs"
+                    onClick={() => setError(undefined)}
+                  >
                     Dismiss
                   </Button>
                 </AlertDescription>
@@ -988,7 +1574,9 @@ export function WorkItemsPage({ navigate }: { navigate: (p: string) => void }) {
             {repos.length === 0 && (
               <Alert variant="warning">
                 <TriangleAlertIcon />
-                <AlertDescription>No repositories configured: Implement needs one (Settings).</AlertDescription>
+                <AlertDescription>
+                  No repositories configured: Implement needs one (Settings).
+                </AlertDescription>
               </Alert>
             )}
           </div>
@@ -1001,7 +1589,18 @@ export function WorkItemsPage({ navigate }: { navigate: (p: string) => void }) {
           )}
           {d && tree.length === 0 && (
             <div className="p-6">
-              <EmptyState icon={<LayoutListIcon />} title={filtering ? 'Nothing matches the filters' : hideDone && items.length ? 'Everything here is done (turn off "Hide done" to see it)' : view === 'sprint' ? 'No work item in this sprint' : 'The backlog is empty'} />
+              <EmptyState
+                icon={<LayoutListIcon />}
+                title={
+                  filtering
+                    ? "Nothing matches the filters"
+                    : hideDone && items.length
+                      ? 'Everything here is done (turn off "Hide done" to see it)'
+                      : view === "sprint"
+                        ? "No work item in this sprint"
+                        : "The backlog is empty"
+                }
+              />
             </div>
           )}
           {tree.map((n) => (

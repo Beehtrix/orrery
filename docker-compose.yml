@@ -6,9 +6,9 @@ services:
     restart: unless-stopped
     ports:
       # Bound to localhost only: the UI holds your sign-ins.
-      - "127.0.0.1:${HOST_PORT:-8080}:8080"
+      - "127.0.0.1:${HOST_PORT:-8090}:8080"
     environment:
-      PUBLIC_URL: http://localhost:${HOST_PORT:-8080}
+      PUBLIC_URL: http://localhost:${HOST_PORT:-8090}
       # Fallback only; schedules use the time zone picked in the UI (defaults to your browser's).
       TZ: ${TZ:-UTC}
       # Your local clones folder, for the "local" and "VS Code" Implement modes.

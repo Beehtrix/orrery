@@ -6,6 +6,7 @@ description: Propose the minimal set of child tasks for a user story (usually on
 # Split a story into tasks
 
 Typical process:
+
 - In teams whose process creates them, every story already gets process tasks automatically, such as `Tasking`, `Non-Functional Requirements`, `Technical test` (or `FA/Technical test`), `Deploy to stg`, `FA Test`, `Deploy to prd`, `Done`. Never create these or anything that duplicates them (testing, deployments, docs, NFR, release, "done" checklists).
 - On top of those, a story normally has ONE implementation task ("fix it", "create an endpoint", "Investigate, plan and document"), sometimes 2 or 3 when the deliverables are clearly separate (a new project and its rollout, or one task per environment).
 - Hours are rough. Nobody needs precision; they only feed the burndown chart.

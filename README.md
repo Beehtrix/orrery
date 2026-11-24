@@ -6,43 +6,43 @@ The name comes from the clockwork model of the solar system: many independent pa
 
 ## What it does
 
-| Area | What you get |
-| --- | --- |
-| **Chat** | Investigate issues across dev, staging and production with any engine and the MCP servers you pick (databases, logs, wikis, clouds, source control, work items). Tabular answers download as CSV. |
-| **Work items** | Your sprint and backlog from Azure DevOps, Jira, GitHub Issues, GitLab Issues or Linear as a tree. Per task: **Implement** (agent codes in a git worktree, reviews itself, fixes, opens the pull request), **Test** (local, dev or staging technical test with evidence), **Subtask** and **Estimate sprint**. States follow the pull request: in review when it opens, closed when it merges. |
-| **Flows** | A story's pipeline as steps: implement, review, merge, wait for the dev deploy, test, release. Runs unattended and stops for a human when needed. |
-| **Monitoring** | A daily report of errors per service from Datadog, security findings from Dependabot and Snyk, and a suggested fix per finding that an agent can implement. |
-| **Deployments** | Optional GitOps releases through Azure Pipelines with Argo CD or Datadog rollout checks (configure your repository and pipelines in Settings). |
-| **Automations** | Cron-scheduled agent prompts with a write policy (deny, ask, allow) and an optional webhook. |
-| **Dependabot, reviews, RabbitMQ** | Track Dependabot pull requests and link them to tasks, see review requests, and inspect RabbitMQ queues. |
-| **MCP gateway** | Catalog of MCP servers, import from VS Code or Copilot CLI configs, OAuth sign-in for remote servers, per-server read-only policy and environment tags, audit of every tool call. |
-| **Agents and skills** | Markdown agent and skill files (implementer, reviewer, fixer, tester, tasker...) you can edit, export and import from the UI. |
+| Area                              | What you get                                                                                                                                                                                                                                                                                                                                                                                   |
+| --------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| **Chat**                          | Investigate issues across dev, staging and production with any engine and the MCP servers you pick (databases, logs, wikis, clouds, source control, work items). Tabular answers download as CSV.                                                                                                                                                                                              |
+| **Work items**                    | Your sprint and backlog from Azure DevOps, Jira, GitHub Issues, GitLab Issues or Linear as a tree. Per task: **Implement** (agent codes in a git worktree, reviews itself, fixes, opens the pull request), **Test** (local, dev or staging technical test with evidence), **Subtask** and **Estimate sprint**. States follow the pull request: in review when it opens, closed when it merges. |
+| **Flows**                         | A story's pipeline as steps: implement, review, merge, wait for the dev deploy, test, release. Runs unattended and stops for a human when needed.                                                                                                                                                                                                                                              |
+| **Monitoring**                    | A daily report of errors per service from Datadog, security findings from Dependabot and Snyk, and a suggested fix per finding that an agent can implement.                                                                                                                                                                                                                                    |
+| **Deployments**                   | Optional GitOps releases through Azure Pipelines with Argo CD or Datadog rollout checks (configure your repository and pipelines in Settings).                                                                                                                                                                                                                                                 |
+| **Automations**                   | Cron-scheduled agent prompts with a write policy (deny, ask, allow) and an optional webhook.                                                                                                                                                                                                                                                                                                   |
+| **Dependabot, reviews, RabbitMQ** | Track Dependabot pull requests and link them to tasks, see review requests, and inspect RabbitMQ queues.                                                                                                                                                                                                                                                                                       |
+| **MCP gateway**                   | Catalog of MCP servers, import from VS Code or Copilot CLI configs, OAuth sign-in for remote servers, per-server read-only policy and environment tags, audit of every tool call.                                                                                                                                                                                                              |
+| **Agents and skills**             | Markdown agent and skill files (implementer, reviewer, fixer, tester, tasker...) you can edit, export and import from the UI.                                                                                                                                                                                                                                                                  |
 
 ## Engines
 
 Coding runs need an agent with a shell and files; chat and automations can also use plain chat completion APIs.
 
-| Engine | Kind | Sign-in |
-| --- | --- | --- |
-| GitHub Copilot CLI | ACP agent | GitHub sign-in or a fine-grained PAT with *Copilot Requests* |
-| Claude Code (`@zed-industries/claude-code-acp`) | ACP agent | `ANTHROPIC_API_KEY` in Settings, or `claude` login |
-| OpenAI Codex (`@zed-industries/codex-acp`) | ACP agent | `OPENAI_API_KEY` in Settings, or `codex` login |
-| Gemini CLI (`gemini --experimental-acp`) | ACP agent | `GEMINI_API_KEY` in Settings, or `gemini` login |
-| Custom ACP agent | ACP agent | Any command that speaks the [Agent Client Protocol](https://agentclientprotocol.com) |
-| Azure AI Foundry / Azure OpenAI, OpenAI, Anthropic, GitHub Models, OpenRouter | OpenAI-compatible API | API key per connection |
-| Ollama, LM Studio | OpenAI-compatible API (local) | None (pick a model that supports tool calls) |
+| Engine                                                                        | Kind                          | Sign-in                                                                              |
+| ----------------------------------------------------------------------------- | ----------------------------- | ------------------------------------------------------------------------------------ |
+| GitHub Copilot CLI                                                            | ACP agent                     | GitHub sign-in or a fine-grained PAT with _Copilot Requests_                         |
+| Claude Code (`@zed-industries/claude-code-acp`)                               | ACP agent                     | `ANTHROPIC_API_KEY` in Settings, or `claude` login                                   |
+| OpenAI Codex (`@zed-industries/codex-acp`)                                    | ACP agent                     | `OPENAI_API_KEY` in Settings, or `codex` login                                       |
+| Gemini CLI (`gemini --experimental-acp`)                                      | ACP agent                     | `GEMINI_API_KEY` in Settings, or `gemini` login                                      |
+| Custom ACP agent                                                              | ACP agent                     | Any command that speaks the [Agent Client Protocol](https://agentclientprotocol.com) |
+| Azure AI Foundry / Azure OpenAI, OpenAI, Anthropic, GitHub Models, OpenRouter | OpenAI-compatible API         | API key per connection                                                               |
+| Ollama, LM Studio                                                             | OpenAI-compatible API (local) | None (pick a model that supports tool calls)                                         |
 
 Settings > Engines picks the default engine for chats and the **coding agent** used by implement, review, test and tasking runs. ACP agents see MCP servers only through the app gateway; API engines call MCP tools in-process, so the same policy and audit apply.
 
 ## Work trackers
 
-| Tracker | Board fields | Sprint | Token |
-| --- | --- | --- | --- |
-| Azure DevOps | organization, project, team, area path | team iteration (with burndown) | Azure sign-in or PAT |
-| Jira Cloud / Data Center | site URL, project key, board id | active sprint of the board | email + API token (Cloud) or PAT (Data Center) |
-| GitHub Issues | owner, repository | open milestone with the nearest due date | GitHub sign-in or token |
-| GitLab Issues | GitLab URL, project path | active milestone | personal access token (`api`) |
-| Linear | team key | active cycle | personal API key |
+| Tracker                  | Board fields                           | Sprint                                   | Token                                          |
+| ------------------------ | -------------------------------------- | ---------------------------------------- | ---------------------------------------------- |
+| Azure DevOps             | organization, project, team, area path | team iteration (with burndown)           | Azure sign-in or PAT                           |
+| Jira Cloud / Data Center | site URL, project key, board id        | active sprint of the board               | email + API token (Cloud) or PAT (Data Center) |
+| GitHub Issues            | owner, repository                      | open milestone with the nearest due date | GitHub sign-in or token                        |
+| GitLab Issues            | GitLab URL, project path               | active milestone                         | personal access token (`api`)                  |
+| Linear                   | team key                               | active cycle                             | personal API key                               |
 
 Agents reach the tracker through its MCP server (Azure DevOps, Atlassian, GitHub, GitLab or Linear from the catalog), always exposed to them as `tracker`. Commits, branches and pull requests use the tracker's reference: `AB#123`, `PROJ-123`, `#123` (branch `issue-123`) or `ENG-123`.
 
@@ -63,7 +63,7 @@ cp .env.example .env        # set HOST_WORKSPACE_PATH to your clones folder
 docker compose up -d --build
 ```
 
-Open http://localhost:8080 and follow the setup wizard: passphrase, sign-ins, MCP servers, work tracking and repositories, then a test chat.
+Open http://localhost:8090 and follow the setup wizard: passphrase, sign-ins, MCP servers, work tracking and repositories, then a test chat.
 
 - The port is bound to `127.0.0.1` only: the app holds your sign-ins, do not expose it on a network.
 - All state (database, encrypted secrets, clones, worktrees, agent files) lives in the `orrery-data` volume.
@@ -71,15 +71,15 @@ Open http://localhost:8080 and follow the setup wizard: passphrase, sign-ins, MC
 
 ## Configuration
 
-| Environment variable | Default | Purpose |
-| --- | --- | --- |
-| `PORT` | `8080` | HTTP port inside the container. |
-| `PUBLIC_URL` | `http://localhost:8080` | URL your browser uses; OAuth redirects come back to `<PUBLIC_URL>/oauth/callback`. |
-| `ORRERY_MASTER_KEY` | generated | Key of the encrypted secrets; by default a random key in `/data/master.key`. |
-| `ORRERY_AUTH` | | `none` disables the passphrase (trusted single-user machine only). |
-| `HOST_WORKSPACE_PATH` | `~/src` | Host folder mounted at `/host`. |
-| `COPILOT_PATH` | `copilot` | Copilot CLI command. |
-| `TZ` | `UTC` | Fallback time zone of schedules. |
+| Environment variable  | Default                 | Purpose                                                                            |
+| --------------------- | ----------------------- | ---------------------------------------------------------------------------------- |
+| `PORT`                | `8080`                  | HTTP port inside the container.                                                    |
+| `PUBLIC_URL`          | `http://localhost:8080` | URL your browser uses; OAuth redirects come back to `<PUBLIC_URL>/oauth/callback`. |
+| `ORRERY_MASTER_KEY`   | generated               | Key of the encrypted secrets; by default a random key in `/data/master.key`.       |
+| `ORRERY_AUTH`         |                         | `none` disables the passphrase (trusted single-user machine only).                 |
+| `HOST_WORKSPACE_PATH` | `~/src`                 | Host folder mounted at `/host`.                                                    |
+| `COPILOT_PATH`        | `copilot`               | Copilot CLI command.                                                               |
+| `TZ`                  | `UTC`                   | Fallback time zone of schedules.                                                   |
 
 ## Architecture
 

@@ -14,27 +14,41 @@ import {
   SendIcon,
   TimerIcon,
   TriangleAlertIcon,
-} from 'lucide-react';
-import { type ReactNode, useEffect, useState } from 'react';
-import { EmptyState, PageHeader } from '@/components/layout';
-import { Alert, AlertDescription } from '@/components/ui/alert';
-import { Badge } from '@/components/ui/badge';
-import { Button } from '@/components/ui/button';
-import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
-import { Checkbox } from '@/components/ui/checkbox';
-import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
-import { Input } from '@/components/ui/input';
-import { NativeSelect } from '@/components/ui/native-select';
-import { Spinner } from '@/components/ui/spinner';
-import { Textarea } from '@/components/ui/textarea';
-import { cn, itemRef } from '@/lib/utils';
-import { get, post, put, timeAgo, useEvents, useLoad } from '../api';
+} from "lucide-react";
+import { type ReactNode, useEffect, useState } from "react";
+import { EmptyState, PageHeader } from "@/components/layout";
+import { Alert, AlertDescription } from "@/components/ui/alert";
+import { Badge } from "@/components/ui/badge";
+import { Button } from "@/components/ui/button";
+import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { Checkbox } from "@/components/ui/checkbox";
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from "@/components/ui/dialog";
+import { Input } from "@/components/ui/input";
+import { NativeSelect } from "@/components/ui/native-select";
+import { Spinner } from "@/components/ui/spinner";
+import { Textarea } from "@/components/ui/textarea";
+import { cn, itemRef } from "@/lib/utils";
+import { get, post, put, timeAgo, useEvents, useLoad } from "../api";
 
-export type DeployEnv = 'stg' | 'prd';
-type DeployStatus = 'queued' | 'awaiting-approval' | 'ready-to-merge' | 'merged' | 'deployed' | 'failed' | 'cancelled';
+export type DeployEnv = "stg" | "prd";
+type DeployStatus =
+  | "queued"
+  | "awaiting-approval"
+  | "ready-to-merge"
+  | "merged"
+  | "deployed"
+  | "failed"
+  | "cancelled";
 
 interface LinkedPr {
-  source: 'ado' | 'github';
+  source: "ado" | "github";
   repo: string;
   number: number;
   url: string;
@@ -92,11 +106,24 @@ export interface Deployment {
   previousTag?: string;
   runId?: number;
   runUrl?: string;
-  pr?: { id: number; title: string; status: string; url: string; reviewers: Reviewer[]; contributors?: Contributor[] };
+  pr?: {
+    id: number;
+    title: string;
+    status: string;
+    url: string;
+    reviewers: Reviewer[];
+    contributors?: Contributor[];
+  };
   approved: boolean;
   mergedAt?: number;
   bypassed?: boolean;
-  rollout?: { method: string; checkedAt: number; ok: boolean; detail: string; versions?: { service: string; version: string }[] };
+  rollout?: {
+    method: string;
+    checkedAt: number;
+    ok: boolean;
+    detail: string;
+    versions?: { service: string; version: string }[];
+  };
   error?: string;
   events: { at: number; text: string; level?: string }[];
   warning?: string;
@@ -107,7 +134,7 @@ export interface Deployment {
 }
 
 interface Announcement {
-  status: 'pending' | 'held' | 'sent' | 'skipped' | 'failed';
+  status: "pending" | "held" | "sent" | "skipped" | "failed";
   title: string;
   text: string;
   people: { name: string; email?: string }[];
@@ -116,10 +143,16 @@ interface Announcement {
   error?: string;
 }
 
-export const ENV_NAME: Record<DeployEnv, string> = { stg: 'Staging', prd: 'Production' };
+export const ENV_NAME: Record<DeployEnv, string> = {
+  stg: "Staging",
+  prd: "Production",
+};
 
 function versionParts(tag?: string): number[] {
-  return (/(\d+(?:\.\d+)*)/.exec(tag ?? '')?.[1] ?? '').split('.').filter(Boolean).map(Number);
+  return (/(\d+(?:\.\d+)*)/.exec(tag ?? "")?.[1] ?? "")
+    .split(".")
+    .filter(Boolean)
+    .map(Number);
 }
 
 function compareVersions(a?: string, b?: string): number {
@@ -133,39 +166,62 @@ function compareVersions(a?: string, b?: string): number {
   return 0;
 }
 
-const STATUS: Record<DeployStatus, { label: string; variant: 'info' | 'warning' | 'success' | 'destructive' | 'secondary' }> = {
-  queued: { label: 'Pipeline running', variant: 'info' },
-  'awaiting-approval': { label: 'Awaiting approval', variant: 'warning' },
-  'ready-to-merge': { label: 'Ready to merge', variant: 'success' },
-  merged: { label: 'Rolling out', variant: 'info' },
-  deployed: { label: 'Deployed', variant: 'success' },
-  failed: { label: 'Failed', variant: 'destructive' },
-  cancelled: { label: 'Stopped', variant: 'secondary' },
+const STATUS: Record<
+  DeployStatus,
+  {
+    label: string;
+    variant: "info" | "warning" | "success" | "destructive" | "secondary";
+  }
+> = {
+  queued: { label: "Pipeline running", variant: "info" },
+  "awaiting-approval": { label: "Awaiting approval", variant: "warning" },
+  "ready-to-merge": { label: "Ready to merge", variant: "success" },
+  merged: { label: "Rolling out", variant: "info" },
+  deployed: { label: "Deployed", variant: "success" },
+  failed: { label: "Failed", variant: "destructive" },
+  cancelled: { label: "Stopped", variant: "secondary" },
 };
 
 /** Warnings about what the release will contain compared to the task. */
-function releaseWarnings(env: DeployEnv, a: Analysis, taskTag: string | undefined, state?: ComponentState): string[] {
+function releaseWarnings(
+  env: DeployEnv,
+  a: Analysis,
+  taskTag: string | undefined,
+  state?: ComponentState,
+): string[] {
   const out: string[] = [];
-  const release = env === 'stg' ? state?.dev : state?.stg;
-  const current = env === 'stg' ? state?.stg : state?.prd;
+  const release = env === "stg" ? state?.dev : state?.stg;
+  const current = env === "stg" ? state?.stg : state?.prd;
   if (!a.prs.some((p) => p.merged)) {
-    out.push('No merged pull request is linked to this task (or its parent).');
+    out.push("No merged pull request is linked to this task (or its parent).");
   } else if (!taskTag) {
-    out.push('No tag of this component was found on the merge commit of the task PRs; the release takes the latest tag anyway.');
+    out.push(
+      "No tag of this component was found on the merge commit of the task PRs; the release takes the latest tag anyway.",
+    );
   }
   if (state && !release) {
-    out.push(`No tag found for this component on the ${env === 'stg' ? 'dev' : 'stg'} branch.`);
+    out.push(
+      `No tag found for this component on the ${env === "stg" ? "dev" : "stg"} branch.`,
+    );
   }
   if (taskTag && release) {
     const d = compareVersions(release, taskTag);
     if (d > 0) {
-      out.push(`${env === 'stg' ? 'dev' : 'Staging'} is at ${release}, ahead of the task tag ${taskTag}: the release also includes later changes.`);
+      out.push(
+        `${env === "stg" ? "dev" : "Staging"} is at ${release}, ahead of the task tag ${taskTag}: the release also includes later changes.`,
+      );
     } else if (d < 0) {
-      out.push(env === 'stg' ? `dev is at ${release}, older than the task tag ${taskTag}: the build may not be published yet.` : `Staging is at ${release}: the task tag ${taskTag} is not on staging yet.`);
+      out.push(
+        env === "stg"
+          ? `dev is at ${release}, older than the task tag ${taskTag}: the build may not be published yet.`
+          : `Staging is at ${release}: the task tag ${taskTag} is not on staging yet.`,
+      );
     }
   }
   if (release && current && compareVersions(current, release) >= 0) {
-    out.push(`${ENV_NAME[env]} already runs ${current}${compareVersions(current, release) > 0 ? `, which includes ${release}` : ''}.`);
+    out.push(
+      `${ENV_NAME[env]} already runs ${current}${compareVersions(current, release) > 0 ? `, which includes ${release}` : ""}.`,
+    );
   }
   return out;
 }
@@ -183,7 +239,7 @@ export function DeployDialog({
 }) {
   const [analysis, setAnalysis] = useState<Analysis>();
   const [error, setError] = useState<string>();
-  const [component, setComponent] = useState('');
+  const [component, setComponent] = useState("");
   const [state, setState] = useState<ComponentState>();
   const [loadingState, setLoadingState] = useState(false);
   const [remember, setRemember] = useState(true);
@@ -195,7 +251,7 @@ export function DeployDialog({
     }
     setAnalysis(undefined);
     setError(undefined);
-    setComponent('');
+    setComponent("");
     setState(undefined);
     get<Analysis>(`/api/deploy/analyze?workItemId=${workItem.id}&env=${env}`)
       .then((a) => {
@@ -220,22 +276,32 @@ export function DeployDialog({
     }
   };
 
-  const release = env === 'stg' ? state?.dev : state?.stg;
-  const taskTag = analysis && component ? (analysis.componentTags[component] ?? analysis.taskTag) : undefined;
-  const warnings = analysis ? releaseWarnings(env, analysis, taskTag, state) : [];
+  const release = env === "stg" ? state?.dev : state?.stg;
+  const taskTag =
+    analysis && component
+      ? (analysis.componentTags[component] ?? analysis.taskTag)
+      : undefined;
+  const warnings = analysis
+    ? releaseWarnings(env, analysis, taskTag, state)
+    : [];
   const repo = analysis?.repos.length === 1 ? analysis.repos[0] : undefined;
-  const canRemember = !!repo && !!component && !analysis?.suggested.includes(component);
+  const canRemember =
+    !!repo && !!component && !analysis?.suggested.includes(component);
 
   const start = async (): Promise<void> => {
     if (!workItem || !analysis) {
       return;
     }
-    if (!confirm(`Queue the ${env === 'stg' ? 'dev-to-stg' : 'stg-to-prd'} release pipeline for ${component} ${release}?`)) {
+    if (
+      !confirm(
+        `Queue the ${env === "stg" ? "dev-to-stg" : "stg-to-prd"} release pipeline for ${component} ${release}?`,
+      )
+    ) {
       return;
     }
     setStarting(true);
     try {
-      const d = await post<Deployment>('/api/deploy', {
+      const d = await post<Deployment>("/api/deploy", {
         env,
         component,
         workItemId: workItem.id,
@@ -258,7 +324,8 @@ export function DeployDialog({
       <DialogContent>
         <DialogHeader>
           <DialogTitle className="flex items-center gap-2">
-            <RocketIcon className="size-5 text-primary" /> Deploy to {ENV_NAME[env].toLowerCase()}
+            <RocketIcon className="size-5 text-primary" /> Deploy to{" "}
+            {ENV_NAME[env].toLowerCase()}
           </DialogTitle>
           <DialogDescription>
             {workItem && itemRef(workItem)} {workItem?.title}
@@ -271,29 +338,49 @@ export function DeployDialog({
         )}
         {!analysis && !error && (
           <div className="flex items-center gap-2 py-6 text-sm text-muted-foreground">
-            <Spinner /> Reading the linked pull requests and the GitOps repository tags...
+            <Spinner /> Reading the linked pull requests and the GitOps
+            repository tags...
           </div>
         )}
         {analysis && (
           <>
             <section className="flex flex-col gap-2">
               <h3 className="text-sm font-medium">Pull requests</h3>
-              {analysis.prs.length === 0 && <p className="text-sm text-muted-foreground">No pull request links this task or its parent.</p>}
+              {analysis.prs.length === 0 && (
+                <p className="text-sm text-muted-foreground">
+                  No pull request links this task or its parent.
+                </p>
+              )}
               {analysis.prs.map((p) => (
-                <div key={`${p.repo}#${p.number}`} className="flex items-center gap-2 rounded-md border px-3 py-2 text-sm">
+                <div
+                  key={`${p.repo}#${p.number}`}
+                  className="flex items-center gap-2 rounded-md border px-3 py-2 text-sm"
+                >
                   <GitPullRequestIcon className="size-4 shrink-0 text-muted-foreground" />
-                  <a href={p.url} target="_blank" rel="noreferrer" className="min-w-0 flex-1 truncate" title={p.title}>
+                  <a
+                    href={p.url}
+                    target="_blank"
+                    rel="noreferrer"
+                    className="min-w-0 flex-1 truncate"
+                    title={p.title}
+                  >
                     {p.repo} #{p.number} {p.title}
                   </a>
                   {p.fromParent && <Badge variant="outline">parent</Badge>}
-                  <Badge variant={p.merged ? 'success' : 'secondary'}>{p.merged ? 'merged' : 'open'}</Badge>
+                  <Badge variant={p.merged ? "success" : "secondary"}>
+                    {p.merged ? "merged" : "open"}
+                  </Badge>
                   {p.tag && <Badge variant="info">{p.tag}</Badge>}
                 </div>
               ))}
             </section>
             <section className="flex flex-col gap-2">
               <h3 className="text-sm font-medium">Component</h3>
-              <NativeSelect value={component} onChange={(e) => pick(e.target.value)} aria-label="Component">
+              <NativeSelect
+                value={component}
+                onChange={(e) => pick(e.target.value)}
+                aria-label="Component"
+              >
                 <option value="">Select a component...</option>
                 {analysis.suggested.length > 0 && (
                   <optgroup label="Matches the PR repository">
@@ -316,12 +403,18 @@ export function DeployDialog({
               </NativeSelect>
               {analysis.suggested.length !== 1 && !component && (
                 <p className="text-xs text-muted-foreground">
-                  {analysis.suggested.length ? 'Several components match; pick the one to deploy.' : `The component of ${repo ?? 'this task'} is not known yet; pick it once and it is remembered.`}
+                  {analysis.suggested.length
+                    ? "Several components match; pick the one to deploy."
+                    : `The component of ${repo ?? "this task"} is not known yet; pick it once and it is remembered.`}
                 </p>
               )}
               {canRemember && (
                 <label className="flex items-center gap-2 text-xs text-muted-foreground">
-                  <Checkbox checked={remember} onCheckedChange={(v) => setRemember(v === true)} /> Remember {component} for {repo}
+                  <Checkbox
+                    checked={remember}
+                    onCheckedChange={(v) => setRemember(v === true)}
+                  />{" "}
+                  Remember {component} for {repo}
                 </label>
               )}
             </section>
@@ -332,14 +425,24 @@ export function DeployDialog({
             )}
             {state && (
               <section className="grid grid-cols-3 gap-2 text-sm">
-                {(['dev', 'stg', 'prd'] as const).map((b) => (
-                  <div key={b} className={cn('rounded-md border px-3 py-2', ((env === 'stg' && b === 'dev') || (env === 'prd' && b === 'stg')) && 'border-primary/60 bg-primary/5')}>
-                    <div className="text-xs text-muted-foreground uppercase">{b}</div>
-                    <div className="font-mono">{state[b] ?? '-'}</div>
+                {(["dev", "stg", "prd"] as const).map((b) => (
+                  <div
+                    key={b}
+                    className={cn(
+                      "rounded-md border px-3 py-2",
+                      ((env === "stg" && b === "dev") ||
+                        (env === "prd" && b === "stg")) &&
+                        "border-primary/60 bg-primary/5",
+                    )}
+                  >
+                    <div className="text-xs text-muted-foreground uppercase">
+                      {b}
+                    </div>
+                    <div className="font-mono">{state[b] ?? "-"}</div>
                   </div>
                 ))}
                 <div className="col-span-3 text-xs text-muted-foreground">
-                  Services: {state.services.join(', ') || 'none found'}
+                  Services: {state.services.join(", ") || "none found"}
                   {taskTag && ` · Task tag: ${taskTag}`}
                 </div>
               </section>
@@ -357,8 +460,12 @@ export function DeployDialog({
           <Button variant="outline" onClick={onClose}>
             Cancel
           </Button>
-          <Button disabled={!analysis || !component || !release || starting} onClick={() => void start()}>
-            {starting ? <Spinner /> : <RocketIcon />} Start {release ? `${release} to ${env}` : ''}
+          <Button
+            disabled={!analysis || !component || !release || starting}
+            onClick={() => void start()}
+          >
+            {starting ? <Spinner /> : <RocketIcon />} Start{" "}
+            {release ? `${release} to ${env}` : ""}
           </Button>
         </DialogFooter>
       </DialogContent>
@@ -366,7 +473,19 @@ export function DeployDialog({
   );
 }
 
-function Step({ done, active, failed, title, children }: { done: boolean; active: boolean; failed?: boolean; title: string; children?: ReactNode }) {
+function Step({
+  done,
+  active,
+  failed,
+  title,
+  children,
+}: {
+  done: boolean;
+  active: boolean;
+  failed?: boolean;
+  title: string;
+  children?: ReactNode;
+}) {
   return (
     <li className="flex gap-3">
       <span className="mt-0.5 shrink-0">
@@ -381,7 +500,14 @@ function Step({ done, active, failed, title, children }: { done: boolean; active
         )}
       </span>
       <div className="flex min-w-0 flex-1 flex-col gap-1 pb-4">
-        <span className={cn('text-sm font-medium', !done && !active && 'text-muted-foreground')}>{title}</span>
+        <span
+          className={cn(
+            "text-sm font-medium",
+            !done && !active && "text-muted-foreground",
+          )}
+        >
+          {title}
+        </span>
         {children}
       </div>
     </li>
@@ -390,41 +516,60 @@ function Step({ done, active, failed, title, children }: { done: boolean; active
 
 function voteText(vote?: number): string {
   if (vote === undefined) {
-    return 'not a reviewer yet';
+    return "not a reviewer yet";
   }
   if (vote >= 10) {
-    return 'approved';
+    return "approved";
   }
   if (vote >= 5) {
-    return 'approved with suggestions';
+    return "approved with suggestions";
   }
   if (vote <= -10) {
-    return 'rejected';
+    return "rejected";
   }
-  return vote < 0 ? 'waiting for author' : 'no vote yet';
+  return vote < 0 ? "waiting for author" : "no vote yet";
 }
 
-type RowState = 'approved' | 'waiting' | 'rejected';
-const ROW_ORDER: Record<RowState, number> = { rejected: 0, waiting: 1, approved: 2 };
+type RowState = "approved" | "waiting" | "rejected";
+const ROW_ORDER: Record<RowState, number> = {
+  rejected: 0,
+  waiting: 1,
+  approved: 2,
+};
 
 /** Contributors of the release (plus reviewers who are not contributors), the ones still needed first. */
-function contributorRows(pr: NonNullable<Deployment['pr']>): { name: string; state: RowState; label: string }[] {
+function contributorRows(
+  pr: NonNullable<Deployment["pr"]>,
+): { name: string; state: RowState; label: string }[] {
   const contributors = pr.contributors ?? [];
-  const key = (s: string): string => s.toLowerCase().replace(/[^a-z]/g, '');
+  const key = (s: string): string => s.toLowerCase().replace(/[^a-z]/g, "");
   const rows = contributors.map((c) => ({
     name: c.name,
-    state: ((c.vote ?? 0) < 0 ? 'rejected' : c.approved ? 'approved' : 'waiting') as RowState,
-    label: c.approved && (c.vote ?? 0) < 5 ? 'ticked in the PR' : voteText(c.vote),
+    state: ((c.vote ?? 0) < 0
+      ? "rejected"
+      : c.approved
+        ? "approved"
+        : "waiting") as RowState,
+    label:
+      c.approved && (c.vote ?? 0) < 5 ? "ticked in the PR" : voteText(c.vote),
   }));
   const others = pr.reviewers
     .filter((r) => !contributors.some((c) => key(c.name) === key(r.name)))
     .map((r) => ({
       name: r.name,
-      state: (r.vote < 0 ? 'rejected' : r.vote >= 5 ? 'approved' : 'waiting') as RowState,
+      state: (r.vote < 0
+        ? "rejected"
+        : r.vote >= 5
+          ? "approved"
+          : "waiting") as RowState,
       // With a contributor list, other reviewers do not block unless they reject.
-      label: contributors.length ? `reviewer, ${voteText(r.vote)}${r.vote === 0 ? ' (optional)' : ''}` : voteText(r.vote),
+      label: contributors.length
+        ? `reviewer, ${voteText(r.vote)}${r.vote === 0 ? " (optional)" : ""}`
+        : voteText(r.vote),
     }));
-  return [...rows, ...others].sort((a, b) => ROW_ORDER[a.state] - ROW_ORDER[b.state]);
+  return [...rows, ...others].sort(
+    (a, b) => ROW_ORDER[a.state] - ROW_ORDER[b.state],
+  );
 }
 
 function useNow(active: boolean): number {
@@ -440,14 +585,22 @@ function useNow(active: boolean): number {
 }
 
 /** Full Teams message: editable title and text, who gets tagged, and the auto-send countdown. */
-function AnnouncementEditor({ d, onChanged, onDone }: { d: Deployment; onChanged: (d: Deployment) => void; onDone?: () => void }) {
+function AnnouncementEditor({
+  d,
+  onChanged,
+  onDone,
+}: {
+  d: Deployment;
+  onChanged: (d: Deployment) => void;
+  onDone?: () => void;
+}) {
   const a = d.draft;
   const [title, setTitle] = useState(a.title);
   const [text, setText] = useState(a.text);
   const [dirty, setDirty] = useState(false);
-  const [busy, setBusy] = useState<'send' | 'skip'>();
+  const [busy, setBusy] = useState<"send" | "skip">();
   const [error, setError] = useState<string>();
-  const now = useNow(a.status === 'pending');
+  const now = useNow(a.status === "pending");
   useEffect(() => {
     if (!dirty) {
       setTitle(a.title);
@@ -465,22 +618,31 @@ function AnnouncementEditor({ d, onChanged, onDone }: { d: Deployment; onChanged
     if (!dirty) {
       setDirty(true);
       // The first edit stops the countdown on the server.
-      if (a.status === 'pending') {
-        void put<Deployment>(`/api/deploy/${d.id}/announcement`, { title: patch.title ?? title, text: patch.text ?? text })
+      if (a.status === "pending") {
+        void put<Deployment>(`/api/deploy/${d.id}/announcement`, {
+          title: patch.title ?? title,
+          text: patch.text ?? text,
+        })
           .then(onChanged)
           .catch((e: Error) => setError(e.message));
       }
     }
   };
-  const run = async (kind: 'send' | 'skip'): Promise<void> => {
+  const run = async (kind: "send" | "skip"): Promise<void> => {
     setBusy(kind);
     setError(undefined);
     try {
-      const next = kind === 'send' ? await post<Deployment>(`/api/deploy/${d.id}/announcement/send`, { title, text }) : await post<Deployment>(`/api/deploy/${d.id}/announcement/skip`);
+      const next =
+        kind === "send"
+          ? await post<Deployment>(`/api/deploy/${d.id}/announcement/send`, {
+              title,
+              text,
+            })
+          : await post<Deployment>(`/api/deploy/${d.id}/announcement/skip`);
       setDirty(false);
       onChanged(next);
-      if (next.draft.status === 'failed') {
-        setError(next.draft.error ?? 'Could not post to Teams.');
+      if (next.draft.status === "failed") {
+        setError(next.draft.error ?? "Could not post to Teams.");
       } else {
         onDone?.();
       }
@@ -490,35 +652,57 @@ function AnnouncementEditor({ d, onChanged, onDone }: { d: Deployment; onChanged
       setBusy(undefined);
     }
   };
-  const seconds = a.status === 'pending' && a.sendAt ? Math.max(0, Math.ceil((a.sendAt - now) / 1000)) : undefined;
+  const seconds =
+    a.status === "pending" && a.sendAt
+      ? Math.max(0, Math.ceil((a.sendAt - now) / 1000))
+      : undefined;
   const tagged = a.people.filter((p) => text.includes(`@${p.name}`));
   return (
     <div className="flex flex-col gap-3">
       {seconds !== undefined && (
         <Alert variant="info">
           <TimerIcon />
-          <AlertDescription>Sending to Teams in {seconds} s. Edit the message to pause, or choose an action below.</AlertDescription>
+          <AlertDescription>
+            Sending to Teams in {seconds} s. Edit the message to pause, or
+            choose an action below.
+          </AlertDescription>
         </Alert>
       )}
-      {a.status === 'held' && d.announcement && <p className="text-xs text-muted-foreground">Auto-send paused. Send it when ready.</p>}
-      {a.status === 'sent' && (
-        <p className="flex items-center gap-1.5 text-xs text-emerald-600 dark:text-emerald-300">
-          <CheckCircle2Icon className="size-3.5" /> Posted to Teams {timeAgo(a.sentAt)}.
+      {a.status === "held" && d.announcement && (
+        <p className="text-xs text-muted-foreground">
+          Auto-send paused. Send it when ready.
         </p>
       )}
-      {a.status === 'skipped' && <p className="text-xs text-muted-foreground">Not sent. You can still send it.</p>}
-      {(error || (a.status === 'failed' && a.error)) && (
+      {a.status === "sent" && (
+        <p className="flex items-center gap-1.5 text-xs text-emerald-600 dark:text-emerald-300">
+          <CheckCircle2Icon className="size-3.5" /> Posted to Teams{" "}
+          {timeAgo(a.sentAt)}.
+        </p>
+      )}
+      {a.status === "skipped" && (
+        <p className="text-xs text-muted-foreground">
+          Not sent. You can still send it.
+        </p>
+      )}
+      {(error || (a.status === "failed" && a.error)) && (
         <Alert variant="destructive">
           <AlertDescription>{error ?? a.error}</AlertDescription>
         </Alert>
       )}
       <label className="flex flex-col gap-1 text-xs font-medium text-muted-foreground">
         Title
-        <Input value={title} onChange={(e) => edit({ title: e.target.value })} />
+        <Input
+          value={title}
+          onChange={(e) => edit({ title: e.target.value })}
+        />
       </label>
       <label className="flex flex-col gap-1 text-xs font-medium text-muted-foreground">
         Message
-        <Textarea className="min-h-32 font-mono text-xs" value={text} onChange={(e) => edit({ text: e.target.value })} />
+        <Textarea
+          className="min-h-32 font-mono text-xs"
+          value={text}
+          onChange={(e) => edit({ text: e.target.value })}
+        />
       </label>
       {a.people.length > 0 && (
         <div className="flex flex-wrap items-center gap-1.5 text-xs text-muted-foreground">
@@ -526,11 +710,15 @@ function AnnouncementEditor({ d, onChanged, onDone }: { d: Deployment; onChanged
           {a.people.map((p) => (
             <Badge
               key={p.name}
-              variant={tagged.includes(p) && p.email ? 'info' : 'outline'}
-              title={p.email ? `${p.email}${tagged.includes(p) ? '' : ' (write @' + p.name + ' to tag)'}` : 'No Teams account found: shown as plain text'}
+              variant={tagged.includes(p) && p.email ? "info" : "outline"}
+              title={
+                p.email
+                  ? `${p.email}${tagged.includes(p) ? "" : " (write @" + p.name + " to tag)"}`
+                  : "No Teams account found: shown as plain text"
+              }
             >
               @{p.name}
-              {!p.email && ' (no account)'}
+              {!p.email && " (no account)"}
             </Badge>
           ))}
         </div>
@@ -538,18 +726,38 @@ function AnnouncementEditor({ d, onChanged, onDone }: { d: Deployment; onChanged
       <div className="flex flex-wrap gap-2">
         <Button
           size="sm"
-          variant={a.status === 'sent' ? 'outline' : 'default'}
+          variant={a.status === "sent" ? "outline" : "default"}
           disabled={!!busy}
-          onClick={() => (a.status !== 'sent' || confirm('This message was already sent. Send it again?')) && void run('send')}
+          onClick={() =>
+            (a.status !== "sent" ||
+              confirm("This message was already sent. Send it again?")) &&
+            void run("send")
+          }
         >
-          {busy === 'send' ? <Spinner /> : <SendIcon />} {a.status === 'failed' ? 'Retry' : a.status === 'sent' ? 'Send again' : 'Send now'}
+          {busy === "send" ? <Spinner /> : <SendIcon />}{" "}
+          {a.status === "failed"
+            ? "Retry"
+            : a.status === "sent"
+              ? "Send again"
+              : "Send now"}
         </Button>
-        {a.status !== 'skipped' && a.status !== 'sent' && d.announcement && (
-          <Button size="sm" variant="outline" disabled={!!busy} onClick={() => void run('skip')}>
-            {busy === 'skip' ? <Spinner /> : <BanIcon />} Don't send
+        {a.status !== "skipped" && a.status !== "sent" && d.announcement && (
+          <Button
+            size="sm"
+            variant="outline"
+            disabled={!!busy}
+            onClick={() => void run("skip")}
+          >
+            {busy === "skip" ? <Spinner /> : <BanIcon />} Don't send
           </Button>
         )}
-        <Button size="sm" variant="ghost" onClick={() => void navigator.clipboard.writeText(`${title}\n${text}`)}>
+        <Button
+          size="sm"
+          variant="ghost"
+          onClick={() =>
+            void navigator.clipboard.writeText(`${title}\n${text}`)
+          }
+        >
           <CopyIcon /> Copy
         </Button>
       </div>
@@ -558,12 +766,30 @@ function AnnouncementEditor({ d, onChanged, onDone }: { d: Deployment; onChanged
 }
 
 /** Pops up anywhere in the app when a release PR is ready and its announcement is counting down. */
-export function AnnouncementDialog({ items, onChanged, navigate }: { items: Deployment[]; onChanged: () => void; navigate: (p: string) => void }) {
+export function AnnouncementDialog({
+  items,
+  onChanged,
+  navigate,
+}: {
+  items: Deployment[];
+  onChanged: () => void;
+  navigate: (p: string) => void;
+}) {
   const [dismissed, setDismissed] = useState<Set<string>>(new Set());
-  const d = items.find((x) => x.announcement?.status === 'pending' && !dismissed.has(x.id));
+  const d = items.find(
+    (x) => x.announcement?.status === "pending" && !dismissed.has(x.id),
+  );
   const [shown, setShown] = useState<string>();
   // Keep the dialog on the same deployment while the user edits (the status turns to held).
-  const current = items.find((x) => x.id === shown && x.announcement && x.announcement.status !== 'sent' && x.announcement.status !== 'skipped' && !dismissed.has(x.id)) ?? d;
+  const current =
+    items.find(
+      (x) =>
+        x.id === shown &&
+        x.announcement &&
+        x.announcement.status !== "sent" &&
+        x.announcement.status !== "skipped" &&
+        !dismissed.has(x.id),
+    ) ?? d;
   useEffect(() => {
     if (current && current.id !== shown) {
       setShown(current.id);
@@ -580,26 +806,49 @@ export function AnnouncementDialog({ items, onChanged, navigate }: { items: Depl
         <DialogContent>
           <DialogHeader>
             <DialogTitle className="flex items-center gap-2">
-              <GitPullRequestIcon className="size-5 text-primary" /> Release PR ready: announce in Teams
+              <GitPullRequestIcon className="size-5 text-primary" /> Release PR
+              ready: announce in Teams
             </DialogTitle>
             <DialogDescription>
-              {current.component} {current.releaseTag} to {ENV_NAME[current.env].toLowerCase()}. This message goes to the Teams webhook set in Settings.{' '}
-              <Button variant="link" className="h-auto p-0" onClick={() => (close(), navigate(`/deployments/${current.id}`))}>
+              {current.component} {current.releaseTag} to{" "}
+              {ENV_NAME[current.env].toLowerCase()}. This message goes to the
+              Teams webhook set in Settings.{" "}
+              <Button
+                variant="link"
+                className="h-auto p-0"
+                onClick={() => (
+                  close(),
+                  navigate(`/deployments/${current.id}`)
+                )}
+              >
                 Open the deployment
               </Button>
             </DialogDescription>
           </DialogHeader>
-          <AnnouncementEditor d={current} onChanged={onChanged} onDone={close} />
+          <AnnouncementEditor
+            d={current}
+            onChanged={onChanged}
+            onDone={close}
+          />
         </DialogContent>
       )}
     </Dialog>
   );
 }
 
-function DeploymentDetail({ d, onChanged }: { d: Deployment; onChanged: (d: Deployment) => void }) {
+function DeploymentDetail({
+  d,
+  onChanged,
+}: {
+  d: Deployment;
+  onChanged: (d: Deployment) => void;
+}) {
   const [busy, setBusy] = useState<string>();
   const [error, setError] = useState<string>();
-  const act = async (name: string, fn: () => Promise<Deployment | undefined>): Promise<void> => {
+  const act = async (
+    name: string,
+    fn: () => Promise<Deployment | undefined>,
+  ): Promise<void> => {
     setBusy(name);
     setError(undefined);
     try {
@@ -613,19 +862,32 @@ function DeploymentDetail({ d, onChanged }: { d: Deployment; onChanged: (d: Depl
       setBusy(undefined);
     }
   };
-  const order: DeployStatus[] = ['queued', 'awaiting-approval', 'ready-to-merge', 'merged', 'deployed'];
+  const order: DeployStatus[] = [
+    "queued",
+    "awaiting-approval",
+    "ready-to-merge",
+    "merged",
+    "deployed",
+  ];
   const at = order.indexOf(d.status);
-  const failed = d.status === 'failed';
-  const finished = d.status === 'deployed' || d.status === 'failed' || d.status === 'cancelled';
+  const failed = d.status === "failed";
+  const finished =
+    d.status === "deployed" ||
+    d.status === "failed" ||
+    d.status === "cancelled";
   const merge = (): void => {
     const bypass = !!d.warning;
-    if (bypass && d.env !== 'stg') {
+    if (bypass && d.env !== "stg") {
       setError(`${d.warning} Production needs every approval.`);
       return;
     }
-    const message = bypass ? `${d.warning}\n\nMerge anyway, bypassing the approvals?` : `Merge PR ${d.pr?.id} into ${d.env}? Argo CD then rolls out ${d.releaseTag}.`;
+    const message = bypass
+      ? `${d.warning}\n\nMerge anyway, bypassing the approvals?`
+      : `Merge PR ${d.pr?.id} into ${d.env}? Argo CD then rolls out ${d.releaseTag}.`;
     if (confirm(message)) {
-      void act('merge', () => post<Deployment>(`/api/deploy/${d.id}/merge`, { bypass }));
+      void act("merge", () =>
+        post<Deployment>(`/api/deploy/${d.id}/merge`, { bypass }),
+      );
     }
   };
   return (
@@ -634,23 +896,47 @@ function DeploymentDetail({ d, onChanged }: { d: Deployment; onChanged: (d: Depl
         <CardTitle className="flex flex-1 items-center gap-2">
           <RocketIcon className="size-5 text-primary" />
           {d.component} {d.releaseTag} to {ENV_NAME[d.env].toLowerCase()}
-          <Badge variant={STATUS[d.status].variant}>{STATUS[d.status].label}</Badge>
+          <Badge variant={STATUS[d.status].variant}>
+            {STATUS[d.status].label}
+          </Badge>
           {d.bypassed && <Badge variant="warning">approvals bypassed</Badge>}
         </CardTitle>
-        <Button variant="outline" size="sm" disabled={!!busy || finished} onClick={() => void act('refresh', () => post<Deployment>(`/api/deploy/${d.id}/refresh`))}>
-          {busy === 'refresh' ? <Spinner /> : <RefreshCwIcon />} Refresh
+        <Button
+          variant="outline"
+          size="sm"
+          disabled={!!busy || finished}
+          onClick={() =>
+            void act("refresh", () =>
+              post<Deployment>(`/api/deploy/${d.id}/refresh`),
+            )
+          }
+        >
+          {busy === "refresh" ? <Spinner /> : <RefreshCwIcon />} Refresh
         </Button>
         {!finished && (
-          <Button variant="ghost" size="sm" disabled={!!busy} onClick={() => confirm('Stop tracking this deployment? The pipeline and PR are not changed.') && void act('cancel', () => post<Deployment>(`/api/deploy/${d.id}/cancel`))}>
+          <Button
+            variant="ghost"
+            size="sm"
+            disabled={!!busy}
+            onClick={() =>
+              confirm(
+                "Stop tracking this deployment? The pipeline and PR are not changed.",
+              ) &&
+              void act("cancel", () =>
+                post<Deployment>(`/api/deploy/${d.id}/cancel`),
+              )
+            }
+          >
             Stop tracking
           </Button>
         )}
       </CardHeader>
       <CardContent className="flex flex-col gap-4">
         <div className="text-sm text-muted-foreground">
-          {d.workItemId ? `#${d.workItemId} ${d.workItemTitle ?? ''} · ` : ''}
-          {d.previousTag ? `${ENV_NAME[d.env]} was ${d.previousTag} · ` : ''}
-          {d.taskTag ? `task tag ${d.taskTag} · ` : ''}started {timeAgo(d.createdAt)}
+          {d.workItemId ? `#${d.workItemId} ${d.workItemTitle ?? ""} · ` : ""}
+          {d.previousTag ? `${ENV_NAME[d.env]} was ${d.previousTag} · ` : ""}
+          {d.taskTag ? `task tag ${d.taskTag} · ` : ""}started{" "}
+          {timeAgo(d.createdAt)}
         </div>
         {error && (
           <Alert variant="destructive">
@@ -658,71 +944,148 @@ function DeploymentDetail({ d, onChanged }: { d: Deployment; onChanged: (d: Depl
           </Alert>
         )}
         {d.error && (
-          <Alert variant={failed ? 'destructive' : 'warning'}>
+          <Alert variant={failed ? "destructive" : "warning"}>
             <AlertDescription>{d.error}</AlertDescription>
           </Alert>
         )}
         <ol className="flex flex-col">
-          <Step title="Release pipeline creates the GitOps pull request" done={at > 0} active={d.status === 'queued'} failed={failed && at < 0 && !d.pr}>
+          <Step
+            title="Release pipeline creates the GitOps pull request"
+            done={at > 0}
+            active={d.status === "queued"}
+            failed={failed && at < 0 && !d.pr}
+          >
             {d.runUrl && (
-              <a href={d.runUrl} target="_blank" rel="noreferrer" className="text-xs">
-                Pipeline run {d.runId} <ExternalLinkIcon className="inline size-3" />
+              <a
+                href={d.runUrl}
+                target="_blank"
+                rel="noreferrer"
+                className="text-xs"
+              >
+                Pipeline run {d.runId}{" "}
+                <ExternalLinkIcon className="inline size-3" />
               </a>
             )}
           </Step>
-          <Step title="Contributors approve the PR" done={d.approved || at >= 3} active={d.status === 'awaiting-approval'}>
+          <Step
+            title="Contributors approve the PR"
+            done={d.approved || at >= 3}
+            active={d.status === "awaiting-approval"}
+          >
             {d.pr && (
               <>
-                <a href={d.pr.url} target="_blank" rel="noreferrer" className="text-xs">
-                  PR {d.pr.id}: {d.pr.title} <ExternalLinkIcon className="inline size-3" />
+                <a
+                  href={d.pr.url}
+                  target="_blank"
+                  rel="noreferrer"
+                  className="text-xs"
+                >
+                  PR {d.pr.id}: {d.pr.title}{" "}
+                  <ExternalLinkIcon className="inline size-3" />
                 </a>
                 <ul className="flex flex-col gap-1">
                   {contributorRows(d.pr).map((c) => (
-                    <li key={c.name} className="flex items-center gap-2 text-xs" title={c.label}>
-                      {c.state === 'approved' ? (
-                        <CheckCircle2Icon className="size-4 text-emerald-500" aria-label="approved" />
-                      ) : c.state === 'rejected' ? (
-                        <CircleXIcon className="size-4 text-destructive" aria-label="rejected" />
+                    <li
+                      key={c.name}
+                      className="flex items-center gap-2 text-xs"
+                      title={c.label}
+                    >
+                      {c.state === "approved" ? (
+                        <CheckCircle2Icon
+                          className="size-4 text-emerald-500"
+                          aria-label="approved"
+                        />
+                      ) : c.state === "rejected" ? (
+                        <CircleXIcon
+                          className="size-4 text-destructive"
+                          aria-label="rejected"
+                        />
                       ) : (
-                        <ClockIcon className="size-4 text-amber-500" aria-label="waiting" />
+                        <ClockIcon
+                          className="size-4 text-amber-500"
+                          aria-label="waiting"
+                        />
                       )}
-                      <span className={cn(c.state === 'waiting' && 'font-medium')}>{c.name}</span>
+                      <span
+                        className={cn(c.state === "waiting" && "font-medium")}
+                      >
+                        {c.name}
+                      </span>
                       <span className="text-muted-foreground">{c.label}</span>
                     </li>
                   ))}
-                  {contributorRows(d.pr).length === 0 && <li className="text-xs text-muted-foreground">No contributors or reviewers yet (the changelog job lists them).</li>}
+                  {contributorRows(d.pr).length === 0 && (
+                    <li className="text-xs text-muted-foreground">
+                      No contributors or reviewers yet (the changelog job lists
+                      them).
+                    </li>
+                  )}
                 </ul>
               </>
             )}
           </Step>
-          <Step title="You merge the PR" done={at >= 3} active={d.status === 'ready-to-merge'}>
-            {(d.status === 'awaiting-approval' || d.status === 'ready-to-merge') && d.pr && (
-              <div className="flex flex-wrap items-center gap-2">
-                {d.warning && (
-                  <span className="flex items-center gap-1 text-xs text-amber-600 dark:text-amber-300">
-                    <TriangleAlertIcon className="size-3.5" /> {d.warning}
-                  </span>
-                )}
-                <Button size="sm" variant={d.warning ? 'outline' : 'default'} disabled={!!busy || (!!d.warning && d.env !== 'stg')} onClick={merge}>
-                  {busy === 'merge' ? <Spinner /> : <GitMergeIcon />} {d.warning ? 'Merge anyway' : 'Merge'}
-                </Button>
-                <Button size="sm" variant="ghost" asChild>
-                  <a href={d.pr.url} target="_blank" rel="noreferrer" className="no-underline hover:no-underline">
-                    Open PR <ExternalLinkIcon />
-                  </a>
-                </Button>
-              </div>
-            )}
+          <Step
+            title="You merge the PR"
+            done={at >= 3}
+            active={d.status === "ready-to-merge"}
+          >
+            {(d.status === "awaiting-approval" ||
+              d.status === "ready-to-merge") &&
+              d.pr && (
+                <div className="flex flex-wrap items-center gap-2">
+                  {d.warning && (
+                    <span className="flex items-center gap-1 text-xs text-amber-600 dark:text-amber-300">
+                      <TriangleAlertIcon className="size-3.5" /> {d.warning}
+                    </span>
+                  )}
+                  <Button
+                    size="sm"
+                    variant={d.warning ? "outline" : "default"}
+                    disabled={!!busy || (!!d.warning && d.env !== "stg")}
+                    onClick={merge}
+                  >
+                    {busy === "merge" ? <Spinner /> : <GitMergeIcon />}{" "}
+                    {d.warning ? "Merge anyway" : "Merge"}
+                  </Button>
+                  <Button size="sm" variant="ghost" asChild>
+                    <a
+                      href={d.pr.url}
+                      target="_blank"
+                      rel="noreferrer"
+                      className="no-underline hover:no-underline"
+                    >
+                      Open PR <ExternalLinkIcon />
+                    </a>
+                  </Button>
+                </div>
+              )}
           </Step>
-          <Step title="Argo CD rolls out the new tag" done={d.status === 'deployed'} active={d.status === 'merged'} failed={failed && at < 0 && !!d.mergedAt}>
+          <Step
+            title="Argo CD rolls out the new tag"
+            done={d.status === "deployed"}
+            active={d.status === "merged"}
+            failed={failed && at < 0 && !!d.mergedAt}
+          >
             {d.rollout && (
               <span className="text-xs text-muted-foreground">
-                {d.rollout.method === 'argocd' ? 'Argo CD' : d.rollout.method === 'datadog' ? 'Datadog' : 'No check'}: {d.rollout.detail} ({timeAgo(d.rollout.checkedAt)})
+                {d.rollout.method === "argocd"
+                  ? "Argo CD"
+                  : d.rollout.method === "datadog"
+                    ? "Datadog"
+                    : "No check"}
+                : {d.rollout.detail} ({timeAgo(d.rollout.checkedAt)})
               </span>
             )}
             {d.argocd.map((a) => (
-              <a key={a.service} href={a.url} target="_blank" rel="noreferrer" className="text-xs">
-                {a.service} in Argo CD <ExternalLinkIcon className="inline size-3" />
+              <a
+                key={a.service}
+                href={a.url}
+                target="_blank"
+                rel="noreferrer"
+                className="text-xs"
+              >
+                {a.service} in Argo CD{" "}
+                <ExternalLinkIcon className="inline size-3" />
               </a>
             ))}
           </Step>
@@ -734,7 +1097,17 @@ function DeploymentDetail({ d, onChanged }: { d: Deployment; onChanged: (d: Depl
         <section className="flex flex-col gap-1">
           <h3 className="text-sm font-medium">Activity</h3>
           {[...d.events].reverse().map((e, i) => (
-            <div key={i} className={cn('text-xs', e.level === 'error' ? 'text-destructive' : e.level === 'warn' ? 'text-amber-600 dark:text-amber-300' : 'text-muted-foreground')}>
+            <div
+              key={i}
+              className={cn(
+                "text-xs",
+                e.level === "error"
+                  ? "text-destructive"
+                  : e.level === "warn"
+                    ? "text-amber-600 dark:text-amber-300"
+                    : "text-muted-foreground",
+              )}
+            >
               {new Date(e.at).toLocaleTimeString()} {e.text}
             </div>
           ))}
@@ -744,16 +1117,24 @@ function DeploymentDetail({ d, onChanged }: { d: Deployment; onChanged: (d: Depl
   );
 }
 
-export function DeploymentsPage({ deploymentId, navigate }: { deploymentId?: string; navigate: (p: string) => void }) {
-  const list = useLoad<{ items: Deployment[] }>('/api/deploy');
-  useEvents('deploy', (e) => {
-    if (e.topic === 'deploy') {
+export function DeploymentsPage({
+  deploymentId,
+  navigate,
+}: {
+  deploymentId?: string;
+  navigate: (p: string) => void;
+}) {
+  const list = useLoad<{ items: Deployment[] }>("/api/deploy");
+  useEvents("deploy", (e) => {
+    if (e.topic === "deploy") {
       list.reload();
     }
   });
   const items = list.data?.items ?? [];
   const selected = items.find((d) => d.id === deploymentId) ?? items[0];
-  const canNotify = typeof Notification !== 'undefined' && Notification.permission === 'default';
+  const canNotify =
+    typeof Notification !== "undefined" &&
+    Notification.permission === "default";
   return (
     <div className="page">
       <PageHeader
@@ -761,7 +1142,13 @@ export function DeploymentsPage({ deploymentId, navigate }: { deploymentId?: str
         description="Releases of GitOps components to staging and production, from the release pipeline to the rollout. Start one from a task on the Work items page."
         actions={
           canNotify && (
-            <Button variant="outline" size="sm" onClick={() => void Notification.requestPermission().then(() => list.reload())}>
+            <Button
+              variant="outline"
+              size="sm"
+              onClick={() =>
+                void Notification.requestPermission().then(() => list.reload())
+              }
+            >
               <BellIcon /> Enable notifications
             </Button>
           )
@@ -774,7 +1161,16 @@ export function DeploymentsPage({ deploymentId, navigate }: { deploymentId?: str
       )}
       {list.loading && !list.data && <Spinner />}
       {list.data && items.length === 0 && (
-        <EmptyState icon={<RocketIcon />} title="No deployments yet" description="Open Work items, pick a task and choose Deploy." action={<Button onClick={() => navigate('/workitems')}>Go to work items</Button>} />
+        <EmptyState
+          icon={<RocketIcon />}
+          title="No deployments yet"
+          description="Open Work items, pick a task and choose Deploy."
+          action={
+            <Button onClick={() => navigate("/workitems")}>
+              Go to work items
+            </Button>
+          }
+        />
       )}
       {items.length > 0 && (
         <div className="grid gap-6 lg:grid-cols-[320px_1fr]">
@@ -784,7 +1180,10 @@ export function DeploymentsPage({ deploymentId, navigate }: { deploymentId?: str
                 key={d.id}
                 type="button"
                 data-slot="deployment-row"
-                className={cn('flex w-full cursor-pointer flex-col items-stretch gap-1 border-b px-4 py-3 text-left text-sm last:border-b-0 hover:bg-muted/40', selected?.id === d.id && 'bg-muted/60')}
+                className={cn(
+                  "flex w-full cursor-pointer flex-col items-stretch gap-1 border-b px-4 py-3 text-left text-sm last:border-b-0 hover:bg-muted/40",
+                  selected?.id === d.id && "bg-muted/60",
+                )}
                 onClick={() => navigate(`/deployments/${d.id}`)}
               >
                 <div className="flex items-center gap-2">
@@ -794,14 +1193,22 @@ export function DeploymentsPage({ deploymentId, navigate }: { deploymentId?: str
                   <Badge variant="outline">{d.env}</Badge>
                 </div>
                 <div className="flex items-center gap-2 text-xs text-muted-foreground">
-                  <Badge variant={STATUS[d.status].variant}>{STATUS[d.status].label}</Badge>
-                  <span className="truncate">{d.workItemId ? `#${d.workItemId}` : ''}</span>
-                  <span className="ml-auto shrink-0">{timeAgo(d.createdAt)}</span>
+                  <Badge variant={STATUS[d.status].variant}>
+                    {STATUS[d.status].label}
+                  </Badge>
+                  <span className="truncate">
+                    {d.workItemId ? `#${d.workItemId}` : ""}
+                  </span>
+                  <span className="ml-auto shrink-0">
+                    {timeAgo(d.createdAt)}
+                  </span>
                 </div>
               </button>
             ))}
           </Card>
-          {selected && <DeploymentDetail d={selected} onChanged={() => list.reload()} />}
+          {selected && (
+            <DeploymentDetail d={selected} onChanged={() => list.reload()} />
+          )}
         </div>
       )}
     </div>

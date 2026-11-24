@@ -1,27 +1,83 @@
-import { BellIcon, BotIcon, CircleAlertIcon, CpuIcon, DownloadIcon, ExternalLinkIcon, EyeIcon, FolderGitIcon, GitBranchIcon, GlobeIcon, InfoIcon, LayoutListIcon, PlusIcon, RefreshCwIcon, RocketIcon, SaveIcon, ScrollTextIcon, SearchIcon, SparklesIcon, Trash2Icon, UploadIcon, UsersIcon, XIcon } from 'lucide-react';
-import { useEffect, useRef, useState } from 'react';
-import { EmptyState, Field, PageHeader } from '@/components/layout';
-import { Alert, AlertDescription } from '@/components/ui/alert';
-import { Badge } from '@/components/ui/badge';
-import { Button } from '@/components/ui/button';
-import { Card, CardAction, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
-import { Checkbox } from '@/components/ui/checkbox';
-import { Input } from '@/components/ui/input';
-import { Label } from '@/components/ui/label';
-import { NativeSelect } from '@/components/ui/native-select';
-import { Spinner } from '@/components/ui/spinner';
-import { Switch } from '@/components/ui/switch';
-import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
-import { Textarea } from '@/components/ui/textarea';
-import { NOTIFICATION_KINDS, setNotificationEnabled, testNotification, useNotificationPrefs } from '@/lib/notifications';
-import { cn } from '@/lib/utils';
-import { del, get, post, put, timeAgo, useEvents, useLoad } from '../api';
-import type { ReviewWatchView } from '../components/ReviewRequests';
-import { GithubRepoPicker } from '../components/GithubRepoPicker';
-import type { AcpAgentId, AcpAgentSettings, ApiConnection, ApiPreset, EngineSettings, McpStatus, RepoConfig, SettingsView, TestEnvironment, TrackerArea, TrackerKind, VendorPortal } from '../types';
+import {
+  BellIcon,
+  BotIcon,
+  CircleAlertIcon,
+  CpuIcon,
+  DownloadIcon,
+  ExternalLinkIcon,
+  EyeIcon,
+  FolderGitIcon,
+  GitBranchIcon,
+  GlobeIcon,
+  InfoIcon,
+  LayoutListIcon,
+  PlusIcon,
+  RefreshCwIcon,
+  RocketIcon,
+  SaveIcon,
+  ScrollTextIcon,
+  SearchIcon,
+  SparklesIcon,
+  Trash2Icon,
+  UploadIcon,
+  UsersIcon,
+  XIcon,
+} from "lucide-react";
+import { useEffect, useRef, useState } from "react";
+import { EmptyState, Field, PageHeader } from "@/components/layout";
+import { Alert, AlertDescription } from "@/components/ui/alert";
+import { Badge } from "@/components/ui/badge";
+import { Button } from "@/components/ui/button";
+import {
+  Card,
+  CardAction,
+  CardContent,
+  CardDescription,
+  CardHeader,
+  CardTitle,
+} from "@/components/ui/card";
+import { Checkbox } from "@/components/ui/checkbox";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
+import { NativeSelect } from "@/components/ui/native-select";
+import { Spinner } from "@/components/ui/spinner";
+import { Switch } from "@/components/ui/switch";
+import {
+  Table,
+  TableBody,
+  TableCell,
+  TableHead,
+  TableHeader,
+  TableRow,
+} from "@/components/ui/table";
+import { Textarea } from "@/components/ui/textarea";
+import {
+  NOTIFICATION_KINDS,
+  setNotificationEnabled,
+  testNotification,
+  useNotificationPrefs,
+} from "@/lib/notifications";
+import { cn } from "@/lib/utils";
+import { del, get, post, put, timeAgo, useEvents, useLoad } from "../api";
+import type { ReviewWatchView } from "../components/ReviewRequests";
+import { GithubRepoPicker } from "../components/GithubRepoPicker";
+import type {
+  AcpAgentId,
+  AcpAgentSettings,
+  ApiConnection,
+  ApiPreset,
+  EngineSettings,
+  McpStatus,
+  RepoConfig,
+  SettingsView,
+  TestEnvironment,
+  TrackerArea,
+  TrackerKind,
+  VendorPortal,
+} from "../types";
 
 /** Sent back for a stored secret to keep it; '' deletes it. */
-const MASK = '********';
+const MASK = "********";
 
 interface ModelsList {
   models: { id: string; name: string }[];
@@ -45,74 +101,139 @@ interface TrackerSpec {
 }
 
 const TRACKERS: Record<TrackerKind, TrackerSpec> = {
-  'azure-devops': {
-    organization: { label: 'Organization', placeholder: 'my-organization' },
-    project: { label: 'Project', placeholder: 'My Project' },
-    team: { label: 'Team', placeholder: 'My Team' },
-    areaPath: { label: 'Area path', placeholder: 'My Project\\My Team' },
+  "azure-devops": {
+    organization: { label: "Organization", placeholder: "my-organization" },
+    project: { label: "Project", placeholder: "My Project" },
+    team: { label: "Team", placeholder: "My Team" },
+    areaPath: { label: "Area path", placeholder: "My Project\\My Team" },
     stateAfterPullRequest: true,
-    types: 'User Story, Bug, Task',
-    token: { label: 'Azure DevOps personal access token', hint: 'Optional: without it, your Azure sign-in is used (also for git).' },
+    types: "User Story, Bug, Task",
+    token: {
+      label: "Azure DevOps personal access token",
+      hint: "Optional: without it, your Azure sign-in is used (also for git).",
+    },
   },
   jira: {
-    organization: { label: 'Site URL', placeholder: 'https://acme.atlassian.net' },
-    project: { label: 'Project key', placeholder: 'PROJ' },
-    team: { label: 'Board id (optional)', placeholder: '42' },
+    organization: {
+      label: "Site URL",
+      placeholder: "https://acme.atlassian.net",
+    },
+    project: { label: "Project key", placeholder: "PROJ" },
+    team: { label: "Board id (optional)", placeholder: "42" },
     stateAfterPullRequest: true,
-    types: 'Story, Bug, Task',
-    token: { label: 'Jira API token', hint: 'Jira Cloud: an API token from your Atlassian account, with the account email below.' },
+    types: "Story, Bug, Task",
+    token: {
+      label: "Jira API token",
+      hint: "Jira Cloud: an API token from your Atlassian account, with the account email below.",
+    },
   },
   github: {
-    organization: { label: 'Owner', placeholder: 'my-org' },
-    project: { label: 'Repository', placeholder: 'my-repo' },
+    organization: { label: "Owner", placeholder: "my-org" },
+    project: { label: "Repository", placeholder: "my-repo" },
     stateAfterPullRequest: false,
-    types: 'bug, enhancement',
-    token: { label: 'GitHub token', hint: 'Optional: falls back to the GitHub sign-in.' },
+    types: "bug, enhancement",
+    token: {
+      label: "GitHub token",
+      hint: "Optional: falls back to the GitHub sign-in.",
+    },
   },
   gitlab: {
-    organization: { label: 'GitLab URL', placeholder: 'https://gitlab.com' },
-    project: { label: 'Project path', placeholder: 'group/name' },
+    organization: { label: "GitLab URL", placeholder: "https://gitlab.com" },
+    project: { label: "Project path", placeholder: "group/name" },
     stateAfterPullRequest: false,
-    types: 'bug, feature',
-    token: { label: 'GitLab personal access token', hint: 'Needs the api scope.' },
+    types: "bug, feature",
+    token: {
+      label: "GitLab personal access token",
+      hint: "Needs the api scope.",
+    },
   },
   linear: {
-    project: { label: 'Team key', placeholder: 'ENG' },
+    project: { label: "Team key", placeholder: "ENG" },
     stateAfterPullRequest: false,
-    types: 'Bug, Feature',
-    token: { label: 'Linear personal API key', hint: 'Linear settings > Security & access > Personal API keys.' },
+    types: "Bug, Feature",
+    token: {
+      label: "Linear personal API key",
+      hint: "Linear settings > Security & access > Personal API keys.",
+    },
   },
 };
 
-const NEW_BOARD: TrackerArea = { name: 'My board', provider: 'github', organization: '', project: '', team: '', areaPath: '', workItemTypes: [], stateAfterPullRequest: '' };
+const NEW_BOARD: TrackerArea = {
+  name: "My board",
+  provider: "github",
+  organization: "",
+  project: "",
+  team: "",
+  areaPath: "",
+  workItemTypes: [],
+  stateAfterPullRequest: "",
+};
 
 /** Inputs keep trailing separators while typing; empty entries are dropped on save. */
 function cleanEngine(e: EngineSettings): EngineSettings {
-  const acp: EngineSettings['acp'] = {};
-  for (const [id, a] of Object.entries(e.acp ?? {}) as [AcpAgentId, AcpAgentSettings | undefined][]) {
+  const acp: EngineSettings["acp"] = {};
+  for (const [id, a] of Object.entries(e.acp ?? {}) as [
+    AcpAgentId,
+    AcpAgentSettings | undefined,
+  ][]) {
     if (a) {
       const args = (a.args ?? []).map((x) => x.trim()).filter(Boolean);
-      acp[id] = { enabled: a.enabled, command: a.command?.trim() || undefined, args: args.length ? args : undefined, model: a.model?.trim() || undefined };
+      acp[id] = {
+        enabled: a.enabled,
+        command: a.command?.trim() || undefined,
+        args: args.length ? args : undefined,
+        model: a.model?.trim() || undefined,
+      };
     }
   }
-  return { ...e, acp, apis: (e.apis ?? []).map((c) => ({ ...c, id: c.id.trim(), name: c.name.trim(), endpoint: c.endpoint.trim(), model: c.model.trim() })) };
+  return {
+    ...e,
+    acp,
+    apis: (e.apis ?? []).map((c) => ({
+      ...c,
+      id: c.id.trim(),
+      name: c.name.trim(),
+      endpoint: c.endpoint.trim(),
+      model: c.model.trim(),
+    })),
+  };
 }
 
-export function SettingsForm({ sections = ['engine', 'ado', 'repos', 'git', 'appearance'], onSaved }: { sections?: string[]; onSaved?: () => void }) {
-  const loaded = useLoad<SettingsView>('/api/settings');
-  const servers = useLoad<McpStatus[]>(sections.includes('ado') ? '/api/mcp' : undefined);
+export function SettingsForm({
+  sections = ["engine", "ado", "repos", "git", "appearance"],
+  onSaved,
+}: {
+  sections?: string[];
+  onSaved?: () => void;
+}) {
+  const loaded = useLoad<SettingsView>("/api/settings");
+  const servers = useLoad<McpStatus[]>(
+    sections.includes("ado") ? "/api/mcp" : undefined,
+  );
   const [s, setS] = useState<SettingsView>();
   const [apiKeys, setApiKeys] = useState<string[]>([]);
   const [acpKeys, setAcpKeys] = useState<Record<string, string>>({});
-  const [trackerTokens, setTrackerTokens] = useState<Record<string, string>>({});
+  const [trackerTokens, setTrackerTokens] = useState<Record<string, string>>(
+    {},
+  );
   const [message, setMessage] = useState<string>();
   const [error, setError] = useState<string>();
   const [picking, setPicking] = useState(false);
   const reset = (v: SettingsView): void => {
     setS(v);
-    setApiKeys((v.engine.apis ?? []).map((c) => (v.apiKeysSet[c.id] ? MASK : '')));
-    setAcpKeys(Object.fromEntries(v.acpAgents.map((a) => [a.id, a.apiKeySet ? MASK : ''])));
-    setTrackerTokens(Object.fromEntries(v.trackers.map((t) => [t.kind, t.tokenSet ? MASK : ''])));
+    setApiKeys(
+      (v.engine.apis ?? []).map((c) => (v.apiKeysSet[c.id] ? MASK : "")),
+    );
+    setAcpKeys(
+      Object.fromEntries(
+        v.acpAgents.map((a) => [a.id, a.apiKeySet ? MASK : ""]),
+      ),
+    );
+    setTrackerTokens(
+      Object.fromEntries(
+        v.trackers.map((t) => [t.kind, t.tokenSet ? MASK : ""]),
+      ),
+    );
   };
   useEffect(() => {
     if (loaded.data) {
@@ -123,23 +244,32 @@ export function SettingsForm({ sections = ['engine', 'ado', 'repos', 'git', 'app
   if (!s) {
     return (
       <div className="flex items-center gap-2 text-sm text-muted-foreground">
-        {!loaded.error && <Spinner />} {loaded.error ?? 'Loading...'}
+        {!loaded.error && <Spinner />} {loaded.error ?? "Loading..."}
       </div>
     );
   }
-  const setRepo = (i: number, patch: Partial<RepoConfig>): void => setS({ ...s, repos: s.repos.map((r, j) => (j === i ? { ...r, ...patch } : r)) });
+  const setRepo = (i: number, patch: Partial<RepoConfig>): void =>
+    setS({
+      ...s,
+      repos: s.repos.map((r, j) => (j === i ? { ...r, ...patch } : r)),
+    });
   const save = async (): Promise<void> => {
     setError(undefined);
     try {
       const engine = cleanEngine(s.engine);
-      const next = await put<SettingsView>('/api/settings', {
-        ...(sections.includes('engine') && {
+      const next = await put<SettingsView>("/api/settings", {
+        ...(sections.includes("engine") && {
           engine,
-          apiKeys: Object.fromEntries((engine.apis ?? []).map((c, i) => [c.id, apiKeys[i] ?? ''])),
+          apiKeys: Object.fromEntries(
+            (engine.apis ?? []).map((c, i) => [c.id, apiKeys[i] ?? ""]),
+          ),
           acpKeys,
         }),
-        ...(sections.includes('ado') && {
-          areas: s.areas.map((a) => ({ ...a, workItemTypes: a.workItemTypes.map((t) => t.trim()).filter(Boolean) })),
+        ...(sections.includes("ado") && {
+          areas: s.areas.map((a) => ({
+            ...a,
+            workItemTypes: a.workItemTypes.map((t) => t.trim()).filter(Boolean),
+          })),
           activeArea: s.activeArea,
           trackerTokens,
           jiraEmail: s.jiraEmail,
@@ -153,8 +283,8 @@ export function SettingsForm({ sections = ['engine', 'ado', 'repos', 'git', 'app
         burndownBackground: s.burndownBackground,
       });
       reset(next);
-      window.dispatchEvent(new Event('orrery:settings-saved'));
-      setMessage('Saved.');
+      window.dispatchEvent(new Event("orrery:settings-saved"));
+      setMessage("Saved.");
       onSaved?.();
     } catch (e) {
       setError((e as Error).message);
@@ -162,20 +292,51 @@ export function SettingsForm({ sections = ['engine', 'ado', 'repos', 'git', 'app
   };
   return (
     <div className="flex flex-col gap-6">
-      {sections.includes('engine') && <EngineSection s={s} setS={setS} apiKeys={apiKeys} setApiKeys={setApiKeys} acpKeys={acpKeys} setAcpKeys={setAcpKeys} />}
-      {sections.includes('ado') && <TrackerSection s={s} setS={setS} tokens={trackerTokens} setTokens={setTrackerTokens} servers={servers.data} />}
-      {sections.includes('repos') && (
+      {sections.includes("engine") && (
+        <EngineSection
+          s={s}
+          setS={setS}
+          apiKeys={apiKeys}
+          setApiKeys={setApiKeys}
+          acpKeys={acpKeys}
+          setAcpKeys={setAcpKeys}
+        />
+      )}
+      {sections.includes("ado") && (
+        <TrackerSection
+          s={s}
+          setS={setS}
+          tokens={trackerTokens}
+          setTokens={setTrackerTokens}
+          servers={servers.data}
+        />
+      )}
+      {sections.includes("repos") && (
         <Card>
           <CardHeader>
             <CardTitle className="flex items-center gap-2">
-              <FolderGitIcon className="size-4 text-muted-foreground" /> Repositories agents may work on
+              <FolderGitIcon className="size-4 text-muted-foreground" />{" "}
+              Repositories agents may work on
             </CardTitle>
-            <CardDescription>Cloned into the data volume on first use. https URLs only; authentication uses your sign-ins.</CardDescription>
+            <CardDescription>
+              Cloned into the data volume on first use. https URLs only;
+              authentication uses your sign-ins.
+            </CardDescription>
             <CardAction className="flex gap-2">
-              <Button size="sm" onClick={() => setPicking(true)} disabled={picking}>
+              <Button
+                size="sm"
+                onClick={() => setPicking(true)}
+                disabled={picking}
+              >
                 <SearchIcon /> Add from GitHub
               </Button>
-              <Button variant="outline" size="sm" onClick={() => setS({ ...s, repos: [...s.repos, { name: '', url: '' }] })}>
+              <Button
+                variant="outline"
+                size="sm"
+                onClick={() =>
+                  setS({ ...s, repos: [...s.repos, { name: "", url: "" }] })
+                }
+              >
                 <PlusIcon /> Add by URL
               </Button>
             </CardAction>
@@ -186,29 +347,65 @@ export function SettingsForm({ sections = ['engine', 'ado', 'repos', 'git', 'app
                 existing={s.repos}
                 onClose={() => setPicking(false)}
                 onAdd={(added) => {
-                  setS({ ...s, repos: [...s.repos.filter((r) => r.name || r.url), ...added] });
+                  setS({
+                    ...s,
+                    repos: [
+                      ...s.repos.filter((r) => r.name || r.url),
+                      ...added,
+                    ],
+                  });
                   setPicking(false);
-                  setMessage(`${added.length} ${added.length === 1 ? 'repository' : 'repositories'} added. Click Save settings to keep ${added.length === 1 ? 'it' : 'them'}.`);
+                  setMessage(
+                    `${added.length} ${added.length === 1 ? "repository" : "repositories"} added. Click Save settings to keep ${added.length === 1 ? "it" : "them"}.`,
+                  );
                 }}
               />
             )}
-            {!picking && s.repos.length === 0 && <p className="py-2 text-sm text-muted-foreground">No repository yet. Use Add from GitHub to pick from your account.</p>}
+            {!picking && s.repos.length === 0 && (
+              <p className="py-2 text-sm text-muted-foreground">
+                No repository yet. Use Add from GitHub to pick from your
+                account.
+              </p>
+            )}
             <p className="text-xs text-muted-foreground">
-              Local folder for the local Implement modes:{' '}
-              {s.hostWorkspace ? <span className="font-mono text-foreground">{s.hostWorkspace}</span> : <span className="text-amber-600 dark:text-amber-300">not mounted</span>}. Change it with{' '}
-              <span className="font-mono">HOST_WORKSPACE_PATH</span> in the <span className="font-mono">.env</span> file next to docker-compose.yml, then run{' '}
+              Local folder for the local Implement modes:{" "}
+              {s.hostWorkspace ? (
+                <span className="font-mono text-foreground">
+                  {s.hostWorkspace}
+                </span>
+              ) : (
+                <span className="text-amber-600 dark:text-amber-300">
+                  not mounted
+                </span>
+              )}
+              . Change it with{" "}
+              <span className="font-mono">HOST_WORKSPACE_PATH</span> in the{" "}
+              <span className="font-mono">.env</span> file next to
+              docker-compose.yml, then run{" "}
               <span className="font-mono">docker compose up -d</span>.
             </p>
             {s.repos.map((r, i) => (
               <div key={i} className="flex gap-2">
-                <Input className="w-1/4" value={r.name} placeholder="my-service" onChange={(e) => setRepo(i, { name: e.target.value })} />
-                <Input className="flex-1 font-mono" value={r.url} placeholder="https://github.com/owner/repo" onChange={(e) => setRepo(i, { url: e.target.value })} />
+                <Input
+                  className="w-1/4"
+                  value={r.name}
+                  placeholder="my-service"
+                  onChange={(e) => setRepo(i, { name: e.target.value })}
+                />
+                <Input
+                  className="flex-1 font-mono"
+                  value={r.url}
+                  placeholder="https://github.com/owner/repo"
+                  onChange={(e) => setRepo(i, { url: e.target.value })}
+                />
                 <Button
                   variant="ghost"
                   size="icon"
                   aria-label="Remove repository"
                   className="text-muted-foreground hover:bg-destructive/10 hover:text-destructive"
-                  onClick={() => setS({ ...s, repos: s.repos.filter((_, j) => j !== i) })}
+                  onClick={() =>
+                    setS({ ...s, repos: s.repos.filter((_, j) => j !== i) })
+                  }
                 >
                   <XIcon />
                 </Button>
@@ -217,42 +414,81 @@ export function SettingsForm({ sections = ['engine', 'ado', 'repos', 'git', 'app
           </CardContent>
         </Card>
       )}
-      {sections.includes('git') && (
+      {sections.includes("git") && (
         <Card>
           <CardHeader>
             <CardTitle className="flex items-center gap-2">
-              <GitBranchIcon className="size-4 text-muted-foreground" /> Git and agents
+              <GitBranchIcon className="size-4 text-muted-foreground" /> Git and
+              agents
             </CardTitle>
           </CardHeader>
           <CardContent>
             <div className="grid gap-4 sm:grid-cols-2">
               <Field label="Commit author name">
-                <Input value={s.git.userName} onChange={(e) => setS({ ...s, git: { ...s.git, userName: e.target.value } })} />
+                <Input
+                  value={s.git.userName}
+                  onChange={(e) =>
+                    setS({ ...s, git: { ...s.git, userName: e.target.value } })
+                  }
+                />
               </Field>
               <Field label="Commit author email">
-                <Input value={s.git.userEmail} onChange={(e) => setS({ ...s, git: { ...s.git, userEmail: e.target.value } })} />
+                <Input
+                  value={s.git.userEmail}
+                  onChange={(e) =>
+                    setS({ ...s, git: { ...s.git, userEmail: e.target.value } })
+                  }
+                />
               </Field>
               <Field label="Branch prefix">
-                <Input value={s.branchPrefix} placeholder="(none) -> AB#1234, PROJ-12, issue-12" onChange={(e) => setS({ ...s, branchPrefix: e.target.value })} />
+                <Input
+                  value={s.branchPrefix}
+                  placeholder="(none) -> AB#1234, PROJ-12, issue-12"
+                  onChange={(e) => setS({ ...s, branchPrefix: e.target.value })}
+                />
               </Field>
               <Field label="Review/fix cycles before the PR">
-                <Input type="number" min={0} max={5} value={s.maxReviewCycles} onChange={(e) => setS({ ...s, maxReviewCycles: Number(e.target.value) })} />
+                <Input
+                  type="number"
+                  min={0}
+                  max={5}
+                  value={s.maxReviewCycles}
+                  onChange={(e) =>
+                    setS({ ...s, maxReviewCycles: Number(e.target.value) })
+                  }
+                />
               </Field>
               <Field
                 label="Agent permissions"
                 hint="Balanced asks only for critical actions: forced or foreign git push, deletes outside the working or temp folder, cluster/Azure changes, and MCP changes on stg/prd."
               >
-                <NativeSelect value={s.permissionLevel} onChange={(e) => setS({ ...s, permissionLevel: e.target.value as SettingsView['permissionLevel'] })}>
-                  <option value="strict">Strict: ask for every risky command and MCP change on dev, stg, prd</option>
-                  <option value="balanced">Balanced: ask only for critical changes</option>
-                  <option value="autonomous">Autonomous: never ask, deny critical changes</option>
+                <NativeSelect
+                  value={s.permissionLevel}
+                  onChange={(e) =>
+                    setS({
+                      ...s,
+                      permissionLevel: e.target
+                        .value as SettingsView["permissionLevel"],
+                    })
+                  }
+                >
+                  <option value="strict">
+                    Strict: ask for every risky command and MCP change on dev,
+                    stg, prd
+                  </option>
+                  <option value="balanced">
+                    Balanced: ask only for critical changes
+                  </option>
+                  <option value="autonomous">
+                    Autonomous: never ask, deny critical changes
+                  </option>
                 </NativeSelect>
               </Field>
             </div>
           </CardContent>
         </Card>
       )}
-      {sections.includes('appearance') && (
+      {sections.includes("appearance") && (
         <Card>
           <CardHeader>
             <CardTitle className="flex items-center gap-2">
@@ -261,7 +497,14 @@ export function SettingsForm({ sections = ['engine', 'ado', 'repos', 'git', 'app
           </CardHeader>
           <CardContent>
             <Label className="font-normal">
-              <Switch checked={s.burndownBackground} onCheckedChange={(burndownBackground) => setS({ ...s, burndownBackground })} /> Show the sprint burndown chart in the background (Azure DevOps boards)
+              <Switch
+                checked={s.burndownBackground}
+                onCheckedChange={(burndownBackground) =>
+                  setS({ ...s, burndownBackground })
+                }
+              />{" "}
+              Show the sprint burndown chart in the background (Azure DevOps
+              boards)
             </Label>
           </CardContent>
         </Card>
@@ -288,12 +531,29 @@ export function SettingsForm({ sections = ['engine', 'ado', 'repos', 'git', 'app
 }
 
 /** Model of an agent other than Copilot: free text, with the agent's list as suggestions once it is saved. */
-function AgentModelInput({ engine, listed, value, onChange }: { engine: string; listed: boolean; value: string; onChange: (v: string) => void }) {
-  const models = useLoad<ModelsList>(listed ? `/api/models?engine=${encodeURIComponent(engine)}` : undefined);
-  const listId = `models-${engine.replace(/[^\w-]/g, '-')}`;
+function AgentModelInput({
+  engine,
+  listed,
+  value,
+  onChange,
+}: {
+  engine: string;
+  listed: boolean;
+  value: string;
+  onChange: (v: string) => void;
+}) {
+  const models = useLoad<ModelsList>(
+    listed ? `/api/models?engine=${encodeURIComponent(engine)}` : undefined,
+  );
+  const listId = `models-${engine.replace(/[^\w-]/g, "-")}`;
   return (
     <>
-      <Input value={value} list={listId} placeholder="Agent default" onChange={(e) => onChange(e.target.value)} />
+      <Input
+        value={value}
+        list={listId}
+        placeholder="Agent default"
+        onChange={(e) => onChange(e.target.value)}
+      />
       <datalist id={listId}>
         {models.data?.models.map((m) => (
           <option key={m.id} value={m.id}>
@@ -332,9 +592,16 @@ function ApiConnectionRow({
     setListing(true);
     setListError(undefined);
     try {
-      const r = await get<ModelsList>(`/api/models?engine=${encodeURIComponent(`api:${c.id}`)}&refresh=1`);
+      const r = await get<ModelsList>(
+        `/api/models?engine=${encodeURIComponent(`api:${c.id}`)}&refresh=1`,
+      );
       setModels(r.models.map((m) => m.id));
-      setListError(r.error ?? (r.models.length ? undefined : 'The endpoint lists no models; type the model name.'));
+      setListError(
+        r.error ??
+          (r.models.length
+            ? undefined
+            : "The endpoint lists no models; type the model name."),
+      );
     } catch (e) {
       setListError((e as Error).message);
     } finally {
@@ -343,20 +610,47 @@ function ApiConnectionRow({
   };
   const choosePreset = (id: ApiPreset): void => {
     const p = s.apiPresets[id];
-    onChange({ preset: id, endpoint: p.endpoint, authHeader: p.authHeader, model: p.model, name: !c.name || c.name === preset?.label ? p.label : c.name });
+    onChange({
+      preset: id,
+      endpoint: p.endpoint,
+      authHeader: p.authHeader,
+      model: p.model,
+      name: !c.name || c.name === preset?.label ? p.label : c.name,
+    });
   };
   return (
     <div className="flex flex-col gap-4 rounded-lg border p-4">
       <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
         <Field label="Name">
-          <Input value={c.name} placeholder={preset?.label} onChange={(e) => onChange({ name: e.target.value })} />
+          <Input
+            value={c.name}
+            placeholder={preset?.label}
+            onChange={(e) => onChange({ name: e.target.value })}
+          />
         </Field>
         <Field label="Id" hint="Lowercase letters, digits and dashes.">
-          <Input className="font-mono" value={c.id} placeholder="my-connection" onChange={(e) => onChange({ id: e.target.value.toLowerCase().replace(/[^a-z0-9-]/g, '-') })} />
+          <Input
+            className="font-mono"
+            value={c.id}
+            placeholder="my-connection"
+            onChange={(e) =>
+              onChange({
+                id: e.target.value.toLowerCase().replace(/[^a-z0-9-]/g, "-"),
+              })
+            }
+          />
         </Field>
         <Field label="Provider" hint={preset?.help}>
-          <NativeSelect value={c.preset} onChange={(e) => choosePreset(e.target.value as ApiPreset)}>
-            {(Object.entries(s.apiPresets) as [ApiPreset, SettingsView['apiPresets'][ApiPreset]][]).map(([id, p]) => (
+          <NativeSelect
+            value={c.preset}
+            onChange={(e) => choosePreset(e.target.value as ApiPreset)}
+          >
+            {(
+              Object.entries(s.apiPresets) as [
+                ApiPreset,
+                SettingsView["apiPresets"][ApiPreset],
+              ][]
+            ).map(([id, p]) => (
               <option key={id} value={id}>
                 {p.label}
               </option>
@@ -364,19 +658,48 @@ function ApiConnectionRow({
           </NativeSelect>
         </Field>
         <Field label="Chat completions URL" className="sm:col-span-2">
-          <Input className="font-mono" value={c.endpoint} placeholder={preset?.endpoint || 'https://host/v1/chat/completions'} onChange={(e) => onChange({ endpoint: e.target.value })} />
+          <Input
+            className="font-mono"
+            value={c.endpoint}
+            placeholder={preset?.endpoint || "https://host/v1/chat/completions"}
+            onChange={(e) => onChange({ endpoint: e.target.value })}
+          />
         </Field>
         <Field label="Auth header">
-          <NativeSelect value={c.authHeader} onChange={(e) => onChange({ authHeader: e.target.value as ApiConnection['authHeader'] })}>
+          <NativeSelect
+            value={c.authHeader}
+            onChange={(e) =>
+              onChange({
+                authHeader: e.target.value as ApiConnection["authHeader"],
+              })
+            }
+          >
             <option value="bearer">Authorization: Bearer</option>
             <option value="api-key">api-key (Azure)</option>
             <option value="none">None</option>
           </NativeSelect>
         </Field>
-        <Field label="Model" hint={listError ?? (saved ? undefined : 'Save the connection to list its models.')} className="sm:col-span-2">
+        <Field
+          label="Model"
+          hint={
+            listError ??
+            (saved ? undefined : "Save the connection to list its models.")
+          }
+          className="sm:col-span-2"
+        >
           <div className="flex gap-2">
-            <Input className="flex-1" value={c.model} list={listId} placeholder={preset?.model || 'model name'} onChange={(e) => onChange({ model: e.target.value })} />
-            <Button variant="outline" disabled={!saved || listing} onClick={() => void list()}>
+            <Input
+              className="flex-1"
+              value={c.model}
+              list={listId}
+              placeholder={preset?.model || "model name"}
+              onChange={(e) => onChange({ model: e.target.value })}
+            />
+            <Button
+              variant="outline"
+              disabled={!saved || listing}
+              onClick={() => void list()}
+            >
               {listing ? <Spinner /> : <RefreshCwIcon />} List models
             </Button>
           </div>
@@ -386,12 +709,30 @@ function ApiConnectionRow({
             ))}
           </datalist>
         </Field>
-        <Field label="API key" hint={s.apiKeysSet[c.id] ? 'A key is stored. Clear the field to delete it.' : 'No key stored.'}>
-          <Input type="password" autoComplete="new-password" value={apiKey} disabled={c.authHeader === 'none'} onChange={(e) => onKey(e.target.value)} />
+        <Field
+          label="API key"
+          hint={
+            s.apiKeysSet[c.id]
+              ? "A key is stored. Clear the field to delete it."
+              : "No key stored."
+          }
+        >
+          <Input
+            type="password"
+            autoComplete="new-password"
+            value={apiKey}
+            disabled={c.authHeader === "none"}
+            onChange={(e) => onKey(e.target.value)}
+          />
         </Field>
       </div>
       <div className="flex justify-end">
-        <Button variant="ghost" size="sm" className="text-muted-foreground hover:bg-destructive/10 hover:text-destructive" onClick={onRemove}>
+        <Button
+          variant="ghost"
+          size="sm"
+          className="text-muted-foreground hover:bg-destructive/10 hover:text-destructive"
+          onClick={onRemove}
+        >
           <Trash2Icon /> Remove
         </Button>
       </div>
@@ -414,38 +755,67 @@ function EngineSection({
   acpKeys: Record<string, string>;
   setAcpKeys: (keys: Record<string, string>) => void;
 }) {
-  const copilotModels = useLoad<ModelsList>('/api/models?engine=copilot');
+  const copilotModels = useLoad<ModelsList>("/api/models?engine=copilot");
   const engine = s.engine;
   const apis = engine.apis ?? [];
-  const setEngine = (patch: Partial<EngineSettings>): void => setS({ ...s, engine: { ...engine, ...patch } });
+  const setEngine = (patch: Partial<EngineSettings>): void =>
+    setS({ ...s, engine: { ...engine, ...patch } });
   const agent = (id: AcpAgentId): AcpAgentSettings => engine.acp?.[id] ?? {};
-  const enabled = (id: AcpAgentId): boolean => id === 'copilot' || !!engine.acp?.[id]?.enabled;
-  const setAgent = (id: AcpAgentId, patch: Partial<AcpAgentSettings>): void => setEngine({ acp: { ...engine.acp, [id]: { ...agent(id), ...patch } } });
+  const enabled = (id: AcpAgentId): boolean =>
+    id === "copilot" || !!engine.acp?.[id]?.enabled;
+  const setAgent = (id: AcpAgentId, patch: Partial<AcpAgentSettings>): void =>
+    setEngine({ acp: { ...engine.acp, [id]: { ...agent(id), ...patch } } });
   const toggle = (id: AcpAgentId, on: boolean): void =>
     setEngine({
       acp: { ...engine.acp, [id]: { ...agent(id), enabled: on } },
-      default: !on && engine.default === id ? 'copilot' : engine.default,
+      default: !on && engine.default === id ? "copilot" : engine.default,
       coder: !on && engine.coder === id ? undefined : engine.coder,
     });
   const agents = s.acpAgents.filter((a) => enabled(a.id));
-  const label = (id: string): string => s.engines.find((e) => e.id === id)?.label ?? id;
-  const choices = [...agents.map((a) => ({ id: a.id as string, label: a.label })), ...apis.filter((c) => c.id).map((c) => ({ id: `api:${c.id}`, label: c.name || c.id }))];
+  const label = (id: string): string =>
+    s.engines.find((e) => e.id === id)?.label ?? id;
+  const choices = [
+    ...agents.map((a) => ({ id: a.id as string, label: a.label })),
+    ...apis
+      .filter((c) => c.id)
+      .map((c) => ({ id: `api:${c.id}`, label: c.name || c.id })),
+  ];
   const setApi = (i: number, patch: Partial<ApiConnection>): void => {
     const old = apis[i];
-    const renamed = patch.id !== undefined && engine.default === `api:${old.id}`;
-    setEngine({ apis: apis.map((c, j) => (j === i ? { ...c, ...patch } : c)), default: renamed ? `api:${patch.id}` : engine.default });
+    const renamed =
+      patch.id !== undefined && engine.default === `api:${old.id}`;
+    setEngine({
+      apis: apis.map((c, j) => (j === i ? { ...c, ...patch } : c)),
+      default: renamed ? `api:${patch.id}` : engine.default,
+    });
   };
   const addApi = (): void => {
     const p = s.apiPresets.openai;
-    let id = 'openai';
+    let id = "openai";
     for (let n = 2; apis.some((c) => c.id === id); n++) {
       id = `openai-${n}`;
     }
-    setEngine({ apis: [...apis, { id, name: p.label, preset: 'openai', endpoint: p.endpoint, model: p.model, authHeader: p.authHeader }] });
-    setApiKeys([...apiKeys, '']);
+    setEngine({
+      apis: [
+        ...apis,
+        {
+          id,
+          name: p.label,
+          preset: "openai",
+          endpoint: p.endpoint,
+          model: p.model,
+          authHeader: p.authHeader,
+        },
+      ],
+    });
+    setApiKeys([...apiKeys, ""]);
   };
   const removeApi = (i: number): void => {
-    setEngine({ apis: apis.filter((_, j) => j !== i), default: engine.default === `api:${apis[i].id}` ? 'copilot' : engine.default });
+    setEngine({
+      apis: apis.filter((_, j) => j !== i),
+      default:
+        engine.default === `api:${apis[i].id}` ? "copilot" : engine.default,
+    });
     setApiKeys(apiKeys.filter((_, j) => j !== i));
   };
   return (
@@ -454,13 +824,24 @@ function EngineSection({
         <CardTitle className="flex items-center gap-2">
           <CpuIcon className="size-4 text-muted-foreground" /> Engines
         </CardTitle>
-        <CardDescription>Coding agents (over the Agent Client Protocol) and OpenAI-compatible API connections.</CardDescription>
+        <CardDescription>
+          Coding agents (over the Agent Client Protocol) and OpenAI-compatible
+          API connections.
+        </CardDescription>
       </CardHeader>
       <CardContent className="flex flex-col gap-4">
         <div className="grid gap-4 sm:grid-cols-2">
-          <Field label="Default engine" hint="Used by chat and investigations unless you pick another one.">
-            <NativeSelect value={engine.default} onChange={(e) => setEngine({ default: e.target.value })}>
-              {!choices.some((c) => c.id === engine.default) && <option value={engine.default}>{label(engine.default)}</option>}
+          <Field
+            label="Default engine"
+            hint="Used by chat and investigations unless you pick another one."
+          >
+            <NativeSelect
+              value={engine.default}
+              onChange={(e) => setEngine({ default: e.target.value })}
+            >
+              {!choices.some((c) => c.id === engine.default) && (
+                <option value={engine.default}>{label(engine.default)}</option>
+              )}
               {choices.map((c) => (
                 <option key={c.id} value={c.id}>
                   {c.label}
@@ -468,9 +849,23 @@ function EngineSection({
               ))}
             </NativeSelect>
           </Field>
-          <Field label="Coding agent" hint="Implement, review, test and tasking runs need a shell and the repository files, so they run on an agent, never on an API connection.">
-            <NativeSelect value={engine.coder ?? ''} onChange={(e) => setEngine({ coder: (e.target.value || undefined) as AcpAgentId | undefined })}>
-              <option value="">Default engine when it is an agent, else Copilot</option>
+          <Field
+            label="Coding agent"
+            hint="Implement, review, test and tasking runs need a shell and the repository files, so they run on an agent, never on an API connection."
+          >
+            <NativeSelect
+              value={engine.coder ?? ""}
+              onChange={(e) =>
+                setEngine({
+                  coder: (e.target.value || undefined) as
+                    | AcpAgentId
+                    | undefined,
+                })
+              }
+            >
+              <option value="">
+                Default engine when it is an agent, else Copilot
+              </option>
               {agents.map((a) => (
                 <option key={a.id} value={a.id}>
                   {a.label}
@@ -484,21 +879,54 @@ function EngineSection({
           <div key={a.id} className="flex flex-col gap-4 rounded-lg border p-4">
             <div className="flex flex-wrap items-center justify-between gap-2">
               <Label className="cursor-pointer font-normal">
-                <Switch checked={enabled(a.id)} disabled={a.id === 'copilot'} onCheckedChange={(on) => toggle(a.id, on)} />
+                <Switch
+                  checked={enabled(a.id)}
+                  disabled={a.id === "copilot"}
+                  onCheckedChange={(on) => toggle(a.id, on)}
+                />
                 <span className="font-medium">{a.label}</span>
-                {a.id === 'copilot' && <span className="text-xs text-muted-foreground">always on, uses your GitHub sign-in</span>}
+                {a.id === "copilot" && (
+                  <span className="text-xs text-muted-foreground">
+                    always on, uses your GitHub sign-in
+                  </span>
+                )}
               </Label>
-              <a href={a.docs} target="_blank" rel="noreferrer" className="inline-flex items-center gap-1 text-xs text-muted-foreground hover:text-foreground">
+              <a
+                href={a.docs}
+                target="_blank"
+                rel="noreferrer"
+                className="inline-flex items-center gap-1 text-xs text-muted-foreground hover:text-foreground"
+              >
                 Docs <ExternalLinkIcon className="size-3" />
               </a>
             </div>
             {enabled(a.id) && (
               <div className="grid gap-4 sm:grid-cols-2">
-                {a.id === 'copilot' ? (
-                  <Field label="Model (fallback)" hint="Used when no model was picked yet. Implement and Investigate remember your last choice.">
-                    <NativeSelect value={engine.copilotModel ?? ''} onChange={(e) => setEngine({ copilotModel: e.target.value || undefined })}>
-                      <option value="">Copilot default{copilotModels.data?.defaultId ? ` (${copilotModels.data.defaultId})` : ''}</option>
-                      {engine.copilotModel && !copilotModels.data?.models.some((m) => m.id === engine.copilotModel) && <option value={engine.copilotModel}>{engine.copilotModel}</option>}
+                {a.id === "copilot" ? (
+                  <Field
+                    label="Model (fallback)"
+                    hint="Used when no model was picked yet. Implement and Investigate remember your last choice."
+                  >
+                    <NativeSelect
+                      value={engine.copilotModel ?? ""}
+                      onChange={(e) =>
+                        setEngine({ copilotModel: e.target.value || undefined })
+                      }
+                    >
+                      <option value="">
+                        Copilot default
+                        {copilotModels.data?.defaultId
+                          ? ` (${copilotModels.data.defaultId})`
+                          : ""}
+                      </option>
+                      {engine.copilotModel &&
+                        !copilotModels.data?.models.some(
+                          (m) => m.id === engine.copilotModel,
+                        ) && (
+                          <option value={engine.copilotModel}>
+                            {engine.copilotModel}
+                          </option>
+                        )}
                       {copilotModels.data?.models.map((m) => (
                         <option key={m.id} value={m.id}>
                           {m.name}
@@ -508,28 +936,56 @@ function EngineSection({
                   </Field>
                 ) : (
                   <Field label="Model (optional)">
-                    <AgentModelInput engine={a.id} listed={s.engines.some((e) => e.id === a.id)} value={agent(a.id).model ?? ''} onChange={(model) => setAgent(a.id, { model })} />
+                    <AgentModelInput
+                      engine={a.id}
+                      listed={s.engines.some((e) => e.id === a.id)}
+                      value={agent(a.id).model ?? ""}
+                      onChange={(model) => setAgent(a.id, { model })}
+                    />
                   </Field>
                 )}
                 {a.apiKeyEnv.length > 0 && (
                   <Field
                     label="API key (optional)"
-                    hint={`${a.apiKeySet ? 'A key is stored. ' : ''}Passed as ${a.apiKeyEnv.join(' / ')}. Signing in with the agent's own CLI login also works.`}
+                    hint={`${a.apiKeySet ? "A key is stored. " : ""}Passed as ${a.apiKeyEnv.join(" / ")}. Signing in with the agent's own CLI login also works.`}
                   >
                     <Input
                       type="password"
                       autoComplete="new-password"
-                      value={acpKeys[a.id] ?? ''}
-                      placeholder={a.apiKeySet ? 'Stored' : 'Not set'}
-                      onChange={(e) => setAcpKeys({ ...acpKeys, [a.id]: e.target.value })}
+                      value={acpKeys[a.id] ?? ""}
+                      placeholder={a.apiKeySet ? "Stored" : "Not set"}
+                      onChange={(e) =>
+                        setAcpKeys({ ...acpKeys, [a.id]: e.target.value })
+                      }
                     />
                   </Field>
                 )}
-                <Field label={a.id === 'custom' ? 'Command' : 'Command (optional)'} hint={a.id === 'custom' ? 'Starts an agent that speaks ACP over stdio.' : 'Overrides the default command, for example a local install path.'}>
-                  <Input className="font-mono" value={agent(a.id).command ?? ''} placeholder={a.id === 'custom' ? 'my-agent' : 'default'} onChange={(e) => setAgent(a.id, { command: e.target.value })} />
+                <Field
+                  label={a.id === "custom" ? "Command" : "Command (optional)"}
+                  hint={
+                    a.id === "custom"
+                      ? "Starts an agent that speaks ACP over stdio."
+                      : "Overrides the default command, for example a local install path."
+                  }
+                >
+                  <Input
+                    className="font-mono"
+                    value={agent(a.id).command ?? ""}
+                    placeholder={a.id === "custom" ? "my-agent" : "default"}
+                    onChange={(e) =>
+                      setAgent(a.id, { command: e.target.value })
+                    }
+                  />
                 </Field>
                 <Field label="Arguments (optional)" hint="Space-separated.">
-                  <Input className="font-mono" value={(agent(a.id).args ?? []).join(' ')} placeholder="--acp" onChange={(e) => setAgent(a.id, { args: e.target.value.split(' ') })} />
+                  <Input
+                    className="font-mono"
+                    value={(agent(a.id).args ?? []).join(" ")}
+                    placeholder="--acp"
+                    onChange={(e) =>
+                      setAgent(a.id, { args: e.target.value.split(" ") })
+                    }
+                  />
                 </Field>
               </div>
             )}
@@ -538,7 +994,11 @@ function EngineSection({
         <div className="flex flex-wrap items-start justify-between gap-2">
           <div className="flex flex-col gap-1">
             <div className="text-sm font-medium">API connections</div>
-            <p className="text-xs text-muted-foreground">OpenAI-compatible chat completions with tool calling: Azure AI Foundry, OpenAI, Anthropic, Ollama, GitHub Models, OpenRouter, LM Studio or any other endpoint.</p>
+            <p className="text-xs text-muted-foreground">
+              OpenAI-compatible chat completions with tool calling: Azure AI
+              Foundry, OpenAI, Anthropic, Ollama, GitHub Models, OpenRouter, LM
+              Studio or any other endpoint.
+            </p>
           </div>
           <Button variant="outline" size="sm" onClick={addApi}>
             <PlusIcon /> Add connection
@@ -550,9 +1010,11 @@ function EngineSection({
             c={c}
             index={i}
             s={s}
-            apiKey={apiKeys[i] ?? ''}
+            apiKey={apiKeys[i] ?? ""}
             onChange={(patch) => setApi(i, patch)}
-            onKey={(key) => setApiKeys(apiKeys.map((k, j) => (j === i ? key : k)))}
+            onKey={(key) =>
+              setApiKeys(apiKeys.map((k, j) => (j === i ? key : k)))
+            }
             onRemove={() => removeApi(i)}
           />
         ))}
@@ -574,37 +1036,68 @@ function TrackerSection({
   setTokens: (tokens: Record<string, string>) => void;
   servers?: McpStatus[];
 }) {
-  const setArea = (i: number, patch: Partial<TrackerArea>): void => setS({ ...s, areas: s.areas.map((a, j) => (j === i ? { ...a, ...patch } : a)) });
-  const used = s.trackers.filter((t) => s.areas.some((a) => a.provider === t.kind));
+  const setArea = (i: number, patch: Partial<TrackerArea>): void =>
+    setS({
+      ...s,
+      areas: s.areas.map((a, j) => (j === i ? { ...a, ...patch } : a)),
+    });
+  const used = s.trackers.filter((t) =>
+    s.areas.some((a) => a.provider === t.kind),
+  );
   return (
     <Card>
       <CardHeader>
         <CardTitle className="flex items-center gap-2">
-          <LayoutListIcon className="size-4 text-muted-foreground" /> Work tracking
+          <LayoutListIcon className="size-4 text-muted-foreground" /> Work
+          tracking
         </CardTitle>
-        <CardDescription>The boards whose sprints and backlogs you work on: {s.trackers.map((t) => t.label).join(', ')}.</CardDescription>
+        <CardDescription>
+          The boards whose sprints and backlogs you work on:{" "}
+          {s.trackers.map((t) => t.label).join(", ")}.
+        </CardDescription>
         <CardAction>
-          <Button variant="outline" size="sm" onClick={() => setS({ ...s, areas: [...s.areas, { ...NEW_BOARD }] })}>
+          <Button
+            variant="outline"
+            size="sm"
+            onClick={() =>
+              setS({ ...s, areas: [...s.areas, { ...NEW_BOARD }] })
+            }
+          >
             <PlusIcon /> Add board
           </Button>
         </CardAction>
       </CardHeader>
       <CardContent className="flex flex-col gap-4">
-        {s.areas.length === 0 && <p className="text-sm text-muted-foreground">No board yet. Add one to see its work items.</p>}
+        {s.areas.length === 0 && (
+          <p className="text-sm text-muted-foreground">
+            No board yet. Add one to see its work items.
+          </p>
+        )}
         {s.areas.map((a, i) => {
-          const spec = TRACKERS[a.provider] ?? TRACKERS['azure-devops'];
+          const spec = TRACKERS[a.provider] ?? TRACKERS["azure-devops"];
           return (
             <div key={i} className="flex flex-col gap-4 rounded-lg border p-4">
               <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
                 <Field label="Name">
-                  <Input value={a.name} onChange={(e) => setArea(i, { name: e.target.value })} />
+                  <Input
+                    value={a.name}
+                    onChange={(e) => setArea(i, { name: e.target.value })}
+                  />
                 </Field>
                 <Field label="Tracker">
                   <NativeSelect
                     value={a.provider}
                     onChange={(e) => {
                       const provider = e.target.value as TrackerKind;
-                      setArea(i, { provider, organization: provider === 'gitlab' ? 'https://gitlab.com' : '', project: '', team: '', areaPath: '', stateAfterPullRequest: '' });
+                      setArea(i, {
+                        provider,
+                        organization:
+                          provider === "gitlab" ? "https://gitlab.com" : "",
+                        project: "",
+                        team: "",
+                        areaPath: "",
+                        stateAfterPullRequest: "",
+                      });
                     }}
                   >
                     {s.trackers.map((t) => (
@@ -616,36 +1109,88 @@ function TrackerSection({
                 </Field>
                 {spec.organization && (
                   <Field label={spec.organization.label}>
-                    <Input value={a.organization} placeholder={spec.organization.placeholder} onChange={(e) => setArea(i, { organization: e.target.value })} />
+                    <Input
+                      value={a.organization}
+                      placeholder={spec.organization.placeholder}
+                      onChange={(e) =>
+                        setArea(i, { organization: e.target.value })
+                      }
+                    />
                   </Field>
                 )}
                 <Field label={spec.project.label}>
-                  <Input value={a.project} placeholder={spec.project.placeholder} onChange={(e) => setArea(i, { project: e.target.value })} />
+                  <Input
+                    value={a.project}
+                    placeholder={spec.project.placeholder}
+                    onChange={(e) => setArea(i, { project: e.target.value })}
+                  />
                 </Field>
                 {spec.team && (
                   <Field label={spec.team.label}>
-                    <Input value={a.team} placeholder={spec.team.placeholder} onChange={(e) => setArea(i, { team: e.target.value })} />
+                    <Input
+                      value={a.team}
+                      placeholder={spec.team.placeholder}
+                      onChange={(e) => setArea(i, { team: e.target.value })}
+                    />
                   </Field>
                 )}
                 {spec.areaPath && (
                   <Field label={spec.areaPath.label}>
-                    <Input value={a.areaPath} placeholder={spec.areaPath.placeholder} onChange={(e) => setArea(i, { areaPath: e.target.value })} />
+                    <Input
+                      value={a.areaPath}
+                      placeholder={spec.areaPath.placeholder}
+                      onChange={(e) => setArea(i, { areaPath: e.target.value })}
+                    />
                   </Field>
                 )}
                 {spec.stateAfterPullRequest && (
                   <Field label="State after pull request">
-                    <Input value={a.stateAfterPullRequest} placeholder={a.provider === 'azure-devops' ? 'Resolved' : 'In Review'} onChange={(e) => setArea(i, { stateAfterPullRequest: e.target.value })} />
+                    <Input
+                      value={a.stateAfterPullRequest}
+                      placeholder={
+                        a.provider === "azure-devops" ? "Resolved" : "In Review"
+                      }
+                      onChange={(e) =>
+                        setArea(i, { stateAfterPullRequest: e.target.value })
+                      }
+                    />
                   </Field>
                 )}
               </div>
-              <Field label="Work item types" hint="Comma-separated; filters the backlog. Empty keeps every type.">
-                <Input value={a.workItemTypes.join(', ')} placeholder={spec.types} onChange={(e) => setArea(i, { workItemTypes: e.target.value.split(',').map((t) => t.trim()) })} />
+              <Field
+                label="Work item types"
+                hint="Comma-separated; filters the backlog. Empty keeps every type."
+              >
+                <Input
+                  value={a.workItemTypes.join(", ")}
+                  placeholder={spec.types}
+                  onChange={(e) =>
+                    setArea(i, {
+                      workItemTypes: e.target.value
+                        .split(",")
+                        .map((t) => t.trim()),
+                    })
+                  }
+                />
               </Field>
               <div className="flex items-center justify-between gap-2">
                 <Label className="cursor-pointer font-normal">
-                  <Checkbox checked={s.activeArea === a.name} onCheckedChange={(v) => v === true && setS({ ...s, activeArea: a.name })} /> Default board
+                  <Checkbox
+                    checked={s.activeArea === a.name}
+                    onCheckedChange={(v) =>
+                      v === true && setS({ ...s, activeArea: a.name })
+                    }
+                  />{" "}
+                  Default board
                 </Label>
-                <Button variant="ghost" size="sm" className="text-muted-foreground hover:bg-destructive/10 hover:text-destructive" onClick={() => setS({ ...s, areas: s.areas.filter((_, j) => j !== i) })}>
+                <Button
+                  variant="ghost"
+                  size="sm"
+                  className="text-muted-foreground hover:bg-destructive/10 hover:text-destructive"
+                  onClick={() =>
+                    setS({ ...s, areas: s.areas.filter((_, j) => j !== i) })
+                  }
+                >
                   <Trash2Icon /> Remove
                 </Button>
               </div>
@@ -655,24 +1200,58 @@ function TrackerSection({
         {used.length > 0 && (
           <div className="grid gap-4 sm:grid-cols-2">
             {used.map((t) => (
-              <Field key={t.kind} label={TRACKERS[t.kind].token.label} hint={`${t.tokenSet ? 'A token is stored. ' : ''}${TRACKERS[t.kind].token.hint}`}>
-                <Input type="password" autoComplete="new-password" value={tokens[t.kind] ?? ''} placeholder={t.tokenSet ? 'Stored' : 'Not set'} onChange={(e) => setTokens({ ...tokens, [t.kind]: e.target.value })} />
+              <Field
+                key={t.kind}
+                label={TRACKERS[t.kind].token.label}
+                hint={`${t.tokenSet ? "A token is stored. " : ""}${TRACKERS[t.kind].token.hint}`}
+              >
+                <Input
+                  type="password"
+                  autoComplete="new-password"
+                  value={tokens[t.kind] ?? ""}
+                  placeholder={t.tokenSet ? "Stored" : "Not set"}
+                  onChange={(e) =>
+                    setTokens({ ...tokens, [t.kind]: e.target.value })
+                  }
+                />
               </Field>
             ))}
-            {used.some((t) => t.kind === 'jira') && (
-              <Field label="Jira account email" hint="Empty: the Jira token is a Jira Data Center personal access token.">
-                <Input type="email" value={s.jiraEmail} placeholder="you@example.com" onChange={(e) => setS({ ...s, jiraEmail: e.target.value })} />
+            {used.some((t) => t.kind === "jira") && (
+              <Field
+                label="Jira account email"
+                hint="Empty: the Jira token is a Jira Data Center personal access token."
+              >
+                <Input
+                  type="email"
+                  value={s.jiraEmail}
+                  placeholder="you@example.com"
+                  onChange={(e) => setS({ ...s, jiraEmail: e.target.value })}
+                />
               </Field>
             )}
           </div>
         )}
-        <Field label="Tracker MCP server for agents" hint="The MCP server agents use to read and update work items. Empty picks one automatically." className="sm:max-w-md">
-          <NativeSelect value={s.trackerServer ?? ''} onChange={(e) => setS({ ...s, trackerServer: e.target.value || null })}>
+        <Field
+          label="Tracker MCP server for agents"
+          hint="The MCP server agents use to read and update work items. Empty picks one automatically."
+          className="sm:max-w-md"
+        >
+          <NativeSelect
+            value={s.trackerServer ?? ""}
+            onChange={(e) =>
+              setS({ ...s, trackerServer: e.target.value || null })
+            }
+          >
             <option value="">Automatic</option>
-            {s.trackerServer && !servers?.some((m) => m.name === s.trackerServer) && <option value={s.trackerServer}>{s.trackerServer}</option>}
+            {s.trackerServer &&
+              !servers?.some((m) => m.name === s.trackerServer) && (
+                <option value={s.trackerServer}>{s.trackerServer}</option>
+              )}
             {servers?.map((m) => (
               <option key={m.name} value={m.name}>
-                {m.title && m.title !== m.name ? `${m.title} (${m.name})` : m.name}
+                {m.title && m.title !== m.name
+                  ? `${m.title} (${m.name})`
+                  : m.name}
               </option>
             ))}
           </NativeSelect>
@@ -685,7 +1264,10 @@ function TrackerSection({
 export function SettingsPage() {
   return (
     <div className="page">
-      <PageHeader title="Settings" description="Engines, work tracking, repositories and git identity used by your agents." />
+      <PageHeader
+        title="Settings"
+        description="Engines, work tracking, repositories and git identity used by your agents."
+      />
       <SettingsForm />
       <PortalSettings />
       <DeploySettings />
@@ -698,20 +1280,33 @@ export function SettingsPage() {
 const splitList = (v: string): string[] => v.split(/[\s,]+/).filter(Boolean);
 
 function ReviewWatchSettings() {
-  const view = useLoad<ReviewWatchView>('/api/reviews');
-  const myTeams = useLoad<{ id: string; name: string }[]>('/api/reviews/teams');
-  useEvents('reviews', () => view.reload());
-  const [c, setC] = useState<Omit<ReviewWatchView['config'], 'teams' | 'authors'> & { teams: string; authors: string }>();
+  const view = useLoad<ReviewWatchView>("/api/reviews");
+  const myTeams = useLoad<{ id: string; name: string }[]>("/api/reviews/teams");
+  useEvents("reviews", () => view.reload());
+  const [c, setC] = useState<
+    Omit<ReviewWatchView["config"], "teams" | "authors"> & {
+      teams: string;
+      authors: string;
+    }
+  >();
   const [error, setError] = useState<string>();
   const [message, setMessage] = useState<string>();
   const [busy, setBusy] = useState(false);
   useEffect(() => {
     if (view.data && !c) {
-      setC({ ...view.data.config, teams: view.data.config.teams.join(', '), authors: view.data.config.authors.join(', ') });
+      setC({
+        ...view.data.config,
+        teams: view.data.config.teams.join(", "),
+        authors: view.data.config.authors.join(", "),
+      });
     }
   }, [view.data, c]);
   if (!c) {
-    return view.error ? <Alert variant="destructive"><AlertDescription>{view.error}</AlertDescription></Alert> : null;
+    return view.error ? (
+      <Alert variant="destructive">
+        <AlertDescription>{view.error}</AlertDescription>
+      </Alert>
+    ) : null;
   }
   const d = view.data;
   const teams = splitList(c.teams);
@@ -732,37 +1327,70 @@ function ReviewWatchSettings() {
     act(
       async () =>
         view.setData(
-          await put<ReviewWatchView>('/api/reviews/config', { enabled: c.enabled, teams, authors: splitList(c.authors), includeDrafts: c.includeDrafts, notify: c.notify, panel: c.panel }),
+          await put<ReviewWatchView>("/api/reviews/config", {
+            enabled: c.enabled,
+            teams,
+            authors: splitList(c.authors),
+            includeDrafts: c.includeDrafts,
+            notify: c.notify,
+            panel: c.panel,
+          }),
         ),
-      'Saved.',
+      "Saved.",
     );
   const fillMembers = (): Promise<void> =>
     act(async () => {
-      const logins = await get<string[]>(`/api/reviews/members?teams=${encodeURIComponent(teams.join(','))}`);
-      setC({ ...c, authors: logins.join(', ') });
-    }, 'Authors set to the team members. Remove the ones you do not want, then Save.');
+      const logins = await get<string[]>(
+        `/api/reviews/members?teams=${encodeURIComponent(teams.join(","))}`,
+      );
+      setC({ ...c, authors: logins.join(", ") });
+    }, "Authors set to the team members. Remove the ones you do not want, then Save.");
   return (
     <Card>
       <CardHeader>
         <CardTitle className="flex items-center gap-2">
-          <EyeIcon className="size-4 text-muted-foreground" /> Team review requests
+          <EyeIcon className="size-4 text-muted-foreground" /> Team review
+          requests
         </CardTitle>
         <CardDescription>
-          Every minute, looks for open pull requests waiting for a review of the teams below. Pull requests already waiting when you change the filters are listed but not notified. Your own
-          pull requests are skipped{d?.me ? ` (${d.me})` : ''}.
+          Every minute, looks for open pull requests waiting for a review of the
+          teams below. Pull requests already waiting when you change the filters
+          are listed but not notified. Your own pull requests are skipped
+          {d?.me ? ` (${d.me})` : ""}.
         </CardDescription>
         <CardAction>
-          <Button variant="outline" size="sm" disabled={busy || !d?.config.enabled || !d.config.teams.length} onClick={() => void act(async () => view.setData(await post<ReviewWatchView>('/api/reviews/check')))}>
+          <Button
+            variant="outline"
+            size="sm"
+            disabled={busy || !d?.config.enabled || !d.config.teams.length}
+            onClick={() =>
+              void act(async () =>
+                view.setData(await post<ReviewWatchView>("/api/reviews/check")),
+              )
+            }
+          >
             <RefreshCwIcon /> Check now
           </Button>
         </CardAction>
       </CardHeader>
       <CardContent className="flex flex-col gap-4">
         <label className="flex items-center gap-2 text-sm">
-          <Switch checked={c.enabled} onCheckedChange={(enabled) => setC({ ...c, enabled })} /> Watch review requests
+          <Switch
+            checked={c.enabled}
+            onCheckedChange={(enabled) => setC({ ...c, enabled })}
+          />{" "}
+          Watch review requests
         </label>
-        <Field label="Teams" hint="org/team-slug, comma separated (as in github.com/orgs/<org>/teams/<team-slug>).">
-          <Input className="font-mono" value={c.teams} placeholder="my-org/my-team" onChange={(e) => setC({ ...c, teams: e.target.value })} />
+        <Field
+          label="Teams"
+          hint="org/team-slug, comma separated (as in github.com/orgs/<org>/teams/<team-slug>)."
+        >
+          <Input
+            className="font-mono"
+            value={c.teams}
+            placeholder="my-org/my-team"
+            onChange={(e) => setC({ ...c, teams: e.target.value })}
+          />
         </Field>
         {!!myTeams.data?.some((t) => !teams.includes(t.id)) && (
           <div className="-mt-2 flex flex-wrap items-center gap-1.5 text-xs text-muted-foreground">
@@ -770,41 +1398,85 @@ function ReviewWatchSettings() {
             {myTeams.data
               .filter((t) => !teams.includes(t.id))
               .map((t, _, all) => (
-                <Button key={t.id} variant="outline" size="xs" title={t.id} onClick={() => setC({ ...c, teams: [...teams, t.id].join(', ') })}>
-                  <PlusIcon /> {all.some((o) => o !== t && o.name === t.name) ? `${t.name} (${t.id.split('/')[0]})` : t.name}
+                <Button
+                  key={t.id}
+                  variant="outline"
+                  size="xs"
+                  title={t.id}
+                  onClick={() =>
+                    setC({ ...c, teams: [...teams, t.id].join(", ") })
+                  }
+                >
+                  <PlusIcon />{" "}
+                  {all.some((o) => o !== t && o.name === t.name)
+                    ? `${t.name} (${t.id.split("/")[0]})`
+                    : t.name}
                 </Button>
               ))}
           </div>
         )}
-        <Field label="Authors" hint="GitHub logins, comma separated. Empty: any author.">
+        <Field
+          label="Authors"
+          hint="GitHub logins, comma separated. Empty: any author."
+        >
           <div className="flex gap-2">
-            <Input className="font-mono" value={c.authors} placeholder="anyone" onChange={(e) => setC({ ...c, authors: e.target.value })} />
-            <Button variant="outline" disabled={busy || teams.length === 0} onClick={() => void fillMembers()}>
+            <Input
+              className="font-mono"
+              value={c.authors}
+              placeholder="anyone"
+              onChange={(e) => setC({ ...c, authors: e.target.value })}
+            />
+            <Button
+              variant="outline"
+              disabled={busy || teams.length === 0}
+              onClick={() => void fillMembers()}
+            >
               <UsersIcon /> Use team members
             </Button>
           </div>
         </Field>
         <label className="flex items-center gap-2 text-sm">
-          <Checkbox checked={c.includeDrafts} onCheckedChange={(v) => setC({ ...c, includeDrafts: v === true })} /> Include draft pull requests
+          <Checkbox
+            checked={c.includeDrafts}
+            onCheckedChange={(v) => setC({ ...c, includeDrafts: v === true })}
+          />{" "}
+          Include draft pull requests
         </label>
         <div className="flex flex-col gap-2">
           <label className="flex items-center gap-2 text-sm">
-            <Switch checked={c.notify} onCheckedChange={(notify) => setC({ ...c, notify })} /> Browser notification for each new one
+            <Switch
+              checked={c.notify}
+              onCheckedChange={(notify) => setC({ ...c, notify })}
+            />{" "}
+            Browser notification for each new one
           </label>
           <label className="flex items-center gap-2 text-sm">
-            <Switch checked={c.panel} onCheckedChange={(panel) => setC({ ...c, panel })} /> List them at the bottom of the Sessions panel, with a Review button
+            <Switch
+              checked={c.panel}
+              onCheckedChange={(panel) => setC({ ...c, panel })}
+            />{" "}
+            List them at the bottom of the Sessions panel, with a Review button
           </label>
         </div>
         {(error || d?.lastError) && (
           <Alert variant="destructive">
-            <AlertDescription className="whitespace-pre-wrap">{error ?? d?.lastError}</AlertDescription>
+            <AlertDescription className="whitespace-pre-wrap">
+              {error ?? d?.lastError}
+            </AlertDescription>
           </Alert>
         )}
-        {message && <span className="text-xs text-muted-foreground">{message}</span>}
+        {message && (
+          <span className="text-xs text-muted-foreground">{message}</span>
+        )}
         {d?.config.enabled && d.config.teams.length > 0 && (
           <div className="flex flex-col gap-2">
             <span className="text-sm font-medium">
-              Waiting for review ({d.prs.length}) {d.lastCheckAt && <span className="text-xs font-normal text-muted-foreground">checked {timeAgo(d.lastCheckAt)}</span>}
+              Waiting for review ({d.prs.length}){" "}
+              {d.lastCheckAt && (
+                <span className="text-xs font-normal text-muted-foreground">
+                  checked {timeAgo(d.lastCheckAt)}
+                </span>
+              )}
             </span>
             {d.prs.length === 0 ? (
               <p className="text-sm text-muted-foreground">Nothing waiting.</p>
@@ -822,8 +1494,17 @@ function ReviewWatchSettings() {
                   {d.prs.map((p) => (
                     <TableRow key={p.url}>
                       <TableCell>
-                        <a href={p.url} target="_blank" rel="noreferrer" className="inline-flex items-center gap-1">
-                          <span className="font-mono text-xs text-muted-foreground">{p.repo}</span> #{p.number} {p.title} <ExternalLinkIcon className="size-3" />
+                        <a
+                          href={p.url}
+                          target="_blank"
+                          rel="noreferrer"
+                          className="inline-flex items-center gap-1"
+                        >
+                          <span className="font-mono text-xs text-muted-foreground">
+                            {p.repo}
+                          </span>{" "}
+                          #{p.number} {p.title}{" "}
+                          <ExternalLinkIcon className="size-3" />
                         </a>
                         {p.draft && (
                           <Badge variant="secondary" className="ml-2">
@@ -831,9 +1512,15 @@ function ReviewWatchSettings() {
                           </Badge>
                         )}
                       </TableCell>
-                      <TableCell className="font-mono text-xs">{p.author}</TableCell>
-                      <TableCell className="font-mono text-xs">{p.teams.join(', ')}</TableCell>
-                      <TableCell className="text-xs text-muted-foreground">{timeAgo(Date.parse(p.createdAt))}</TableCell>
+                      <TableCell className="font-mono text-xs">
+                        {p.author}
+                      </TableCell>
+                      <TableCell className="font-mono text-xs">
+                        {p.teams.join(", ")}
+                      </TableCell>
+                      <TableCell className="text-xs text-muted-foreground">
+                        {timeAgo(Date.parse(p.createdAt))}
+                      </TableCell>
                     </TableRow>
                   ))}
                 </TableBody>
@@ -853,34 +1540,52 @@ function ReviewWatchSettings() {
 
 function NotificationSettings() {
   const prefs = useNotificationPrefs();
-  const supported = typeof Notification !== 'undefined';
-  const [permission, setPermission] = useState(supported ? Notification.permission : 'denied');
+  const supported = typeof Notification !== "undefined";
+  const [permission, setPermission] = useState(
+    supported ? Notification.permission : "denied",
+  );
   const [testResult, setTestResult] = useState<string>();
   return (
     <Card>
       <CardHeader>
         <CardTitle className="flex items-center gap-2">
-          <BellIcon className="size-4 text-muted-foreground" /> Browser notifications
+          <BellIcon className="size-4 text-muted-foreground" /> Browser
+          notifications
         </CardTitle>
-        <CardDescription>Stored in this browser. Not shown when you are already looking at the page the notification is about.</CardDescription>
+        <CardDescription>
+          Stored in this browser. Not shown when you are already looking at the
+          page the notification is about.
+        </CardDescription>
         <CardAction className="flex gap-2">
-          {permission === 'default' && (
-            <Button variant="outline" size="sm" onClick={() => void Notification.requestPermission().then(setPermission)}>
+          {permission === "default" && (
+            <Button
+              variant="outline"
+              size="sm"
+              onClick={() =>
+                void Notification.requestPermission().then(setPermission)
+              }
+            >
               <BellIcon /> Allow notifications
             </Button>
           )}
           {supported && (
-            <Button variant="outline" size="sm" onClick={() => void testNotification().then(setTestResult)}>
+            <Button
+              variant="outline"
+              size="sm"
+              onClick={() => void testNotification().then(setTestResult)}
+            >
               Send a test
             </Button>
           )}
         </CardAction>
       </CardHeader>
       <CardContent className="flex flex-col gap-3">
-        {permission === 'denied' && (
+        {permission === "denied" && (
           <Alert variant="destructive">
             <AlertDescription>
-              {supported ? 'Notifications are blocked for this site. Allow them in the browser site settings.' : 'This browser does not support notifications.'}
+              {supported
+                ? "Notifications are blocked for this site. Allow them in the browser site settings."
+                : "This browser does not support notifications."}
             </AlertDescription>
           </Alert>
         )}
@@ -891,7 +1596,13 @@ function NotificationSettings() {
         )}
         {NOTIFICATION_KINDS.map((k) => (
           <label key={k.kind} className="flex items-start gap-2 text-sm">
-            <Checkbox className="mt-0.5" checked={prefs[k.kind]} onCheckedChange={(v) => setNotificationEnabled(k.kind, v === true)} />
+            <Checkbox
+              className="mt-0.5"
+              checked={prefs[k.kind]}
+              onCheckedChange={(v) =>
+                setNotificationEnabled(k.kind, v === true)
+              }
+            />
             <span className="flex flex-col">
               {k.label}
               <span className="text-xs text-muted-foreground">{k.hint}</span>
@@ -906,39 +1617,52 @@ function NotificationSettings() {
 type PortalDraft = VendorPortal & { password: string; totpSecret: string };
 
 const TEST_ENVIRONMENTS: { id: TestEnvironment; label: string }[] = [
-  { id: 'dev', label: 'Technical test (DEV)' },
-  { id: 'staging', label: 'FA test (staging)' },
-  { id: 'local', label: 'Local test' },
+  { id: "dev", label: "Technical test (DEV)" },
+  { id: "staging", label: "FA test (staging)" },
+  { id: "local", label: "Local test" },
 ];
 
 function PortalSettings() {
-  const loaded = useLoad<VendorPortal[]>('/api/portals');
+  const loaded = useLoad<VendorPortal[]>("/api/portals");
   const [portals, setPortals] = useState<PortalDraft[]>();
   const [error, setError] = useState<string>();
   const [message, setMessage] = useState<string>();
-  const reset = (list: VendorPortal[]): void => setPortals(list.map((p) => ({ ...p, password: '', totpSecret: '' })));
+  const reset = (list: VendorPortal[]): void =>
+    setPortals(list.map((p) => ({ ...p, password: "", totpSecret: "" })));
   useEffect(() => {
     if (loaded.data) {
       reset(loaded.data);
     }
   }, [loaded.data]);
   if (!portals) {
-    return loaded.error ? <Alert variant="destructive"><AlertDescription>{loaded.error}</AlertDescription></Alert> : null;
+    return loaded.error ? (
+      <Alert variant="destructive">
+        <AlertDescription>{loaded.error}</AlertDescription>
+      </Alert>
+    ) : null;
   }
-  const setPortal = (i: number, patch: Partial<PortalDraft>): void => setPortals(portals.map((p, j) => (j === i ? { ...p, ...patch } : p)));
-  const submit = async (list: PortalDraft[], clear?: { id: string; field: 'password' | 'totpSecret' }): Promise<void> => {
+  const setPortal = (i: number, patch: Partial<PortalDraft>): void =>
+    setPortals(portals.map((p, j) => (j === i ? { ...p, ...patch } : p)));
+  const submit = async (
+    list: PortalDraft[],
+    clear?: { id: string; field: "password" | "totpSecret" },
+  ): Promise<void> => {
     setError(undefined);
     try {
-      const next = await put<VendorPortal[]>('/api/portals', {
-        portals: list.map(({ passwordSet: _p, totpSet: _t, password, totpSecret, ...p }) => ({
-          ...p,
-          ...(password ? { password } : {}),
-          ...(totpSecret ? { totpSecret } : {}),
-          ...(clear && clear.id === p.id ? { [clear.field]: '' } : {}),
-        })),
+      const next = await put<VendorPortal[]>("/api/portals", {
+        portals: list.map(
+          ({ passwordSet: _p, totpSet: _t, password, totpSecret, ...p }) => ({
+            ...p,
+            ...(password ? { password } : {}),
+            ...(totpSecret ? { totpSecret } : {}),
+            ...(clear && clear.id === p.id ? { [clear.field]: "" } : {}),
+          }),
+        ),
       });
       reset(next);
-      setMessage('Vendor portals saved. The browser server restarted with the new passwords.');
+      setMessage(
+        "Vendor portals saved. The browser server restarted with the new passwords.",
+      );
     } catch (e) {
       setError((e as Error).message);
     }
@@ -947,11 +1671,15 @@ function PortalSettings() {
     <Card>
       <CardHeader>
         <CardTitle className="flex items-center gap-2">
-          <GlobeIcon className="size-4 text-muted-foreground" /> Vendor portals (end-to-end tests)
+          <GlobeIcon className="size-4 text-muted-foreground" /> Vendor portals
+          (end-to-end tests)
         </CardTitle>
         <CardDescription>
-          Accounts the tester signs in to with the Playwright browser to confirm each result in the vendor portal (for example Partner Center on the UK instance). Passwords and authenticator keys are
-          encrypted; the agent only gets a placeholder name that the browser server replaces when typing, and gets MFA codes from the app.
+          Accounts the tester signs in to with the Playwright browser to confirm
+          each result in the vendor portal (for example Partner Center on the UK
+          instance). Passwords and authenticator keys are encrypted; the agent
+          only gets a placeholder name that the browser server replaces when
+          typing, and gets MFA codes from the app.
         </CardDescription>
         <CardAction>
           <Button
@@ -961,18 +1689,18 @@ function PortalSettings() {
               setPortals([
                 ...portals,
                 {
-                  id: '',
-                  name: 'Partner Center UK',
-                  vendor: 'Microsoft',
-                  instance: 'UK',
-                  url: 'https://partner.microsoft.com/dashboard',
-                  username: '',
-                  environments: ['dev', 'local'],
-                  notes: '',
+                  id: "",
+                  name: "Partner Center UK",
+                  vendor: "Microsoft",
+                  instance: "UK",
+                  url: "https://partner.microsoft.com/dashboard",
+                  username: "",
+                  environments: ["dev", "local"],
+                  notes: "",
                   passwordSet: false,
                   totpSet: false,
-                  password: '',
-                  totpSecret: '',
+                  password: "",
+                  totpSecret: "",
                 },
               ])
             }
@@ -982,30 +1710,71 @@ function PortalSettings() {
         </CardAction>
       </CardHeader>
       <CardContent className="flex flex-col gap-4">
-        {portals.length === 0 && <p className="text-sm text-muted-foreground">No portal yet. Tests then judge on API responses, logs and databases only.</p>}
+        {portals.length === 0 && (
+          <p className="text-sm text-muted-foreground">
+            No portal yet. Tests then judge on API responses, logs and databases
+            only.
+          </p>
+        )}
         {portals.map((p, i) => (
-          <div key={p.id || `new-${i}`} className="flex flex-col gap-4 rounded-lg border p-4">
+          <div
+            key={p.id || `new-${i}`}
+            className="flex flex-col gap-4 rounded-lg border p-4"
+          >
             <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
               <Field label="Name">
-                <Input value={p.name} onChange={(e) => setPortal(i, { name: e.target.value })} />
+                <Input
+                  value={p.name}
+                  onChange={(e) => setPortal(i, { name: e.target.value })}
+                />
               </Field>
               <Field label="Vendor">
-                <Input value={p.vendor} placeholder="Microsoft" onChange={(e) => setPortal(i, { vendor: e.target.value })} />
+                <Input
+                  value={p.vendor}
+                  placeholder="Microsoft"
+                  onChange={(e) => setPortal(i, { vendor: e.target.value })}
+                />
               </Field>
               <Field label="Instance">
-                <Input value={p.instance} placeholder="UK" onChange={(e) => setPortal(i, { instance: e.target.value })} />
+                <Input
+                  value={p.instance}
+                  placeholder="UK"
+                  onChange={(e) => setPortal(i, { instance: e.target.value })}
+                />
               </Field>
               <Field label="Sign-in URL">
-                <Input className="font-mono" value={p.url} onChange={(e) => setPortal(i, { url: e.target.value })} />
+                <Input
+                  className="font-mono"
+                  value={p.url}
+                  onChange={(e) => setPortal(i, { url: e.target.value })}
+                />
               </Field>
               <Field label="User">
-                <Input value={p.username} placeholder="someone@tenant.onmicrosoft.com" onChange={(e) => setPortal(i, { username: e.target.value })} />
+                <Input
+                  value={p.username}
+                  placeholder="someone@tenant.onmicrosoft.com"
+                  onChange={(e) => setPortal(i, { username: e.target.value })}
+                />
               </Field>
               <Field label="Password">
                 <div className="flex gap-2">
-                  <Input type="password" autoComplete="new-password" value={p.password} placeholder={p.passwordSet ? 'Stored; type to replace' : 'Not set'} onChange={(e) => setPortal(i, { password: e.target.value })} />
+                  <Input
+                    type="password"
+                    autoComplete="new-password"
+                    value={p.password}
+                    placeholder={
+                      p.passwordSet ? "Stored; type to replace" : "Not set"
+                    }
+                    onChange={(e) => setPortal(i, { password: e.target.value })}
+                  />
                   {p.passwordSet && (
-                    <Button variant="ghost" size="sm" onClick={() => void submit(portals, { id: p.id, field: 'password' })}>
+                    <Button
+                      variant="ghost"
+                      size="sm"
+                      onClick={() =>
+                        void submit(portals, { id: p.id, field: "password" })
+                      }
+                    >
                       Clear
                     </Button>
                   )}
@@ -1017,16 +1786,37 @@ function PortalSettings() {
               hint="The base32 key shown under 'Can't scan the QR code?' when you add an authenticator app to the account (My Sign-ins > Security info > Add method > Authenticator app > I want to use a different authenticator app). Without it, the agent asks you when the portal requires MFA."
             >
               <div className="flex gap-2 sm:max-w-md">
-                <Input type="password" autoComplete="off" value={p.totpSecret} placeholder={p.totpSet ? 'Stored; type to replace' : 'Not set'} onChange={(e) => setPortal(i, { totpSecret: e.target.value })} />
+                <Input
+                  type="password"
+                  autoComplete="off"
+                  value={p.totpSecret}
+                  placeholder={
+                    p.totpSet ? "Stored; type to replace" : "Not set"
+                  }
+                  onChange={(e) => setPortal(i, { totpSecret: e.target.value })}
+                />
                 {p.totpSet && (
-                  <Button variant="ghost" size="sm" onClick={() => void submit(portals, { id: p.id, field: 'totpSecret' })}>
+                  <Button
+                    variant="ghost"
+                    size="sm"
+                    onClick={() =>
+                      void submit(portals, { id: p.id, field: "totpSecret" })
+                    }
+                  >
                     Clear
                   </Button>
                 )}
               </div>
             </Field>
-            <Field label="Notes for the tester" hint="Where to look in the portal, test customers, traps. No secrets.">
-              <Textarea rows={2} value={p.notes} onChange={(e) => setPortal(i, { notes: e.target.value })} />
+            <Field
+              label="Notes for the tester"
+              hint="Where to look in the portal, test customers, traps. No secrets."
+            >
+              <Textarea
+                rows={2}
+                value={p.notes}
+                onChange={(e) => setPortal(i, { notes: e.target.value })}
+              />
             </Field>
             <div className="flex flex-wrap items-center justify-between gap-4">
               <div className="flex flex-wrap gap-4">
@@ -1034,13 +1824,25 @@ function PortalSettings() {
                   <Label key={env.id} className="cursor-pointer font-normal">
                     <Checkbox
                       checked={p.environments.includes(env.id)}
-                      onCheckedChange={(v) => setPortal(i, { environments: v === true ? [...p.environments, env.id] : p.environments.filter((x) => x !== env.id) })}
+                      onCheckedChange={(v) =>
+                        setPortal(i, {
+                          environments:
+                            v === true
+                              ? [...p.environments, env.id]
+                              : p.environments.filter((x) => x !== env.id),
+                        })
+                      }
                     />
                     {env.label}
                   </Label>
                 ))}
               </div>
-              <Button variant="ghost" size="sm" className="text-muted-foreground hover:bg-destructive/10 hover:text-destructive" onClick={() => setPortals(portals.filter((_, j) => j !== i))}>
+              <Button
+                variant="ghost"
+                size="sm"
+                className="text-muted-foreground hover:bg-destructive/10 hover:text-destructive"
+                onClick={() => setPortals(portals.filter((_, j) => j !== i))}
+              >
                 <Trash2Icon /> Remove
               </Button>
             </div>
@@ -1051,7 +1853,9 @@ function PortalSettings() {
             <AlertDescription>{error}</AlertDescription>
           </Alert>
         )}
-        {message && <span className="text-xs text-muted-foreground">{message}</span>}
+        {message && (
+          <span className="text-xs text-muted-foreground">{message}</span>
+        )}
         <div className="flex justify-end">
           <Button onClick={() => void submit(portals)}>
             <SaveIcon /> Save vendor portals
@@ -1077,34 +1881,55 @@ interface DeployConfigView {
 }
 
 function DeploySettings() {
-  const loaded = useLoad<DeployConfigView>('/api/deploy/config');
+  const loaded = useLoad<DeployConfigView>("/api/deploy/config");
   const [c, setC] = useState<DeployConfigView>();
-  const [tokens, setTokens] = useState({ stg: '', prd: '' });
-  const [webhook, setWebhook] = useState('');
+  const [tokens, setTokens] = useState({ stg: "", prd: "" });
+  const [webhook, setWebhook] = useState("");
   const [error, setError] = useState<string>();
   const [message, setMessage] = useState<string>();
   useEffect(() => setC(loaded.data), [loaded.data]);
   if (!c) {
-    return loaded.error ? <Alert variant="destructive"><AlertDescription>{loaded.error}</AlertDescription></Alert> : null;
+    return loaded.error ? (
+      <Alert variant="destructive">
+        <AlertDescription>{loaded.error}</AlertDescription>
+      </Alert>
+    ) : null;
   }
   const save = async (resetWebhook = false): Promise<void> => {
     setError(undefined);
     try {
-      const { argocdToken: _t, teamsWebhook: _w, teamsWebhookDefault: _d, ...rest } = c;
-      const next = await put<DeployConfigView>('/api/deploy/config', {
+      const {
+        argocdToken: _t,
+        teamsWebhook: _w,
+        teamsWebhookDefault: _d,
+        ...rest
+      } = c;
+      const next = await put<DeployConfigView>("/api/deploy/config", {
         ...rest,
-        ...(tokens.stg || tokens.prd ? { argocdToken: { ...(tokens.stg ? { stg: tokens.stg } : {}), ...(tokens.prd ? { prd: tokens.prd } : {}) } } : {}),
-        ...(resetWebhook ? { teamsWebhook: '' } : webhook ? { teamsWebhook: webhook } : {}),
+        ...(tokens.stg || tokens.prd
+          ? {
+              argocdToken: {
+                ...(tokens.stg ? { stg: tokens.stg } : {}),
+                ...(tokens.prd ? { prd: tokens.prd } : {}),
+              },
+            }
+          : {}),
+        ...(resetWebhook
+          ? { teamsWebhook: "" }
+          : webhook
+            ? { teamsWebhook: webhook }
+            : {}),
       });
       setC(next);
-      setTokens({ stg: '', prd: '' });
-      setWebhook('');
-      setMessage('Deployment settings saved.');
+      setTokens({ stg: "", prd: "" });
+      setWebhook("");
+      setMessage("Deployment settings saved.");
     } catch (e) {
       setError((e as Error).message);
     }
   };
-  const secret = (set: boolean): string => (set ? 'Stored; type to replace' : 'Not set');
+  const secret = (set: boolean): string =>
+    set ? "Stored; type to replace" : "Not set";
   return (
     <Card>
       <CardHeader>
@@ -1112,35 +1937,81 @@ function DeploySettings() {
           <RocketIcon className="size-4 text-muted-foreground" /> Deployments
         </CardTitle>
         <CardDescription>
-          Releases go through the {c.repository} pipelines {c.stgPipelineId} (dev to stg) and {c.prdPipelineId} (stg to prd). The rollout is checked with Argo CD when configured, otherwise with Datadog.
+          Releases go through the {c.repository} pipelines {c.stgPipelineId}{" "}
+          (dev to stg) and {c.prdPipelineId} (stg to prd). The rollout is
+          checked with Argo CD when configured, otherwise with Datadog.
         </CardDescription>
       </CardHeader>
       <CardContent className="flex flex-col gap-4">
         <div className="grid gap-4 sm:grid-cols-2">
-          {(['stg', 'prd'] as const).map((env) => (
+          {(["stg", "prd"] as const).map((env) => (
             <div key={env} className="flex flex-col gap-4">
               <Field label={`Argo CD URL (${env})`}>
-                <Input value={c.argocdUrl[env]} placeholder="https://argocd.example.com" onChange={(e) => setC({ ...c, argocdUrl: { ...c.argocdUrl, [env]: e.target.value } })} />
+                <Input
+                  value={c.argocdUrl[env]}
+                  placeholder="https://argocd.example.com"
+                  onChange={(e) =>
+                    setC({
+                      ...c,
+                      argocdUrl: { ...c.argocdUrl, [env]: e.target.value },
+                    })
+                  }
+                />
               </Field>
-              <Field label={`Argo CD token (${env}, optional)`} hint="An Argo CD API token adds the sync and health check. Without it, the rollout is checked with the image tag in Datadog logs.">
-                <Input type="password" value={tokens[env]} placeholder={secret(c.argocdToken[env])} onChange={(e) => setTokens({ ...tokens, [env]: e.target.value })} />
+              <Field
+                label={`Argo CD token (${env}, optional)`}
+                hint="An Argo CD API token adds the sync and health check. Without it, the rollout is checked with the image tag in Datadog logs."
+              >
+                <Input
+                  type="password"
+                  value={tokens[env]}
+                  placeholder={secret(c.argocdToken[env])}
+                  onChange={(e) =>
+                    setTokens({ ...tokens, [env]: e.target.value })
+                  }
+                />
               </Field>
               <Field label={`Datadog env tag (${env})`}>
-                <Input value={c.datadogEnv[env]} onChange={(e) => setC({ ...c, datadogEnv: { ...c.datadogEnv, [env]: e.target.value } })} />
+                <Input
+                  value={c.datadogEnv[env]}
+                  onChange={(e) =>
+                    setC({
+                      ...c,
+                      datadogEnv: { ...c.datadogEnv, [env]: e.target.value },
+                    })
+                  }
+                />
               </Field>
             </div>
           ))}
         </div>
         <label className="flex items-center gap-2 text-sm">
-          <Checkbox checked={c.teamsAnnounce} onCheckedChange={(v) => setC({ ...c, teamsAnnounce: v === true })} />
-          Announce in Teams when the release PR is ready (you see the message first; it is sent after 10 seconds unless you edit or cancel it)
+          <Checkbox
+            checked={c.teamsAnnounce}
+            onCheckedChange={(v) => setC({ ...c, teamsAnnounce: v === true })}
+          />
+          Announce in Teams when the release PR is ready (you see the message
+          first; it is sent after 10 seconds unless you edit or cancel it)
         </label>
         <Field
           label="Teams Workflows webhook"
-          hint={c.teamsWebhook ? 'Using your webhook.' : 'No webhook: releases are not announced. Paste a Teams workflow webhook URL to announce them.'}
+          hint={
+            c.teamsWebhook
+              ? "Using your webhook."
+              : "No webhook: releases are not announced. Paste a Teams workflow webhook URL to announce them."
+          }
         >
           <div className="flex gap-2">
-            <Input type="password" value={webhook} placeholder={c.teamsWebhook ? 'Custom webhook stored; type to replace' : 'Default webhook'} onChange={(e) => setWebhook(e.target.value)} />
+            <Input
+              type="password"
+              value={webhook}
+              placeholder={
+                c.teamsWebhook
+                  ? "Custom webhook stored; type to replace"
+                  : "Default webhook"
+              }
+              onChange={(e) => setWebhook(e.target.value)}
+            />
             {c.teamsWebhook && (
               <Button variant="outline" onClick={() => void save(true)}>
                 Use default
@@ -1153,7 +2024,9 @@ function DeploySettings() {
             <AlertDescription>{error}</AlertDescription>
           </Alert>
         )}
-        {message && <span className="text-xs text-muted-foreground">{message}</span>}
+        {message && (
+          <span className="text-xs text-muted-foreground">{message}</span>
+        )}
         <div className="flex justify-end">
           <Button onClick={() => void save()}>
             <SaveIcon /> Save deployment settings
@@ -1166,7 +2039,7 @@ function DeploySettings() {
 
 interface LibraryFile {
   path: string;
-  kind: 'agent' | 'skill';
+  kind: "agent" | "skill";
   name: string;
   size: number;
 }
@@ -1182,12 +2055,15 @@ async function readLibraryUploads(list: FileList): Promise<LibraryEntry[]> {
   for (const f of Array.from(list)) {
     const text = await f.text();
     if (/\.json$/i.test(f.name)) {
-      const bundle = JSON.parse(text) as { format?: string; files?: LibraryEntry[] };
-      if (bundle.format !== 'orrery-library' || !Array.isArray(bundle.files)) {
+      const bundle = JSON.parse(text) as {
+        format?: string;
+        files?: LibraryEntry[];
+      };
+      if (bundle.format !== "orrery-library" || !Array.isArray(bundle.files)) {
         throw new Error(`${f.name} is not a Orrery agents and skills export.`);
       }
       files.push(...bundle.files);
-    } else if (f.name === 'SKILL.md') {
+    } else if (f.name === "SKILL.md") {
       const name = /^name:\s*["']?([\w.-]+)/m.exec(text)?.[1];
       if (!name) {
         throw new Error(`${f.name} has no "name:" in its front matter.`);
@@ -1196,7 +2072,9 @@ async function readLibraryUploads(list: FileList): Promise<LibraryEntry[]> {
     } else if (/\.md$/i.test(f.name)) {
       files.push({ path: `agents/${f.name}`, content: text });
     } else {
-      throw new Error(`${f.name}: pick .json exports, agent .md files or SKILL.md files.`);
+      throw new Error(
+        `${f.name}: pick .json exports, agent .md files or SKILL.md files.`,
+      );
     }
   }
 
@@ -1204,24 +2082,40 @@ async function readLibraryUploads(list: FileList): Promise<LibraryEntry[]> {
 }
 
 export function LibraryPage() {
-  const list = useLoad<LibraryFile[]>('/api/library');
+  const list = useLoad<LibraryFile[]>("/api/library");
   const [path, setPath] = useState<string>();
-  const [content, setContent] = useState('');
+  const [content, setContent] = useState("");
   const [message, setMessage] = useState<string>();
   const [notice, setNotice] = useState<{ text: string; error?: boolean }>();
   const upload = useRef<HTMLInputElement>(null);
   const importFiles = async (selected: FileList): Promise<void> => {
     try {
       const files = await readLibraryUploads(selected);
-      const first = await post<{ imported: string[]; skipped: string[] }>('/api/library/import', { files });
+      const first = await post<{ imported: string[]; skipped: string[] }>(
+        "/api/library/import",
+        { files },
+      );
       let imported = first.imported.length;
       let kept = first.skipped.length;
-      if (kept && confirm(`${kept} already exist:\n${first.skipped.join('\n')}\n\nOverwrite them?`)) {
-        const again = await post<{ imported: string[] }>('/api/library/import', { files: files.filter((f) => first.skipped.includes(f.path)), overwrite: true });
+      if (
+        kept &&
+        confirm(
+          `${kept} already exist:\n${first.skipped.join("\n")}\n\nOverwrite them?`,
+        )
+      ) {
+        const again = await post<{ imported: string[] }>(
+          "/api/library/import",
+          {
+            files: files.filter((f) => first.skipped.includes(f.path)),
+            overwrite: true,
+          },
+        );
         imported += again.imported.length;
         kept -= again.imported.length;
       }
-      setNotice({ text: `Imported ${imported} file${imported === 1 ? '' : 's'}${kept ? `, kept ${kept} existing` : ''}.` });
+      setNotice({
+        text: `Imported ${imported} file${imported === 1 ? "" : "s"}${kept ? `, kept ${kept} existing` : ""}.`,
+      });
       list.reload();
       if (path) {
         void open(path);
@@ -1233,17 +2127,26 @@ export function LibraryPage() {
   const open = async (p: string): Promise<void> => {
     setPath(p);
     setMessage(undefined);
-    setContent((await get<{ content: string }>(`/api/library/file?path=${encodeURIComponent(p)}`)).content);
+    setContent(
+      (
+        await get<{ content: string }>(
+          `/api/library/file?path=${encodeURIComponent(p)}`,
+        )
+      ).content,
+    );
   };
-  const create = (kind: 'agent' | 'skill'): void => {
-    const name = prompt(`${kind === 'agent' ? 'Agent' : 'Skill'} name (letters, digits, -)`)?.trim();
+  const create = (kind: "agent" | "skill"): void => {
+    const name = prompt(
+      `${kind === "agent" ? "Agent" : "Skill"} name (letters, digits, -)`,
+    )?.trim();
     if (!name || !/^[\w.-]+$/.test(name)) {
       return;
     }
-    const p = kind === 'agent' ? `agents/${name}.agent.md` : `skills/${name}/SKILL.md`;
+    const p =
+      kind === "agent" ? `agents/${name}.agent.md` : `skills/${name}/SKILL.md`;
     setPath(p);
     setContent(
-      kind === 'agent'
+      kind === "agent"
         ? `---\nname: ${name}\ndescription: What this agent does.\ntools: ["read", "search", "execute", "orchestrator/*"]\n---\n\nInstructions...\n`
         : `---\nname: ${name}\ndescription: When to use this skill.\n---\n\n1. Step one\n`,
     );
@@ -1255,16 +2158,25 @@ export function LibraryPage() {
         description="Copilot CLI agents (~/.copilot/agents) and skills (~/.copilot/skills) used by work item runs, tests and automations."
         actions={
           <>
-            <Button variant="outline" onClick={() => create('agent')}>
+            <Button variant="outline" onClick={() => create("agent")}>
               <PlusIcon /> Agent
             </Button>
-            <Button variant="outline" onClick={() => create('skill')}>
+            <Button variant="outline" onClick={() => create("skill")}>
               <PlusIcon /> Skill
             </Button>
-            <Button variant="outline" onClick={() => upload.current?.click()} title="Import an export (.json), agent files (.md) or SKILL.md files">
+            <Button
+              variant="outline"
+              onClick={() => upload.current?.click()}
+              title="Import an export (.json), agent files (.md) or SKILL.md files"
+            >
               <UploadIcon /> Import
             </Button>
-            <Button variant="outline" disabled={!list.data?.length} onClick={() => (window.location.href = '/api/library/export')} title="Download every agent and skill as one JSON file">
+            <Button
+              variant="outline"
+              disabled={!list.data?.length}
+              onClick={() => (window.location.href = "/api/library/export")}
+              title="Download every agent and skill as one JSON file"
+            >
               <DownloadIcon /> Export all
             </Button>
             <input
@@ -1276,7 +2188,7 @@ export function LibraryPage() {
               onChange={(e) => {
                 const files = e.target.files;
                 if (files?.length) {
-                  void importFiles(files).finally(() => (e.target.value = ''));
+                  void importFiles(files).finally(() => (e.target.value = ""));
                 }
               }}
             />
@@ -1284,22 +2196,33 @@ export function LibraryPage() {
         }
       />
       {notice && (
-        <Alert variant={notice.error ? 'destructive' : 'info'}>
+        <Alert variant={notice.error ? "destructive" : "info"}>
           {notice.error ? <CircleAlertIcon /> : <InfoIcon />}
           <AlertDescription>{notice.text}</AlertDescription>
         </Alert>
       )}
       <div className="grid grid-cols-1 items-start gap-5 lg:grid-cols-[18rem_minmax(0,1fr)]">
         <Card className="gap-0 py-2">
-          {list.data?.length === 0 && <p className="px-4 py-6 text-center text-sm text-muted-foreground">No agents or skills yet.</p>}
+          {list.data?.length === 0 && (
+            <p className="px-4 py-6 text-center text-sm text-muted-foreground">
+              No agents or skills yet.
+            </p>
+          )}
           {list.data?.map((f) => (
             <Button
               variant="ghost"
               key={f.path}
-              className={cn('h-auto w-full justify-start rounded-none px-4 py-2 font-normal', f.path === path && 'bg-muted font-medium')}
+              className={cn(
+                "h-auto w-full justify-start rounded-none px-4 py-2 font-normal",
+                f.path === path && "bg-muted font-medium",
+              )}
               onClick={() => void open(f.path)}
             >
-              {f.kind === 'agent' ? <BotIcon className="size-4 shrink-0 text-muted-foreground" /> : <SparklesIcon className="size-4 shrink-0 text-muted-foreground" />}
+              {f.kind === "agent" ? (
+                <BotIcon className="size-4 shrink-0 text-muted-foreground" />
+              ) : (
+                <SparklesIcon className="size-4 shrink-0 text-muted-foreground" />
+              )}
               <span className="truncate">{f.name}</span>
               <Badge variant="secondary" className="ml-auto">
                 {f.kind}
@@ -1310,9 +2233,18 @@ export function LibraryPage() {
         {path ? (
           <Card>
             <CardHeader>
-              <CardTitle className="truncate font-mono text-sm">{path}</CardTitle>
+              <CardTitle className="truncate font-mono text-sm">
+                {path}
+              </CardTitle>
               <CardAction className="flex gap-2">
-                <Button size="sm" onClick={() => void put('/api/library/file', { path, content }).then(() => (setMessage('Saved'), list.reload())).catch((e: Error) => setMessage(e.message))}>
+                <Button
+                  size="sm"
+                  onClick={() =>
+                    void put("/api/library/file", { path, content })
+                      .then(() => (setMessage("Saved"), list.reload()))
+                      .catch((e: Error) => setMessage(e.message))
+                  }
+                >
                   <SaveIcon /> Save
                 </Button>
                 <Button
@@ -1320,7 +2252,9 @@ export function LibraryPage() {
                   size="sm"
                   disabled={!list.data?.some((f) => f.path === path)}
                   title="Download this file as an importable JSON export"
-                  onClick={() => (window.location.href = `/api/library/export?paths=${encodeURIComponent(path)}`)}
+                  onClick={() =>
+                    (window.location.href = `/api/library/export?paths=${encodeURIComponent(path)}`)
+                  }
                 >
                   <DownloadIcon /> Export
                 </Button>
@@ -1330,7 +2264,12 @@ export function LibraryPage() {
                   aria-label="Delete"
                   title="Delete"
                   className="text-muted-foreground hover:bg-destructive/10 hover:text-destructive"
-                  onClick={() => confirm(`Delete ${path}?`) && void del(`/api/library/file?path=${encodeURIComponent(path)}`).then(() => (setPath(undefined), list.reload()))}
+                  onClick={() =>
+                    confirm(`Delete ${path}?`) &&
+                    void del(
+                      `/api/library/file?path=${encodeURIComponent(path)}`,
+                    ).then(() => (setPath(undefined), list.reload()))
+                  }
                 >
                   <Trash2Icon />
                 </Button>
@@ -1343,11 +2282,19 @@ export function LibraryPage() {
                   <AlertDescription>{message}</AlertDescription>
                 </Alert>
               )}
-              <Textarea className="min-h-[60vh] bg-code font-mono text-xs" value={content} onChange={(e) => setContent(e.target.value)} />
+              <Textarea
+                className="min-h-[60vh] bg-code font-mono text-xs"
+                value={content}
+                onChange={(e) => setContent(e.target.value)}
+              />
             </CardContent>
           </Card>
         ) : (
-          <EmptyState icon={<BotIcon />} title="Pick an agent or skill" description="Select a file on the left to edit it, or create a new agent or skill." />
+          <EmptyState
+            icon={<BotIcon />}
+            title="Pick an agent or skill"
+            description="Select a file on the left to edit it, or create a new agent or skill."
+          />
         )}
       </div>
     </div>
@@ -1367,7 +2314,7 @@ interface AuditRow {
 }
 
 export function AuditPage() {
-  const list = useLoad<AuditRow[]>('/api/audit?limit=300');
+  const list = useLoad<AuditRow[]>("/api/audit?limit=300");
   return (
     <div className="page">
       <PageHeader
@@ -1380,7 +2327,11 @@ export function AuditPage() {
         }
       />
       {list.data?.length === 0 ? (
-        <EmptyState icon={<ScrollTextIcon />} title="No tool calls yet" description="Tool calls appear here once an agent uses an MCP server." />
+        <EmptyState
+          icon={<ScrollTextIcon />}
+          title="No tool calls yet"
+          description="Tool calls appear here once an agent uses an MCP server."
+        />
       ) : (
         <Card className="py-0">
           <Table className="text-sm">
@@ -1397,17 +2348,28 @@ export function AuditPage() {
             <TableBody>
               {list.data?.map((r) => (
                 <TableRow key={r.id}>
-                  <TableCell className="whitespace-nowrap text-muted-foreground">{timeAgo(r.ts)}</TableCell>
+                  <TableCell className="whitespace-nowrap text-muted-foreground">
+                    {timeAgo(r.ts)}
+                  </TableCell>
                   <TableCell className="font-medium">{r.server}</TableCell>
                   <TableCell className="font-mono text-xs">{r.tool}</TableCell>
-                  <TableCell className="text-xs text-muted-foreground">{r.source}</TableCell>
-                  <TableCell className="max-w-56">
-                    <Badge variant={r.ok ? 'success' : 'destructive'}>
-                      {r.ok ? 'ok' : 'error'} {r.duration_ms}ms
-                    </Badge>
-                    {r.error && <div className="mt-1 truncate text-xs text-destructive">{r.error}</div>}
+                  <TableCell className="text-xs text-muted-foreground">
+                    {r.source}
                   </TableCell>
-                  <TableCell className="max-w-md truncate font-mono text-xs text-muted-foreground" title={r.args}>
+                  <TableCell className="max-w-56">
+                    <Badge variant={r.ok ? "success" : "destructive"}>
+                      {r.ok ? "ok" : "error"} {r.duration_ms}ms
+                    </Badge>
+                    {r.error && (
+                      <div className="mt-1 truncate text-xs text-destructive">
+                        {r.error}
+                      </div>
+                    )}
+                  </TableCell>
+                  <TableCell
+                    className="max-w-md truncate font-mono text-xs text-muted-foreground"
+                    title={r.args}
+                  >
                     {r.args}
                   </TableCell>
                 </TableRow>
