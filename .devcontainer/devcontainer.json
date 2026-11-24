@@ -1,0 +1,28 @@
+{
+  "name": "Orrery",
+  // Same service as `docker compose up` (volumes, Docker socket, .env), with dev overrides.
+  "dockerComposeFile": ["../docker-compose.yml", "docker-compose.dev.yml"],
+  "service": "orrery",
+  "runServices": ["orrery"],
+  "shutdownAction": "stopCompose",
+  "overrideCommand": true,
+  "remoteUser": "node",
+  "workspaceFolder": "/workspaces/Orrery",
+  // 8080 stays inside the container; the official compose app keeps the host's 8080.
+  "forwardPorts": [5173],
+  "portsAttributes": {
+    "8080": { "label": "Orrery server", "onAutoForward": "ignore" },
+    "5173": { "label": "Vite dev server" }
+  },
+  "postCreateCommand": "mkdir -p \"$HOME\" && sudo chown node:node node_modules && git config --global --add safe.directory /workspaces/Orrery && npm install --include=dev --no-audit --no-fund",
+  // Runs on every attach; starts `npm run dev` only when no previous run holds 5173 or 8080.
+  "postAttachCommand": "node scripts/dev-attach.mjs",
+  "customizations": {
+    "vscode": {
+      "extensions": [
+        "vitest.explorer",
+        "bradlc.vscode-tailwindcss"
+      ]
+    }
+  }
+}

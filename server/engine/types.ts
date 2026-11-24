@@ -1,0 +1,90 @@
+export type SessionEvent =
+  | { kind: 'message'; text: string }
+  | { kind: 'thought'; text: string }
+  | { kind: 'tool'; id: string; title?: string; status?: string; toolKind?: string; rawInput?: unknown; rawOutput?: unknown; content?: unknown };
+
+export interface PermissionCall {
+  kind?: string;
+  title?: string;
+  rawInput?: unknown;
+  paths: string[];
+}
+
+/** Structured channel from the agent back to the app (ask_human, report_status, ...). */
+export interface BridgeHandlers {
+  askHuman(question: string): void;
+  submitReview(review: ReviewResult): void;
+  reportStatus(status: { summary: string; pullRequestUrl?: string; outcome?: TestOutcome; pageUrl?: string; findings?: TestFinding[] }): void;
+  reportProgress(progress: { summary: string; done?: number; total?: number }): void;
+  submitReport?(report: unknown): void;
+}
+
+export type TestOutcome = 'passed' | 'failed' | 'partial' | 'blocked';
+
+/** A failed test case reported by a tester. */
+export interface TestFinding {
+  id: string;
+  title: string;
+  severity: 'blocker' | 'major' | 'minor';
+  expected?: string;
+  actual?: string;
+  evidence?: string;
+}
+
+export interface ReviewFinding {
+  severity: 'blocker' | 'major' | 'minor' | 'nit';
+  file?: string;
+  line?: number;
+  message: string;
+  suggestion?: string;
+}
+
+export interface ReviewResult {
+  verdict: 'approve' | 'request_changes';
+  summary: string;
+  findings: ReviewFinding[];
+}
+
+export interface EngineSessionOptions {
+  runId: string;
+  cwd: string;
+  /** Custom agent (from ~/.copilot/agents) to start the session with. */
+  agent?: string;
+  model?: string;
+  /** Gateway servers the session may use. */
+  servers: string[];
+  /** Name under which a server is shown to the agent (server -> alias). */
+  aliases?: Record<string, string>;
+  /** Bearer token for the gateway and the bridge. */
+  token: string;
+  /** Instructions sent before the first prompt (engines without agent files use it as system prompt). */
+  instructions?: string;
+  bridge: BridgeHandlers;
+  onEvent(event: SessionEvent): void;
+  /** Resolves true to allow. */
+  onPermission(call: PermissionCall): Promise<boolean>;
+  onLog(line: string): void;
+}
+
+/** An image pasted by the user, with the file it was saved to. */
+export interface PromptImage {
+  mimeType: string;
+  data: string;
+  path: string;
+}
+
+export interface EngineSession {
+  start(): Promise<void>;
+  prompt(text: string, images?: PromptImage[]): Promise<string>;
+  cancel(): Promise<void>;
+  dispose(): void;
+}
+
+/** An ACP agent id (copilot, claude, codex, gemini, custom) or `api:<connection id>`. */
+export type EngineId = string;
+
+export interface Engine {
+  id: EngineId;
+  label: string;
+  createSession(options: EngineSessionOptions): EngineSession;
+}

@@ -1,0 +1,63 @@
+import { AzureDevOpsTracker } from './azure-devops/index.js';
+import { GitHubTracker } from './github.js';
+import { GitLabTracker } from './gitlab.js';
+import { JiraTracker } from './jira.js';
+import { LinearTracker } from './linear.js';
+import type { Tracker, TrackerArea, TrackerKind } from './types.js';
+
+export { jiraEmail, trackerToken, trackerTokenKey } from './credentials.js';
+
+export const TRACKER_LABELS: Record<TrackerKind, string> = {
+  'azure-devops': 'Azure DevOps',
+  jira: 'Jira',
+  github: 'GitHub Issues',
+  gitlab: 'GitLab Issues',
+  linear: 'Linear',
+};
+
+/** MCP catalog entries that reach each tracker; the first enabled one is shown to agents as `tracker`. */
+export const TRACKER_MCP: Record<TrackerKind, string[]> = {
+  'azure-devops': ['azure-devops'],
+  jira: ['atlassian', 'jira'],
+  github: ['github'],
+  gitlab: ['gitlab'],
+  linear: ['linear'],
+};
+
+/** Areas saved before providers existed are Azure DevOps. */
+export function normalizeArea(a: TrackerArea): TrackerArea {
+  return { ...a, provider: a.provider ?? 'azure-devops', workItemTypes: a.workItemTypes ?? [], team: a.team ?? '', areaPath: a.areaPath ?? '' };
+}
+
+/** One line telling agents where the work items live. */
+export function trackerContext(area: TrackerArea): string {
+  const a = normalizeArea(area);
+  switch (a.provider) {
+    case 'jira':
+      return `Jira project ${a.project} on ${a.organization}`;
+    case 'github':
+      return `GitHub Issues of ${a.organization}/${a.project}`;
+    case 'gitlab':
+      return `GitLab issues of ${a.project} on ${a.organization || 'https://gitlab.com'}`;
+    case 'linear':
+      return `Linear team ${a.project}`;
+    default:
+      return `Azure DevOps organization ${a.organization}, project ${a.project}${a.team ? `, team ${a.team}` : ''}`;
+  }
+}
+
+export function trackerFor(area: TrackerArea): Tracker {
+  const a = normalizeArea(area);
+  switch (a.provider) {
+    case 'jira':
+      return new JiraTracker(a);
+    case 'github':
+      return new GitHubTracker(a);
+    case 'gitlab':
+      return new GitLabTracker(a);
+    case 'linear':
+      return new LinearTracker(a);
+    default:
+      return new AzureDevOpsTracker(a);
+  }
+}

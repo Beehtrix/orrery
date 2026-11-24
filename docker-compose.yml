@@ -1,0 +1,40 @@
+services:
+  orrery:
+    build: .
+    image: orrery:latest
+    container_name: orrery
+    restart: unless-stopped
+    ports:
+      # Bound to localhost only: the UI holds your sign-ins.
+      - "127.0.0.1:${HOST_PORT:-8080}:8080"
+    environment:
+      PUBLIC_URL: http://localhost:${HOST_PORT:-8080}
+      # Fallback only; schedules use the time zone picked in the UI (defaults to your browser's).
+      TZ: ${TZ:-UTC}
+      # Your local clones folder, for the "local" and "VS Code" Implement modes.
+      # Set HOST_WORKSPACE_PATH in a .env file next to this file (see .env.example); defaults to ~/src.
+      HOST_WORKSPACE_PATH: ${HOST_WORKSPACE_PATH:-~/src}
+      ORRERY_CONTAINER_NAME: orrery
+      # Testcontainers in .NET tests start containers on the host's Docker; reach their ports through the host.
+      TESTCONTAINERS_HOST_OVERRIDE: host.docker.internal
+      # Optional PAT for private Azure Artifacts NuGet feeds; by default agents use your Azure sign-in.
+      ARTIFACTS_CREDENTIALPROVIDER_EXTERNAL_FEED_ENDPOINTS: ${ARTIFACTS_CREDENTIALPROVIDER_EXTERNAL_FEED_ENDPOINTS:-}
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+    # Lets MCP servers configured as `docker run/exec ...` (e.g. dbhub) use the host's Docker, like VS Code does.
+    # The Docker Desktop socket is root:root 660, hence group 0. Remove both to keep the container away from Docker.
+    group_add:
+      - "${DOCKER_SOCKET_GID:-0}"
+    volumes:
+      - orrery-data:/data
+      - /var/run/docker.sock:/var/run/docker.sock
+      # Optional: import your existing MCP servers on first start (read-only).
+      - ${USERPROFILE:-~}/.copilot/mcp-config.json:/import/mcp-config.json:ro
+      # Your NuGet sources, copied to the agents' NuGet.Config on start (encrypted Windows passwords are skipped).
+      - ${NUGET_CONFIG_PATH:-${APPDATA:-~/.nuget}/NuGet/NuGet.Config}:/import/NuGet.Config:ro
+      - ${HOST_WORKSPACE_PATH:-~/src}:/host
+
+volumes:
+  orrery-data:
+    # Fixed name (no project prefix) so the dev container and `docker run` share it.
+    name: orrery-data

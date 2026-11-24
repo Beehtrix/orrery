@@ -1,0 +1,30 @@
+# Dev container overrides on top of ../docker-compose.yml: same service, volumes, socket and .env.
+# Relative paths resolve from the first compose file, i.e. the repository root.
+# Separate project and ports so it runs in parallel with `docker compose up`; the data volume is shared.
+name: orrery-dev
+
+services:
+  orrery:
+    build:
+      context: .
+      target: dev
+      args:
+        INSTALL_PLAYWRIGHT: "true"
+    # Separate tag so the dev image never replaces the runtime orrery:latest.
+    image: orrery:dev
+    container_name: orrery-devcontainer
+    restart: "no"
+    # Do not publish 8080 on the host: the official image owns it. Vite (5173) is forwarded by VS Code.
+    ports: !reset []
+    environment:
+      NODE_ENV: development
+      PUBLIC_URL: http://localhost:5173
+      ORRERY_CONTAINER_NAME: orrery-devcontainer
+    volumes:
+      - .:/workspaces/Orrery:cached
+      # Linux node_modules, kept apart from the host's.
+      - orrery-node_modules:/workspaces/Orrery/node_modules
+
+volumes:
+  orrery-node_modules:
+    name: orrery-devcontainer-node_modules
