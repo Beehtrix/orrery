@@ -174,6 +174,16 @@ export function releaseBranch(source: string, target: string): { env: DeployEnv;
   return undefined;
 }
 
+/** Release number in a release pull request title ("payments-api - RC 1.228.194" -> "1.228.194"). */
+export function releaseNumberInTitle(title: string): string | undefined {
+  return /\bv?(\d+(?:\.\d+){1,3})\b(?!.*\bv?\d+\.\d+)/.exec(title)?.[1];
+}
+
+const versionQuery = (version: string | { commit: string }): string =>
+  typeof version === 'string'
+    ? `versionDescriptor.version=${encodeURIComponent(version)}`
+    : `versionDescriptor.versionType=commit&versionDescriptor.version=${encodeURIComponent(version.commit)}`;
+
 /** The release number as a tag in the style of the environment's tags (`1.2.3` -> `v1.2.3` when they start with v). */
 export function releaseTagOf(releaseNumber: string, sourceTag?: string): string {
   if (sourceTag && sameVersion(sourceTag, releaseNumber)) {
@@ -380,9 +390,10 @@ export class DeployClient {
     return encodeURIComponent(this.cfg.repository);
   }
 
-  async file(path: string, branch: string): Promise<string | undefined> {
+  /** A file of the GitOps repository at a branch, or at a commit when `version` is `{ commit }`. */
+  async file(path: string, version: string | { commit: string }): Promise<string | undefined> {
     try {
-      return await ado<string>(`${this.org}/${this.project}/_apis/git/repositories/${this.repo}/items?path=${encodeURIComponent(path)}&versionDescriptor.version=${encodeURIComponent(branch)}&includeContent=true&$format=text&${API}`, {
+      return await ado<string>(`${this.org}/${this.project}/_apis/git/repositories/${this.repo}/items?path=${encodeURIComponent(path)}&${versionQuery(version)}&includeContent=true&$format=text&${API}`, {
         text: true,
       });
     } catch {
@@ -395,12 +406,12 @@ export class DeployClient {
     return parseComponentValues((await this.file('/.pipeline/release-pr.yaml', BRANCHES[env].source)) ?? '');
   }
 
-  /** Image tag of every service of a component on a branch of the GitOps repository. */
-  async serviceTags(component: string, branch: string): Promise<{ service: string; tag?: string }[]> {
+  /** Image tag of every service of a component on a branch (or at a commit) of the GitOps repository. */
+  async serviceTags(component: string, version: string | { commit: string }): Promise<{ service: string; tag?: string }[]> {
     let folders: string[] = [];
     try {
       const r = await ado<{ value: { path: string; isFolder?: boolean }[] }>(
-        `${this.org}/${this.project}/_apis/git/repositories/${this.repo}/items?scopePath=${encodeURIComponent(`/apps/${component}`)}&recursionLevel=OneLevel&versionDescriptor.version=${encodeURIComponent(branch)}&${API}`,
+        `${this.org}/${this.project}/_apis/git/repositories/${this.repo}/items?scopePath=${encodeURIComponent(`/apps/${component}`)}&recursionLevel=OneLevel&${versionQuery(version)}&${API}`,
       );
       folders = r.value.filter((v) => v.isFolder && v.path !== `/apps/${component}`).map((v) => v.path.split('/').pop()!);
     } catch {
@@ -410,7 +421,7 @@ export class DeployClient {
       folders
         .filter((f) => !NOT_SERVICES.has(f))
         .map(async (service): Promise<{ service: string; tag?: string } | undefined> => {
-          const text = await this.file(`/apps/${component}/${service}/common.yaml`, branch);
+          const text = await this.file(`/apps/${component}/${service}/common.yaml`, version);
           return text === undefined ? undefined : { service, tag: /\btag:\s*['"]?([\w.+-]+)['"]?/.exec(text)?.[1] };
         }),
     );

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { compareVersions, guessComponents, isApproved, matchContributors, parseComponentValues, parseContributors, parseReleaseLink, type PrInfo, releaseBranch, releaseTagOf, sameVersion } from '../server/deploy/ado.js';
-import { approvalWarning, prStep, rolloutFromLogs, teamsCard, teamsMessage, type Deployment } from '../server/deploy/service.js';
+import { compareVersions, guessComponents, isApproved, matchContributors, parseComponentValues, parseContributors, parseReleaseLink, type PrInfo, releaseBranch, releaseNumberInTitle, releaseTagOf, sameVersion } from '../server/deploy/ado.js';
+import { approvalWarning, prStep, rolloutFromLogs, rolloutStart, teamsCard, teamsMessage, type Deployment } from '../server/deploy/service.js';
 
 const YAML = `parameters:
 - name: component
@@ -210,6 +210,21 @@ describe('watching a release from its link', () => {
     expect(releaseBranch('feature/x', 'stg')).toBeUndefined();
     expect(releaseBranch('pi-hub-rc-stg', 'prd')).toBeUndefined();
     expect(releaseBranch('-rc-stg', 'stg')).toBeUndefined();
+  });
+
+  it('reads the release number of a release pull request title', () => {
+    expect(releaseNumberInTitle('payments-api - RC 1.228.194')).toBe('1.228.194');
+    expect(releaseNumberInTitle('Release pi-hub v2.14.0 to prd')).toBe('2.14.0');
+    expect(releaseNumberInTitle('Update the pipeline')).toBeUndefined();
+  });
+
+  it('counts the rollout of a release watched after its merge from when watching began', () => {
+    const merged = Date.parse('2026-11-23T15:52:22Z');
+    const watchedAt = Date.parse('2026-11-24T20:58:53Z');
+    const watched = { from: 'pr' as const, url: '', startedAt: merged };
+    expect(rolloutStart({ mergedAt: merged, createdAt: watchedAt, updatedAt: watchedAt, watched })).toBe(watchedAt);
+    expect(rolloutStart({ mergedAt: watchedAt + 60_000, createdAt: watchedAt, updatedAt: watchedAt, watched })).toBe(watchedAt + 60_000);
+    expect(rolloutStart({ mergedAt: merged, createdAt: merged - 60_000, updatedAt: watchedAt })).toBe(merged);
   });
 
   it('writes the release number in the style of the environment tags', () => {

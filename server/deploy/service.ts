@@ -22,6 +22,7 @@ import {
   parseReleaseLink,
   pipelinePositionOf,
   releaseBranch,
+  releaseNumberInTitle,
   releaseTagOf,
   sameVersion,
 } from './ado.js';
@@ -208,6 +209,10 @@ const envName = (env: DeployEnv): string => (env === 'stg' ? 'staging' : 'produc
 
 /** Tag a release to nv copies: dev's for staging, staging's for production. */
 const sourceTag = (state: ComponentState, env: DeployEnv): string | undefined => (env === 'stg' ? state.dev : state.stg);
+
+/** When the rollout check started: the merge, or for a release watched after its merge, when watching began. */
+export const rolloutStart = (d: Pick<Deployment, 'mergedAt' | 'updatedAt' | 'createdAt' | 'watched'>): number =>
+  d.watched ? Math.max(d.mergedAt ?? 0, d.createdAt) : (d.mergedAt ?? d.updatedAt);
 
 /** Sign-off members of the area (the default one when not given). */
 function signOffOf(areaName?: string): Person[] | undefined {
@@ -638,22 +643,46 @@ export class DeployService {
         throw new Error(`Pull request ${pr.id} (${pr.sourceBranch ?? '?'} into ${pr.targetBranch ?? '?'}) is not a release pull request.`);
       }
       const state = await this.componentState(branch.component);
-      const onBranch = (await client.serviceTags(branch.component, pr.sourceBranch!)).find((s) => s.tag)?.tag;
-      const releaseTag = onBranch ?? sourceTag(state, branch.env);
+      const releaseTag = await this.prReleaseTag(pr, branch.component, sourceTag(state, branch.env));
       if (!releaseTag) {
-        throw new Error(`No image tag found for ${branch.component} on ${pr.sourceBranch}.`);
+        throw new Error(`No image tag found for ${branch.component} in pull request ${pr.id}.`);
       }
       preview = { source: 'pr', url: pr.url, ...branch, releaseTag, startedAt: pr.createdAt ? new Date(pr.createdAt).getTime() : Date.now(), ...prStep(pr), pr };
     }
     const state = await this.componentState(preview.component);
     const current = state[preview.env];
+    // A failed or stopped record does not block watching the release again.
     const trackedBy = this.list(200).find(
       (d) =>
-        (link.kind === 'run' && d.runId === link.runId) ||
-        (link.kind === 'pr' && d.pr?.id === link.prId) ||
-        (d.env === preview.env && d.component === preview.component && ACTIVE.includes(d.status) && sameVersion(d.releaseTag, preview.releaseTag)),
+        !['failed', 'cancelled'].includes(d.status) &&
+        ((link.kind === 'run' && d.runId === link.runId) ||
+          (link.kind === 'pr' && d.pr?.id === link.prId) ||
+          (d.env === preview.env && d.component === preview.component && ACTIVE.includes(d.status) && sameVersion(d.releaseTag, preview.releaseTag))),
     )?.id;
     return { ...preview, services: state.services, currentTag: current && !sameVersion(current, preview.releaseTag) ? current : undefined, trackedBy };
+  }
+
+  /**
+   * The tag a release pull request ships. Release branches are reused by every release candidate, so for a merged PR the
+   * branch now may hold a later tag: read it at the commit the PR merged, then from the release number in its title.
+   */
+  private async prReleaseTag(pr: PrInfo, component: string, fallback?: string): Promise<string | undefined> {
+    const client = this.client();
+    const first = (list: { tag?: string }[]): string | undefined => list.find((s) => s.tag)?.tag;
+    if (pr.mergeSourceCommit) {
+      const atCommit = first(await client.serviceTags(component, { commit: pr.mergeSourceCommit }));
+      if (atCommit) {
+        return atCommit;
+      }
+    }
+    const inTitle = releaseNumberInTitle(pr.title);
+    if (inTitle) {
+      return releaseTagOf(inTitle, fallback);
+    }
+    if (pr.status === 'active' && pr.sourceBranch) {
+      return first(await client.serviceTags(component, pr.sourceBranch)) ?? fallback;
+    }
+    return fallback;
   }
 
   /** Tracks a release someone else started, from the step it is at; the rest (approvals, merge, rollout) continues here. */
@@ -917,7 +946,7 @@ export class DeployService {
         if (d.rollout.ok) {
           d.status = 'deployed';
           this.log(d, `Rolled out: ${d.rollout.detail}`);
-        } else if (Date.now() - (d.mergedAt ?? d.updatedAt) > VERIFY_WINDOW_MS) {
+        } else if (Date.now() - rolloutStart(d) > VERIFY_WINDOW_MS) {
           d.status = 'failed';
           d.error = `The rollout was not confirmed within an hour: ${d.rollout.detail}`;
           this.log(d, d.error, 'warn');
