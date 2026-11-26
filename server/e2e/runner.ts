@@ -58,7 +58,7 @@ export function explainError(message: string, type: Step['type'], ignoreHttpsErr
   }
   const hint =
     type === 'browser' && !ignoreHttpsErrors
-      ? 'The site uses a certificate the browser does not trust (often an internal certificate authority). Turn on "Accept invalid HTTPS certificates" in the test settings (click Start on the canvas).'
+      ? 'The site uses a certificate the browser does not trust (often an internal certificate authority). Click "Accept the certificate and run again" in the step Result tab, or turn on "Accept invalid HTTPS certificates" in the test settings (click Start on the canvas).'
       : 'The site uses a certificate that is not trusted here (often an internal certificate authority). Add the CA certificate to the Orrery container (NODE_EXTRA_CA_CERTS) or call the service over http.';
 
   return `${message}\n\n${hint}`;

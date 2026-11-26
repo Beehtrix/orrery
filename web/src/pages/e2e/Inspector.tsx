@@ -1,4 +1,4 @@
-import { BracesIcon, ClipboardPasteIcon, CopyPlusIcon, CrosshairIcon, InfoIcon, PlusIcon, Trash2Icon, XIcon } from 'lucide-react';
+import { BracesIcon, ClipboardPasteIcon, CopyPlusIcon, CrosshairIcon, InfoIcon, PlusIcon, ShieldCheckIcon, Trash2Icon, XIcon } from 'lucide-react';
 import { createContext, type ReactNode, useContext, useEffect, useRef, useState } from 'react';
 import { Field } from '@/components/layout';
 import { Alert, AlertDescription } from '@/components/ui/alert';
@@ -689,6 +689,9 @@ function ConfigForm({ step, set, meta, onPickClick }: { step: Step; set: (config
 
 export type InspectorTab = 'config' | 'checks' | 'options' | 'result';
 
+// Same as UNTRUSTED_CERT in server/e2e/runner.ts.
+const UNTRUSTED_CERT = /ERR_CERT_|CERT_AUTHORITY|UNABLE_TO_(GET_ISSUER|VERIFY_LEAF)|SELF_SIGNED_CERT|unable to verify the first certificate/i;
+
 export function Inspector({
   step,
   index,
@@ -701,6 +704,7 @@ export function Inspector({
   actions,
   pageSources,
   onAddCheck,
+  onAcceptCertificate,
 }: {
   step: Step;
   index: number;
@@ -715,6 +719,8 @@ export function Inspector({
   pageSources: PageSource[];
   /** Adds a Check element step for the picked element, after this step. */
   onAddCheck: (afterIndex: number, element: PageElement) => void;
+  /** Set while the test rejects invalid certificates: turns them on and runs the step again. */
+  onAcceptCertificate?: () => void;
 }) {
   const Icon = iconOf(step);
   const fields = outputFields(step);
@@ -856,6 +862,16 @@ export function Inspector({
             )}
             {result && runId ? (
               <div className="flex flex-col gap-3">
+                {onAcceptCertificate && step.type === 'browser' && result.status === 'failed' && UNTRUSTED_CERT.test(result.error ?? '') && (
+                  <Alert variant="warning">
+                    <AlertDescription className="flex flex-wrap items-center gap-2">
+                      <span className="flex-1">The browser does not trust the certificate of this site. Accept it for this test and continue?</span>
+                      <Button size="xs" onClick={onAcceptCertificate}>
+                        <ShieldCheckIcon /> Accept the certificate and run again
+                      </Button>
+                    </AlertDescription>
+                  </Alert>
+                )}
                 {result.page && step.type === 'browser' && (
                   <div className="flex flex-wrap items-center gap-2 rounded-md border border-dashed p-2 text-xs text-muted-foreground">
                     <CrosshairIcon className="size-3.5 shrink-0" />

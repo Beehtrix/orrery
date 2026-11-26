@@ -816,6 +816,20 @@ export function Designer({ testId, navigate }: { testId: string; navigate: (p: s
     void start({ only: [stepId], seedFromRunId: latestId }, stepId);
   };
   const runFrom = (stepId: string): void => void start({ fromStepId: stepId, seedFromRunId: latestId }, `from-${stepId}`);
+  // The run waits for the next render so the save sends the test with the setting on.
+  const [rerunStepId, setRerunStepId] = useState<string>();
+  const acceptCertificate = (stepId: string): void => {
+    if (test) {
+      setTest({ ...test, settings: { ...test.settings, browser: { ...test.settings.browser, ignoreHttpsErrors: true } } }, true);
+      setRerunStepId(stepId);
+    }
+  };
+  useEffect(() => {
+    if (rerunStepId && test?.settings.browser.ignoreHttpsErrors) {
+      setRerunStepId(undefined);
+      runStep(rerunStepId);
+    }
+  });
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent): void => {
@@ -1071,6 +1085,7 @@ export function Designer({ testId, navigate }: { testId: string; navigate: (p: s
                 onTab={setTab}
                 pageSources={pageSources()}
                 onAddCheck={addCheck}
+                onAcceptCertificate={test.settings.browser.ignoreHttpsErrors || !!starting || !!activeRun ? undefined : () => acceptCertificate(selected.id)}
                 actions={
                   <>
                     <Button variant="ghost" size="icon-sm" onClick={() => runStep(selected.id)} disabled={!!starting || !!activeRun} aria-label="Run this step" title="Run only this step (reuses the variables of the last run)">
