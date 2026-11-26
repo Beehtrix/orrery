@@ -4,6 +4,7 @@ import Fastify from 'fastify';
 import { authHook } from './auth.js';
 import { scheduler } from './automations.js';
 import { config, paths } from './config.js';
+import { registerConfigShareRoutes } from './config-share.js';
 import { openDb } from './db.js';
 import { registerBridge } from './engine/bridge.js';
 import { configureGit } from './git.js';
@@ -74,6 +75,7 @@ async function main(): Promise<void> {
   registerReviewRoutes(app);
   registerRabbitRoutes(app);
   registerUpdateRoutes(app);
+  registerConfigShareRoutes(app);
   registerGateway(app);
   registerBridge(app);
 

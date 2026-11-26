@@ -475,6 +475,11 @@ const TEAM_RE = /^[A-Za-z0-9-]+\/[A-Za-z0-9_.-]+$/;
 
 route('GET', '/api/reviews', () => reviews);
 route('GET', '/api/reviews/teams', () => TEAMS);
+route('GET', '/api/reviews/org-teams', () => [
+  ...TEAMS.map((t) => ({ ...t, mine: t.name === TEAM || t.name === 'Frontend Chapter' })),
+  { id: `${GITHUB_ORG}/data-platform`, name: 'Data Platform', mine: false, description: 'Warehouse, reporting and data pipelines' },
+  { id: `${GITHUB_ORG}/security-champions`, name: 'Security Champions', mine: false, description: 'One developer per squad' },
+].sort((a, b) => Number(b.mine) - Number(a.mine) || a.name.localeCompare(b.name)));
 route('GET', '/api/reviews/members', (req) => {
   const teams = String(req.query.get('teams') ?? '').split(',').filter(Boolean);
   return [...new Set(teams.flatMap((t) => TEAM_MEMBERS[t] ?? []))].sort((a, b) => a.localeCompare(b));

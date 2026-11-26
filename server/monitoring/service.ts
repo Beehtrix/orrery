@@ -243,6 +243,54 @@ function actionFor(cfg: McpServerConfig, status: McpStatus | undefined): Preflig
 }
 
 /** Daily monitoring: configuration, Datadog catalog, pre-flight checks, runs, reports and schedule. */
+/** Validates a monitoring configuration on top of `base`; throws with a message for the user. */
+export function normalizeMonitoringConfig(input: Partial<MonitoringConfig>, base: MonitoringConfig = defaultConfig()): MonitoringConfig {
+  const next: MonitoringConfig = { ...base, ...input };
+  if (!next.services?.length || !next.envs?.length) {
+    throw new Error('Select at least one service and one environment.');
+  }
+  if (next.schedule.type === 'daily') {
+    if (!/^\d{1,2}:\d{2}$/.test(next.schedule.time)) {
+      throw new Error('Time must be HH:MM.');
+    }
+    if (!next.schedule.weekdays.length) {
+      throw new Error('Pick at least one weekday.');
+    }
+  }
+  if (next.schedule.type === 'interval' && !(next.schedule.hours >= 1)) {
+    throw new Error('Interval must be at least 1 hour.');
+  }
+  try {
+    new Intl.DateTimeFormat('en-US', { timeZone: next.timezone });
+  } catch {
+    throw new Error(`Unknown time zone ${next.timezone}`);
+  }
+  next.windowStartHour = Math.max(0, Math.min(23, Math.trunc(next.windowStartHour)));
+  next.timeoutMinutes = Math.max(10, Math.min(600, Math.trunc(next.timeoutMinutes)));
+  const repos: Record<string, string> = {};
+  for (const [service, value] of Object.entries(next.serviceRepos ?? {})) {
+    const list = String(value)
+      .split(',')
+      .map((r) => r.trim().replace(/^https:\/\/github\.com\//i, '').replace(/\.git$/, ''))
+      .filter(Boolean);
+    const bad = list.find((r) => !/^[\w.-]+\/[\w.-]+$/.test(r));
+    if (bad) {
+      throw new Error(`Repository "${bad}" for ${service} must be owner/repo.`);
+    }
+    if (list.length) {
+      repos[service] = list.join(', ');
+    }
+  }
+  next.serviceRepos = repos;
+  next.snykTargets = [...new Set((next.snykTargets ?? []).map((t) => String(t).trim()).filter(Boolean))];
+  next.snykReportUrl = String(next.snykReportUrl ?? '').trim();
+  if (next.snykReportUrl && !/^https:\/\//i.test(next.snykReportUrl)) {
+    throw new Error('The Snyk report link must start with https://.');
+  }
+
+  return next;
+}
+
 export class MonitoringService {
   private job?: Cron | ReturnType<typeof setInterval>;
 
@@ -252,49 +300,7 @@ export class MonitoringService {
   }
 
   saveConfig(input: Partial<MonitoringConfig>): MonitoringConfig {
-    const base = this.config() ?? defaultConfig();
-    const next: MonitoringConfig = { ...base, ...input };
-    if (!next.services.length || !next.envs.length) {
-      throw new Error('Select at least one service and one environment.');
-    }
-    if (next.schedule.type === 'daily') {
-      if (!/^\d{1,2}:\d{2}$/.test(next.schedule.time)) {
-        throw new Error('Time must be HH:MM.');
-      }
-      if (!next.schedule.weekdays.length) {
-        throw new Error('Pick at least one weekday.');
-      }
-    }
-    if (next.schedule.type === 'interval' && !(next.schedule.hours >= 1)) {
-      throw new Error('Interval must be at least 1 hour.');
-    }
-    try {
-      new Intl.DateTimeFormat('en-US', { timeZone: next.timezone });
-    } catch {
-      throw new Error(`Unknown time zone ${next.timezone}`);
-    }
-    next.windowStartHour = Math.max(0, Math.min(23, Math.trunc(next.windowStartHour)));
-    next.timeoutMinutes = Math.max(10, Math.min(600, Math.trunc(next.timeoutMinutes)));
-    const repos: Record<string, string> = {};
-    for (const [service, value] of Object.entries(next.serviceRepos ?? {})) {
-      const list = String(value)
-        .split(',')
-        .map((r) => r.trim().replace(/^https:\/\/github\.com\//i, '').replace(/\.git$/, ''))
-        .filter(Boolean);
-      const bad = list.find((r) => !/^[\w.-]+\/[\w.-]+$/.test(r));
-      if (bad) {
-        throw new Error(`Repository "${bad}" for ${service} must be owner/repo.`);
-      }
-      if (list.length) {
-        repos[service] = list.join(', ');
-      }
-    }
-    next.serviceRepos = repos;
-    next.snykTargets = [...new Set((next.snykTargets ?? []).map((t) => String(t).trim()).filter(Boolean))];
-    next.snykReportUrl = String(next.snykReportUrl ?? '').trim();
-    if (next.snykReportUrl && !/^https:\/\//i.test(next.snykReportUrl)) {
-      throw new Error('The Snyk report link must start with https://.');
-    }
+    const next = normalizeMonitoringConfig(input, this.config() ?? defaultConfig());
     settings.set('monitoring.config', next);
     this.schedule();
     bus.publish('monitoring', { config: true });

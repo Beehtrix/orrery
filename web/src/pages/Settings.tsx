@@ -1,4 +1,5 @@
 import {
+  ArrowRightLeftIcon,
   BellIcon,
   BotIcon,
   CheckIcon,
@@ -30,11 +31,12 @@ import {
   SparklesIcon,
   Trash2Icon,
   UploadIcon,
+  UserIcon,
   UsersIcon,
   WandSparklesIcon,
   XIcon,
 } from "lucide-react";
-import { type ReactNode, useEffect, useRef, useState } from "react";
+import { type ReactNode, useEffect, useMemo, useRef, useState } from "react";
 import { EmptyState, Field, PageHeader } from "@/components/layout";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Badge } from "@/components/ui/badge";
@@ -89,9 +91,14 @@ import {
   type ReviewWatchView,
 } from "../components/ReviewRequests";
 import { SignIns } from "../components/SignIns";
-import { GithubRepoPicker } from "../components/GithubRepoPicker";
 import { AzureDevOpsAreaFields } from "../components/AreaEditor";
 import { PeoplePicker } from "../components/PeoplePicker";
+import {
+  type GithubRepo,
+  GithubRepoPicker,
+} from "../components/GithubRepoPicker";
+import { type ChipOption, ChipSelect } from "../components/ChipSelect";
+import { ConfigShareSettings } from "../components/ConfigShare";
 import {
   type SaveState,
   SaveStatus,
@@ -1443,6 +1450,14 @@ const SETTINGS_GROUPS: { group: string; sections: SettingsSection[] }[] = [
           "What agents may work on, and how their commits and branches are named.",
         render: () => <SettingsForm sections={["repos", "git"]} />,
       },
+      {
+        id: "share",
+        label: "Export & import",
+        icon: <ArrowRightLeftIcon />,
+        description:
+          "Share your configuration with teammates, or move it to another machine. Every imported item is checked before it is saved.",
+        render: () => <ConfigShareSettings />,
+      },
     ],
   },
   {
@@ -1637,48 +1652,117 @@ function DemoModeSettings() {
   );
 }
 
-const splitList = (v: string): string[] => v.split(/[\s,]+/).filter(Boolean);
+const TEAM_ID = /^[\w.-]+\/[\w.-]+$/;
+const GITHUB_LOGIN = /^@?[\w-]+$/;
+
+/** Members of each team, as login -> teams, for the author picker. */
+function useTeamMembers(teams: string[]): {
+  members?: Map<string, string[]>;
+  loading: boolean;
+  error?: string;
+} {
+  const [state, setState] = useState<{
+    key: string;
+    members?: Map<string, string[]>;
+    error?: string;
+  }>({ key: "" });
+  const key = [...teams].sort().join(",");
+  useEffect(() => {
+    if (!key) {
+      setState({ key, members: new Map() });
+      return;
+    }
+    let stale = false;
+    void Promise.all(
+      key
+        .split(",")
+        .map(
+          async (t) =>
+            [
+              t,
+              await get<string[]>(
+                `/api/reviews/members?teams=${encodeURIComponent(t)}`,
+              ).catch(() => [] as string[]),
+            ] as const,
+        ),
+    )
+      .then((lists) => {
+        const members = new Map<string, string[]>();
+        for (const [team, logins] of lists) {
+          for (const login of logins) {
+            members.set(login, [...(members.get(login) ?? []), team]);
+          }
+        }
+        if (!stale) {
+          setState({ key, members });
+        }
+      })
+      .catch((e: Error) => !stale && setState({ key, error: e.message }));
+    return () => {
+      stale = true;
+    };
+  }, [key]);
+
+  return {
+    members: state.key === key ? state.members : undefined,
+    loading: state.key !== key,
+    error: state.error,
+  };
+}
 
 function ReviewWatchSettings() {
   const view = useLoad<ReviewWatchView>("/api/reviews");
-  const myTeams = useLoad<{ id: string; name: string }[]>("/api/reviews/teams");
+  const orgTeams = useLoad<
+    { id: string; name: string; mine: boolean; description?: string }[]
+  >("/api/reviews/org-teams");
+  const githubRepos = useLoad<GithubRepo[]>("/api/github/repos");
   useEvents("reviews", () => view.reload());
-  const [c, setC] = useState<
-    Omit<ReviewWatchView["config"], "teams" | "authors" | "repos"> & {
-      teams: string;
-      authors: string;
-      repos: string;
-    }
-  >();
+  const [c, setC] = useState<ReviewWatchView["config"]>();
   const [error, setError] = useState<string>();
   const [message, setMessage] = useState<string>();
   const [busy, setBusy] = useState(false);
-  const [pickingRepos, setPickingRepos] = useState(false);
   useEffect(() => {
     if (view.data && !c) {
-      const { teams, authors, repos } = view.data.config;
-      setC({
-        ...view.data.config,
-        teams: teams.join(", "),
-        authors: authors.join(", "),
-        repos: repos.join(", "),
-      });
+      setC(view.data.config);
     }
   }, [view.data, c]);
+  const teamMembers = useTeamMembers(c?.teams ?? []);
   const autosave = useAutoSave(c, async (v) =>
-    view.setData(
-      await put<ReviewWatchView>("/api/reviews/config", {
-        enabled: v.enabled,
-        teams: splitList(v.teams),
-        authors: splitList(v.authors),
-        repos: splitList(v.repos),
-        includeDrafts: v.includeDrafts,
-        notify: v.notify,
-        panel: v.panel,
-      }),
-    ),
+    view.setData(await put<ReviewWatchView>("/api/reviews/config", v)),
   );
   const inSlot = useSaveStatusSlot(autosave.state, autosave.message);
+  const teamOptions = useMemo<ChipOption[]>(
+    () =>
+      (orgTeams.data ?? []).map((t) => ({
+        value: t.id,
+        label: t.name,
+        hint:
+          [t.mine ? "Your team" : "", t.description ?? ""]
+            .filter(Boolean)
+            .join(" · ") || undefined,
+        preferred: t.mine,
+      })),
+    [orgTeams.data],
+  );
+  const authorOptions = useMemo<ChipOption[]>(
+    () =>
+      [...(teamMembers.members ?? new Map<string, string[]>())]
+        .sort(([a], [b]) => a.localeCompare(b))
+        .map(([login, teams]) => ({ value: login, hint: teams.join(", ") })),
+    [teamMembers.members],
+  );
+  const repoOptions = useMemo<ChipOption[]>(() => {
+    const orgs = new Set(
+      (c?.teams ?? []).map((t) => t.split("/")[0].toLowerCase()),
+    );
+    return (githubRepos.data ?? [])
+      .filter((r) => !r.archived)
+      .map((r) => ({
+        value: r.fullName,
+        hint: r.description,
+        preferred: orgs.has(r.owner.toLowerCase()),
+      }));
+  }, [githubRepos.data, c?.teams]);
   if (!c) {
     return view.error ? (
       <Alert variant="destructive">
@@ -1687,7 +1771,7 @@ function ReviewWatchSettings() {
     ) : null;
   }
   const d = view.data;
-  const teams = splitList(c.teams);
+  const teams = c.teams;
   const act = async (fn: () => Promise<void>, done?: string): Promise<void> => {
     setBusy(true);
     setError(undefined);
@@ -1701,13 +1785,13 @@ function ReviewWatchSettings() {
       setBusy(false);
     }
   };
-  const fillMembers = (): Promise<void> =>
-    act(async () => {
-      const logins = await get<string[]>(
-        `/api/reviews/members?teams=${encodeURIComponent(teams.join(","))}`,
-      );
-      setC({ ...c, authors: logins.join(", ") });
-    }, "Authors set to the team members. Remove the ones you do not want.");
+  const fillMembers = (): void => {
+    const all = [...(teamMembers.members?.keys() ?? [])].filter(
+      (l) => l.toLowerCase() !== d?.me?.toLowerCase(),
+    );
+    setC({ ...c, authors: [...new Set([...c.authors, ...all])] });
+    setMessage("Every team member added. Remove the ones you do not want.");
+  };
   return (
     <Card>
       <CardHeader>
@@ -1749,97 +1833,77 @@ function ReviewWatchSettings() {
         </label>
         <Field
           label="Teams"
-          hint="org/team-slug, comma separated (as in github.com/orgs/<org>/teams/<team-slug>). Their organizations scope the search."
+          hint="Search the teams of your GitHub organizations; yours come first. Their organizations scope the search."
         >
-          <Input
-            className="font-mono"
+          <ChipSelect
+            label="teams"
+            icon={<UsersIcon />}
             value={c.teams}
-            placeholder="my-org/my-team"
-            onChange={(e) => setC({ ...c, teams: e.target.value })}
+            onChange={(teams) => setC({ ...c, teams })}
+            options={teamOptions}
+            loading={orgTeams.loading}
+            error={orgTeams.error}
+            placeholder="Search teams by name or org/team-slug"
+            custom={(t) => (TEAM_ID.test(t) ? t : undefined)}
+            customHint="Type org/team-slug and press Enter."
           />
         </Field>
-        {!!myTeams.data?.some((t) => !teams.includes(t.id)) && (
-          <div className="-mt-2 flex flex-wrap items-center gap-1.5 text-xs text-muted-foreground">
-            Your teams:
-            {myTeams.data
-              .filter((t) => !teams.includes(t.id))
-              .map((t, _, all) => (
-                <Button
-                  key={t.id}
-                  variant="outline"
-                  size="xs"
-                  title={t.id}
-                  onClick={() =>
-                    setC({ ...c, teams: [...teams, t.id].join(", ") })
-                  }
-                >
-                  <PlusIcon />{" "}
-                  {all.some((o) => o !== t && o.name === t.name)
-                    ? `${t.name} (${t.id.split("/")[0]})`
-                    : t.name}
-                </Button>
-              ))}
-          </div>
-        )}
         <Field
           label="Authors"
-          hint="GitHub logins, comma separated. Empty: every member of the teams."
+          hint="Members of the teams above. Empty: every member of the teams."
         >
           <div className="flex gap-2">
-            <Input
-              className="font-mono"
+            <ChipSelect
+              label="authors"
+              icon={<UserIcon />}
               value={c.authors}
-              placeholder="team members"
-              onChange={(e) => setC({ ...c, authors: e.target.value })}
+              onChange={(authors) => setC({ ...c, authors })}
+              options={authorOptions}
+              loading={teams.length > 0 && teamMembers.loading}
+              error={teamMembers.error}
+              placeholder={
+                teams.length
+                  ? "Search team members"
+                  : "Pick a team first, or type a GitHub login"
+              }
+              custom={(t) =>
+                GITHUB_LOGIN.test(t) ? t.replace(/^@/, "") : undefined
+              }
+              customHint="Type a GitHub login and press Enter."
             />
             <Button
               variant="outline"
-              disabled={busy || teams.length === 0}
-              onClick={() => void fillMembers()}
+              disabled={
+                busy || !authorOptions.some((o) => !c.authors.includes(o.value))
+              }
+              onClick={fillMembers}
             >
-              <UsersIcon /> Use team members
+              <UsersIcon /> Add all members
             </Button>
           </div>
         </Field>
         <Field
           label="Repositories"
-          hint="Whitelist as owner/repo, comma separated: when set, every other repository is ignored. Empty: every repository of the teams' organizations."
+          hint="Whitelist: when set, every other repository is ignored. Empty: every repository of the teams' organizations."
         >
-          <div className="flex gap-2">
-            <Input
-              className="font-mono"
-              value={c.repos}
-              placeholder="all repositories"
-              onChange={(e) => setC({ ...c, repos: e.target.value })}
-            />
-            <Button
-              variant="outline"
-              disabled={pickingRepos}
-              onClick={() => setPickingRepos(true)}
-            >
-              <SearchIcon /> Add from GitHub
-            </Button>
-          </div>
-        </Field>
-        {pickingRepos && (
-          <GithubRepoPicker
-            existing={splitList(c.repos).map((r) => ({
-              name: r,
-              url: `https://github.com/${r}`,
-            }))}
-            onClose={() => setPickingRepos(false)}
-            onAdd={(added) => {
-              const names = added.map((r) =>
-                new URL(r.url).pathname.slice(1).replace(/\.git$/, ""),
-              );
-              setC({
-                ...c,
-                repos: [...splitList(c.repos), ...names].join(", "),
-              });
-              setPickingRepos(false);
+          <ChipSelect
+            label="repositories"
+            icon={<FolderGitIcon />}
+            value={c.repos}
+            onChange={(repos) => setC({ ...c, repos })}
+            options={repoOptions}
+            loading={githubRepos.loading}
+            error={githubRepos.error}
+            placeholder="All repositories; search to whitelist some"
+            custom={(t) => {
+              const r = t
+                .replace(/^https:\/\/github\.com\//i, "")
+                .replace(/\.git$/, "");
+              return TEAM_ID.test(r) ? r : undefined;
             }}
+            customHint="Type owner/repo and press Enter."
           />
-        )}
+        </Field>
         <label className="flex items-center gap-2 text-sm">
           <Checkbox
             checked={c.includeDrafts}

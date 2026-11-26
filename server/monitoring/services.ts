@@ -182,6 +182,20 @@ async function pool<T, R>(items: T[], size: number, work: (item: T) => Promise<R
   return out;
 }
 
+export function normalizeServicesConfig(input: Partial<ServicesConfig>): ServicesConfig {
+  const clean = (list: unknown): string[] => [...new Set((Array.isArray(list) ? list : []).map((v) => String(v).trim()).filter(Boolean))];
+  const next = { services: clean(input.services), envs: clean(input.envs) };
+  if (!next.services.length || !next.envs.length) {
+    throw new Error('Select at least one service and one environment.');
+  }
+  const bad = [...next.services, ...next.envs].find((n) => !NAME.test(n));
+  if (bad) {
+    throw new Error(`"${bad}" is not a plain Datadog service or environment name.`);
+  }
+
+  return next;
+}
+
 /** Services view: versions, CPU, memory, pods and log errors of the services the user picked, from Datadog. */
 export class ServicesHealth {
   private cache = new Map<Range, { at: number; view: ServicesView }>();
@@ -191,15 +205,7 @@ export class ServicesHealth {
   }
 
   saveConfig(input: Partial<ServicesConfig>): ServicesConfig {
-    const clean = (list: unknown): string[] => [...new Set((Array.isArray(list) ? list : []).map((v) => String(v).trim()).filter(Boolean))];
-    const next = { services: clean(input.services), envs: clean(input.envs) };
-    if (!next.services.length || !next.envs.length) {
-      throw new Error('Select at least one service and one environment.');
-    }
-    const bad = [...next.services, ...next.envs].find((n) => !NAME.test(n));
-    if (bad) {
-      throw new Error(`"${bad}" is not a plain Datadog service or environment name.`);
-    }
+    const next = normalizeServicesConfig(input);
     settings.set(CONFIG_KEY, next);
     this.cache.clear();
 

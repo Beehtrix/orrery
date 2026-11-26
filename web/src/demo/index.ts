@@ -10,6 +10,7 @@ import './fixtures/flows';
 import './fixtures/deployments';
 import './fixtures/automations';
 import './fixtures/rabbitmq';
+import './fixtures/config';
 import { dispatch, DemoHttpError } from './router';
 import { clone, sleep } from './util';
 

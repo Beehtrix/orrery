@@ -214,6 +214,57 @@ export async function myTeams(): Promise<{ id: string; name: string }[]> {
   return teams.map((t) => ({ id: `${t.organization.login}/${t.slug}`, name: t.name })).sort((a, b) => a.name.localeCompare(b.name));
 }
 
+const MAX_TEAM_PAGES = 5;
+
+/** Every team visible in the organizations of your teams, yours flagged, to pick from. */
+export async function orgTeams(): Promise<{ id: string; name: string; mine: boolean; description?: string }[]> {
+  const mine = await myTeams();
+  const orgs = [...new Set(mine.map((t) => t.id.split('/')[0]))];
+  const lists = await Promise.all(
+    orgs.map(async (org) => {
+      const out: { id: string; name: string; description?: string }[] = [];
+      for (let page = 1; page <= MAX_TEAM_PAGES; page++) {
+        const list = await gh<{ name: string; slug: string; description?: string | null }[]>(`/orgs/${encodeURIComponent(org)}/teams?per_page=100&page=${page}`);
+        out.push(...list.map((t) => ({ id: `${org}/${t.slug}`, name: t.name, description: t.description || undefined })));
+        if (list.length < 100) {
+          break;
+        }
+      }
+      return out;
+    }),
+  );
+  const mineIds = new Set(mine.map((t) => t.id));
+  const all = new Map(lists.flat().map((t) => [t.id, { ...t, mine: mineIds.has(t.id) }]));
+  for (const t of mine) {
+    if (!all.has(t.id)) {
+      all.set(t.id, { ...t, mine: true });
+    }
+  }
+  return [...all.values()].sort((a, b) => Number(b.mine) - Number(a.mine) || a.name.localeCompare(b.name));
+}
+
+/** Whether the signed-in user can read the repository (owner/repo); the error otherwise. */
+export async function repoAccessError(repo: string): Promise<string | undefined> {
+  try {
+    await gh(`/repos/${repo.split('/').map(encodeURIComponent).join('/')}`);
+    return undefined;
+  } catch (e) {
+    return errorMessage(e);
+  }
+}
+
+export function normalizeReviewConfig(input: Partial<ReviewWatchConfig>): ReviewWatchConfig {
+  return {
+    enabled: input.enabled === true,
+    teams: cleanList(input.teams, TEAM, 'team (org/team-slug)'),
+    authors: cleanList(input.authors, LOGIN, 'GitHub login'),
+    repos: cleanList(input.repos, REPO, 'repository (owner/repo)'),
+    includeDrafts: input.includeDrafts === true,
+    notify: input.notify !== false,
+    panel: input.panel !== false,
+  };
+}
+
 async function teamLogins(team: string): Promise<string[]> {
   const [org, slug] = team.split('/');
   const members = await gh<{ login: string }[]>(`/orgs/${encodeURIComponent(org)}/teams/${encodeURIComponent(slug)}/members?per_page=100`);
@@ -285,15 +336,7 @@ export class ReviewWatchService {
 
   saveConfig(input: Partial<ReviewWatchConfig>): ReturnType<ReviewWatchService['view']> {
     const before = this.config();
-    const next: ReviewWatchConfig = {
-      enabled: input.enabled === true,
-      teams: cleanList(input.teams, TEAM, 'team (org/team-slug)'),
-      authors: cleanList(input.authors, LOGIN, 'GitHub login'),
-      repos: cleanList(input.repos, REPO, 'repository (owner/repo)'),
-      includeDrafts: input.includeDrafts === true,
-      notify: input.notify !== false,
-      panel: input.panel !== false,
-    };
+    const next = normalizeReviewConfig(input);
     settings.set(CONFIG_KEY, next);
     const filter = (c: ReviewWatchConfig): string => JSON.stringify([c.enabled, c.teams, c.authors, c.repos, c.includeDrafts]);
     if (filter(before) !== filter(next)) {

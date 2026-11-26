@@ -48,7 +48,8 @@ export function testPortalsFor(environment: TestEnvironment): TestPortal[] {
   return portalsFor(environment).map(({ passwordSet, totpSet, environments: _e, ...p }) => ({ ...p, passwordSecret: passwordSet ? passwordSecretName(p.id) : undefined, mfa: totpSet }));
 }
 
-export function savePortals(input: (Partial<VendorPortal> & { password?: string; totpSecret?: string })[]): void {
+/** Validates portals without storing anything; throws with a message for the user. */
+export function normalizePortals(input: Partial<VendorPortal>[]): VendorPortal[] {
   const next: VendorPortal[] = input.map((p) => {
     const name = String(p.name ?? '').trim();
     const url = String(p.url ?? '').trim();
@@ -73,12 +74,20 @@ export function savePortals(input: (Partial<VendorPortal> & { password?: string;
   if (new Set(next.map((p) => p.id)).size !== next.length) {
     throw new Error('Two portals have the same name.');
   }
+
+  return next;
+}
+
+export function checkTotpSeed(name: string, seed: string | undefined): void {
+  if (seed && !/^[A-Z2-7]+=*$/.test(seed)) {
+    throw new Error(`${name}: the authenticator key must be base32 (letters A-Z and digits 2-7).`);
+  }
+}
+
+export function savePortals(input: (Partial<VendorPortal> & { password?: string; totpSecret?: string })[]): void {
+  const next = normalizePortals(input);
   const seeds = input.map((p) => p.totpSecret?.replace(/\s+/g, '').toUpperCase());
-  seeds.forEach((seed, i) => {
-    if (seed && !/^[A-Z2-7]+=*$/.test(seed)) {
-      throw new Error(`${next[i].name}: the authenticator key must be base32 (letters A-Z and digits 2-7).`);
-    }
-  });
+  seeds.forEach((seed, i) => checkTotpSeed(next[i].name, seed));
   for (const [i, p] of input.entries()) {
     const id = next[i].id;
     if (p.password !== undefined) {

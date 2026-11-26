@@ -135,6 +135,19 @@ function autopilotPrompt(
   ].join('\n');
 }
 
+export function normalizeTemplate(t: { name?: string; steps?: { kind: StepKind; scope: StepScope }[] }): { name: string; steps: { kind: StepKind; scope: StepScope }[] } {
+  const name = String(t.name ?? '').trim().slice(0, 100);
+  if (!name) {
+    throw new Error('The template needs a name.');
+  }
+  const steps = (Array.isArray(t.steps) ? t.steps : []).filter((s) => STEP_KINDS[s.kind] && STEP_KINDS[s.kind].scopes.includes(s.scope));
+  if (!steps.length) {
+    throw new Error('Add at least one step.');
+  }
+
+  return { name, steps };
+}
+
 export class FlowService {
   private timer?: ReturnType<typeof setInterval>;
   private ticking = false;
@@ -148,14 +161,7 @@ export class FlowService {
   }
 
   saveTemplate(t: { id?: string; name: string; steps: { kind: StepKind; scope: StepScope }[] }): FlowTemplate {
-    const name = String(t.name ?? '').trim().slice(0, 100);
-    if (!name) {
-      throw new Error('The template needs a name.');
-    }
-    const steps = (t.steps ?? []).filter((s) => STEP_KINDS[s.kind] && STEP_KINDS[s.kind].scopes.includes(s.scope));
-    if (!steps.length) {
-      throw new Error('Add at least one step.');
-    }
+    const { name, steps } = normalizeTemplate(t);
     if (DEFAULT_TEMPLATES.some((d) => d.id === t.id)) {
       throw new Error('Built-in templates cannot be changed; save a copy under a new name.');
     }

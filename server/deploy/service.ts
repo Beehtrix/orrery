@@ -359,6 +359,30 @@ export function releaseDecision(env: DeployEnv, taskTag: string | undefined, sta
   return { kind: 'start', detail: `release ${release}${taskTag && compareVersions(release, taskTag) > 0 ? ` (ahead of the task tag ${taskTag}: includes later changes)` : ''}` };
 }
 
+export function normalizeDeployConfig(rest: Partial<DeployConfig>, current: DeployConfig): DeployConfig {
+  const next: DeployConfig = {
+    ...current,
+    ...rest,
+    datadogEnv: { ...current.datadogEnv, ...rest.datadogEnv },
+    argocdUrl: { ...current.argocdUrl, ...rest.argocdUrl },
+  };
+  for (const env of ['stg', 'prd'] as const) {
+    const url = String(next.argocdUrl[env] ?? '').trim().replace(/\/+$/, '');
+    if (url && !/^https:\/\//i.test(url)) {
+      throw new Error('Argo CD URLs must start with https://');
+    }
+    next.argocdUrl[env] = url;
+  }
+
+  return next;
+}
+
+export function checkTeamsWebhook(url: string): void {
+  if (url && !/^https:\/\/[^/]+\.(logic\.azure\.com|powerplatform\.com|office\.com|webhook\.office\.com)(:\d+)?\//i.test(url)) {
+    throw new Error('The Teams webhook must be a Power Automate / Teams Workflows https URL.');
+  }
+}
+
 export class DeployService {
   private timer?: ReturnType<typeof setInterval>;
   private polling = false;
@@ -392,27 +416,14 @@ export class DeployService {
 
   saveConfig(body: Partial<DeployConfig> & { argocdToken?: { stg?: string; prd?: string }; teamsWebhook?: string }): ReturnType<DeployService['configView']> {
     const { argocdToken, teamsWebhook, ...rest } = body;
-    const current = this.config();
-    const next: DeployConfig = {
-      ...current,
-      ...rest,
-      datadogEnv: { ...current.datadogEnv, ...rest.datadogEnv },
-      argocdUrl: { ...current.argocdUrl, ...rest.argocdUrl },
-    };
+    const next = normalizeDeployConfig(rest, this.config());
     for (const env of ['stg', 'prd'] as const) {
-      const url = next.argocdUrl[env].trim().replace(/\/+$/, '');
-      if (url && !/^https:\/\//i.test(url)) {
-        throw new Error('Argo CD URLs must start with https://');
-      }
-      next.argocdUrl[env] = url;
       if (argocdToken?.[env] !== undefined) {
         secrets.set(`deploy.argocdToken.${env}`, argocdToken[env]);
       }
     }
     if (teamsWebhook !== undefined) {
-      if (teamsWebhook && !/^https:\/\/[^/]+\.(logic\.azure\.com|powerplatform\.com|office\.com|webhook\.office\.com)(:\d+)?\//i.test(teamsWebhook)) {
-        throw new Error('The Teams webhook must be a Power Automate / Teams Workflows https URL.');
-      }
+      checkTeamsWebhook(teamsWebhook);
       secrets.set('deploy.teamsWebhook', teamsWebhook);
     }
     settings.set('deploy.config', next);
