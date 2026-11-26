@@ -45,6 +45,9 @@ export const SERVICES = ['payments-api', 'invoice-worker', 'billing-bff', 'custo
 export const wiUrl = (id: number): string => `${ADO_BASE}/_workitems/edit/${id}`;
 export const prUrl = (repo: string, n: number): string => `https://github.com/${GITHUB_ORG}/${repo}/pull/${n}`;
 
+/** Releases a teammate started, offered by the Watch a release form in demo mode (even run: staging, odd PR: production). */
+export const DEMO_RELEASE_LINKS = { run: `${ADO_BASE}/_build/results?buildId=30790`, pr: `${ADO_BASE}/_git/gitops-config/pullrequest/9327` };
+
 export const SPRINT = {
   id: 'sprint-42',
   name: 'Sprint 42',

@@ -82,8 +82,7 @@ let nextPr = 9342;
 const reviewer = (p: PersonRef, vote = 0, required = false): Reviewer => ({ name: p.name, email: p.email, vote, required });
 const contributor = (p: PersonRef, approved: boolean, vote?: number): Contributor => ({ name: p.name, approved, vote });
 
-function releasePr(env: DeployEnv, component: string, tag: string, contributors: Contributor[], extra: Reviewer[] = []): Pr {
-  const id = nextPr++;
+function releasePr(env: DeployEnv, component: string, tag: string, contributors: Contributor[], extra: Reviewer[] = [], id = nextPr++): Pr {
   const people = contributors.map((c) => {
     const person = PEOPLE.find((p) => p.name === c.name);
     return reviewer(person ?? { name: c.name, email: '' }, c.vote ?? 0, env === 'prd');
@@ -201,7 +200,7 @@ function approve(d: DemoDeployment, name: string, vote = 10): void {
 }
 
 /** Pipeline, release PR, announcement countdown, then the approvals, as the poller would see them. */
-function simulate(d: DemoDeployment): void {
+function simulate(d: DemoDeployment, announce = true): void {
   later(d, 4500, () => {
     log(d, 'The release pipeline succeeded.');
     d.status = 'awaiting-approval';
@@ -217,9 +216,11 @@ function simulate(d: DemoDeployment): void {
     d.pr = releasePr(d.env, d.component, d.releaseTag, contributors);
     d.approved = false;
     log(d, `Found pull request ${d.pr.id}.`);
-    d.announcement = { status: 'pending', ...teamsMessage(d), sendAt: Date.now() + 10_000 };
-    log(d, 'Teams announcement ready; it is sent in 10 seconds unless you edit or cancel it.');
-    tell(d, 'deployment', '- release PR is open', 'The Teams announcement goes out in 10 seconds.');
+    if (announce) {
+      d.announcement = { status: 'pending', ...teamsMessage(d), sendAt: Date.now() + 10_000 };
+      log(d, 'Teams announcement ready; it is sent in 10 seconds unless you edit or cancel it.');
+      tell(d, 'deployment', '- release PR is open', 'The Teams announcement goes out in 10 seconds.');
+    }
     save(d);
   });
   later(d, 17_300, () => {
@@ -536,6 +537,144 @@ route('POST', '/api/deploy', (req) => {
   deployments.set(d.id, d);
   simulate(d);
   return save(d);
+});
+
+// ---------- watching a release someone else started ----------
+
+const ACTIVE = ['queued', 'awaiting-approval', 'ready-to-merge', 'merged'];
+const startedBy = new Map<string, number>();
+
+interface DemoPreview {
+  source: 'run' | 'pr';
+  url: string;
+  env: DeployEnv;
+  component: string;
+  services: string[];
+  releaseTag: string;
+  currentTag?: string;
+  step: 'pipeline-running' | 'awaiting-approval';
+  detail: string;
+  startedAt: number;
+  runId?: number;
+  runUrl?: string;
+  pr?: Pr;
+  trackedBy?: string;
+}
+
+function parseLink(input: string): { kind: 'run'; id: number } | { kind: 'pr'; id: number } {
+  let url: URL;
+  try {
+    url = new URL(input.trim());
+  } catch {
+    throw new DemoHttpError(400, 'Paste the link of a release pipeline run or of a release pull request.');
+  }
+  if (url.hostname !== 'dev.azure.com' && !url.hostname.endsWith('.visualstudio.com')) {
+    throw new DemoHttpError(400, 'That is not an Azure DevOps link. Paste the link of a release pipeline run or of a release pull request.');
+  }
+  if (!url.pathname.toLowerCase().startsWith(new URL(ADO_BASE).pathname.toLowerCase())) {
+    throw new DemoHttpError(400, `That link is in another project; releases run in ${new URL(ADO_BASE).pathname.slice(1)} (Settings > Deployments).`);
+  }
+  const run = Number(url.searchParams.get('buildId'));
+  if (url.pathname.includes('/_build/') && run > 0) {
+    return { kind: 'run', id: run };
+  }
+  const pr = /\/_git\/([^/]+)\/pullrequest\/(\d+)/i.exec(url.pathname);
+  if (pr && pr[1].toLowerCase() !== 'gitops-config') {
+    throw new DemoHttpError(400, `That pull request is in ${pr[1]}; release pull requests are in gitops-config.`);
+  }
+  if (pr) {
+    return { kind: 'pr', id: Number(pr[2]) };
+  }
+  throw new DemoHttpError(400, 'Paste the link of a release pipeline run (…/_build/results?buildId=…) or of a release pull request (…/pullrequest/…).');
+}
+
+/** A release a teammate started: the first component without a release in progress, staging for even ids, production for odd. */
+function inspect(link: string): DemoPreview {
+  const parsed = parseLink(link);
+  const tracked = list().find((d) => (parsed.kind === 'run' ? d.runId === parsed.id : d.pr?.id === parsed.id));
+  if (tracked) {
+    return {
+      source: parsed.kind,
+      url: link,
+      env: tracked.env,
+      component: tracked.component,
+      services: tracked.services,
+      releaseTag: tracked.releaseTag,
+      step: tracked.status === 'queued' ? 'pipeline-running' : 'awaiting-approval',
+      detail: STATE_DETAIL[tracked.status] ?? '',
+      startedAt: tracked.watched?.startedAt ?? tracked.createdAt,
+      runId: tracked.runId,
+      runUrl: tracked.runUrl,
+      pr: tracked.pr,
+      trackedBy: tracked.id,
+    };
+  }
+  const env: DeployEnv = parsed.id % 2 === 0 ? 'stg' : 'prd';
+  const component = Object.keys(STATES).find((c) => !list().some((d) => d.component === c && d.env === env && ACTIVE.includes(d.status)) && STATES[c][env === 'stg' ? 'dev' : 'stg']);
+  if (!component) {
+    throw new DemoHttpError(400, `Every component already has a ${ENV_LONG[env]} release in progress here.`);
+  }
+  const state = STATES[component];
+  const releaseTag = (env === 'stg' ? state.dev : state.stg)!;
+  const key = `${parsed.kind}:${parsed.id}`;
+  const startedAt = startedBy.get(key) ?? ago(parsed.kind === 'run' ? 6 * MINUTE : 50 * MINUTE);
+  startedBy.set(key, startedAt);
+  const base = { source: parsed.kind, url: link, env, component, services: state.services, releaseTag, currentTag: state[env], startedAt };
+  if (parsed.kind === 'run') {
+    return { ...base, step: 'pipeline-running', detail: 'Release › Create release PR › Update image tags', runId: parsed.id, runUrl: link };
+  }
+  const teammate = component === 'customer-portal' ? DIEGO : PRIYA;
+  const contributors = [contributor(teammate, true, 10), contributor(MARCUS, false), ...(env === 'prd' ? [contributor(PO, false)] : [])];
+  const pr = { ...releasePr(env, component, releaseTag, contributors, [], parsed.id), url: link };
+  return { ...base, step: 'awaiting-approval', detail: `1 of ${contributors.length} contributors approved`, pr };
+}
+
+const STATE_DETAIL: Record<string, string> = {
+  queued: 'Release pipeline running',
+  'awaiting-approval': 'Waiting for approvals',
+  'ready-to-merge': 'Every reviewer approved',
+  merged: 'Merged; rolling out',
+};
+
+route('GET', '/api/deploy/inspect', (req) => inspect(req.query.get('url') ?? ''));
+
+route('POST', '/api/deploy/watch', (req) => {
+  const b = req.body as { url?: string; workItemId?: number; workItemTitle?: string };
+  const p = inspect(b.url ?? '');
+  if (p.trackedBy) {
+    return { existing: true, deployment: view(need(p.trackedBy)) };
+  }
+  const d: DemoDeployment = {
+    id: `dep-w${p.runId ?? p.pr!.id}`,
+    createdAt: Date.now(),
+    updatedAt: Date.now(),
+    status: p.step === 'pipeline-running' ? 'queued' : 'awaiting-approval',
+    env: p.env,
+    component: p.component,
+    services: p.services,
+    workItemId: b.workItemId,
+    workItemTitle: b.workItemTitle,
+    releaseTag: p.releaseTag,
+    previousTag: p.currentTag,
+    runId: p.runId,
+    runUrl: p.runUrl,
+    pr: p.pr,
+    approved: false,
+    signOff: p.env === 'prd' ? [PO, FA] : undefined,
+    watched: { from: p.source, url: p.url, startedAt: p.startedAt },
+    events: [],
+  };
+  const what = p.source === 'run' ? `release pipeline run ${p.runId}` : `release pull request ${p.pr?.id}`;
+  log(d, `Watching ${what}: ${p.component} ${p.releaseTag} to ${ENV_LONG[p.env]}, started outside Orrery. The Teams announcement is not sent automatically.`);
+  deployments.set(d.id, d);
+  if (p.source === 'run') {
+    simulate(d, false);
+  } else {
+    const waiting = (): string[] => (d.pr?.contributors ?? []).filter((c) => !c.approved).map((c) => c.name);
+    later(d, 6000, () => waiting()[0] && approve(d, waiting()[0]));
+    later(d, 12_000, () => waiting().forEach((name) => approve(d, name)));
+  }
+  return { existing: false, deployment: save(d) };
 });
 
 route('POST', '/api/deploy/:id/refresh', (req) => {

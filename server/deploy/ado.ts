@@ -112,6 +112,77 @@ export async function pipelinePositionOf(resultsUrl: string): Promise<string | u
   return pipelinePosition(timeline.records ?? []);
 }
 
+export type ReleaseLink = { kind: 'run'; runId: number } | { kind: 'pr'; prId: number };
+
+const sameName = (a: string, b: string): boolean => decodeURIComponent(a).toLowerCase() === decodeURIComponent(b).toLowerCase();
+
+/**
+ * A release pipeline run (`.../_build/results?buildId=N`) or release pull request (`.../_git/<repo>/pullrequest/N`) of the
+ * configured release project; dev.azure.com and the older <org>.visualstudio.com hosts are both accepted.
+ */
+export function parseReleaseLink(input: string, cfg: Pick<DeployConfig, 'organization' | 'project' | 'repository'>): ReleaseLink {
+  let url: URL;
+  try {
+    url = new URL(input.trim());
+  } catch {
+    throw new Error('Paste the link of a release pipeline run or of a release pull request.');
+  }
+  const parts = url.pathname.split('/').filter(Boolean);
+  const host = url.hostname.toLowerCase();
+  let org: string | undefined;
+  if (host === 'dev.azure.com') {
+    org = parts.shift();
+  } else if (host.endsWith('.visualstudio.com')) {
+    org = host.split('.')[0];
+  }
+  const project = parts.shift();
+  if (!org || !project) {
+    throw new Error('That is not an Azure DevOps link. Paste the link of a release pipeline run or of a release pull request.');
+  }
+  if (!sameName(org, cfg.organization) || !sameName(project, cfg.project)) {
+    throw new Error(`That link is in ${decodeURIComponent(org)}/${decodeURIComponent(project)}; releases run in ${cfg.organization}/${cfg.project} (Settings > Deployments).`);
+  }
+  if (parts[0] === '_build') {
+    const runId = Number(url.searchParams.get('buildId'));
+    if (Number.isInteger(runId) && runId > 0) {
+      return { kind: 'run', runId };
+    }
+  }
+  if (parts[0] === '_git' && parts[2]?.toLowerCase() === 'pullrequest') {
+    const prId = Number(parts[3]);
+    if (!sameName(parts[1], cfg.repository)) {
+      throw new Error(`That pull request is in ${decodeURIComponent(parts[1])}; release pull requests are in ${cfg.repository}.`);
+    }
+    if (Number.isInteger(prId) && prId > 0) {
+      return { kind: 'pr', prId };
+    }
+  }
+  throw new Error('Paste the link of a release pipeline run (…/_build/results?buildId=…) or of a release pull request (…/pullrequest/…).');
+}
+
+/** Environment and component of a release pull request, from its branches (`<component>-rc-stg` into stg, `<component>-release-prd` into prd). */
+export function releaseBranch(source: string, target: string): { env: DeployEnv; component: string } | undefined {
+  const strip = (ref: string): string => ref.replace(/^refs\/heads\//, '');
+  for (const env of ['stg', 'prd'] as const) {
+    const b = BRANCHES[env];
+    const suffix = b.prBranch('');
+    const from = strip(source);
+    if (strip(target) === b.target && from.endsWith(suffix) && from.length > suffix.length) {
+      return { env, component: from.slice(0, -suffix.length) };
+    }
+  }
+  return undefined;
+}
+
+/** The release number as a tag in the style of the environment's tags (`1.2.3` -> `v1.2.3` when they start with v). */
+export function releaseTagOf(releaseNumber: string, sourceTag?: string): string {
+  if (sourceTag && sameVersion(sourceTag, releaseNumber)) {
+    return sourceTag;
+  }
+  const bare = releaseNumber.replace(/^v/i, '');
+  return sourceTag && /^v/i.test(sourceTag) ? `v${bare}` : releaseNumber;
+}
+
 /** `v1.228.167` -> [1, 228, 167]; unknown parts sort first. */
 export function parseVersion(tag: string): number[] {
   return (/(\d+(?:\.\d+)*)/.exec(tag)?.[1] ?? '').split('.').filter(Boolean).map(Number);
@@ -448,6 +519,28 @@ export class DeployClient {
     return ado(`${this.org}/${this.project}/_apis/pipelines/${pipelineId}/runs/${runId}?${API}`);
   }
 
+  /** A pipeline run by id: which pipeline it belongs to, its state and the parameters it was queued with. */
+  async build(runId: number): Promise<{ pipelineId: number; state: string; result?: string; createdAt?: string; url: string; parameters: Record<string, string> }> {
+    const b = await ado<{ definition?: { id: number }; status: string; result?: string; queueTime?: string; templateParameters?: Record<string, string>; _links?: { web?: { href?: string } } }>(
+      `${this.org}/${this.project}/_apis/build/builds/${runId}?${API}`,
+    );
+    const pipelineId = b.definition?.id ?? 0;
+    let parameters = b.templateParameters ?? {};
+    if (!parameters.component && pipelineId) {
+      // Older runs only expose their parameters through the pipelines API.
+      const r = await ado<{ templateParameters?: Record<string, string> }>(`${this.org}/${this.project}/_apis/pipelines/${pipelineId}/runs/${runId}?${API}`).catch(() => undefined);
+      parameters = r?.templateParameters ?? parameters;
+    }
+    return {
+      pipelineId,
+      state: b.status === 'completed' ? 'completed' : 'inProgress',
+      result: b.result,
+      createdAt: b.queueTime,
+      url: b._links?.web?.href ?? `${this.org}/${this.project}/_build/results?buildId=${runId}`,
+      parameters,
+    };
+  }
+
   async findPr(env: DeployEnv, component: string): Promise<PrInfo | undefined> {
     const b = BRANCHES[env];
     const r = await ado<{ value: RawPr[] }>(
@@ -483,6 +576,8 @@ export class DeployClient {
       url: `${this.org}/${this.project}/_git/${this.repo}/pullrequest/${p.pullRequestId}`,
       createdAt: p.creationDate,
       closedAt: p.closedDate,
+      sourceBranch: p.sourceRefName?.replace(/^refs\/heads\//, ''),
+      targetBranch: p.targetRefName?.replace(/^refs\/heads\//, ''),
       mergeSourceCommit: p.lastMergeSourceCommit?.commitId,
       reviewers: (p.reviewers ?? [])
         .filter((r) => !r.isContainer)
@@ -529,6 +624,8 @@ interface RawPr {
   description?: string;
   creationDate?: string;
   closedDate?: string;
+  sourceRefName?: string;
+  targetRefName?: string;
   lastMergeSourceCommit?: { commitId: string };
   reviewers?: { displayName: string; uniqueName: string; vote: number; isContainer?: boolean; isRequired?: boolean }[];
 }
@@ -540,6 +637,9 @@ export interface PrInfo {
   url: string;
   createdAt?: string;
   closedAt?: string;
+  /** Branches without refs/heads/. */
+  sourceBranch?: string;
+  targetBranch?: string;
   mergeSourceCommit?: string;
   /** vote: 10 approved, 5 approved with suggestions, 0 none, -5 waiting, -10 rejected. */
   reviewers: { name: string; email: string; vote: number; required: boolean }[];

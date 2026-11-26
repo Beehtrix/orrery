@@ -19,6 +19,10 @@ import {
   guessComponents,
   isApproved,
   matchesTriggerPaths,
+  parseReleaseLink,
+  pipelinePositionOf,
+  releaseBranch,
+  releaseTagOf,
   sameVersion,
 } from './ado.js';
 
@@ -73,6 +77,8 @@ export interface Deployment {
   prFoundAt?: number;
   /** Production only: the area's sign-off members (PO/FA) when the deployment started. */
   signOff?: Person[];
+  /** Started outside Orrery and tracked from a link: never announced automatically, its starter may have done it. */
+  watched?: { from: 'run' | 'pr'; url: string; startedAt: number };
   announcement?: Announcement;
   error?: string;
   events: DeployEvent[];
@@ -111,6 +117,29 @@ export interface ComponentState {
   dev?: string;
   stg?: string;
   prd?: string;
+}
+
+/** Where a release found from a link stands, before it is tracked. */
+export type WatchStep = 'pipeline-running' | 'pipeline-failed' | 'awaiting-approval' | 'ready-to-merge' | 'merged' | 'abandoned';
+
+export interface WatchPreview {
+  source: 'run' | 'pr';
+  url: string;
+  env: DeployEnv;
+  component: string;
+  services: string[];
+  releaseTag: string;
+  /** What the environment runs now, when it is not already the release. */
+  currentTag?: string;
+  step: WatchStep;
+  /** Pipeline stage, or what the pull request waits for. */
+  detail?: string;
+  startedAt: number;
+  runId?: number;
+  runUrl?: string;
+  pr?: PrInfo;
+  /** The deployment already tracking this release. */
+  trackedBy?: string;
 }
 
 export interface Analysis {
@@ -176,6 +205,9 @@ const CONTRIBUTORS_WAIT_MS = 5 * 60_000;
 
 const ENV_LABEL: Record<DeployEnv, string> = { stg: 'stg', prd: 'prd' };
 const envName = (env: DeployEnv): string => (env === 'stg' ? 'staging' : 'production');
+
+/** Tag a release to nv copies: dev's for staging, staging's for production. */
+const sourceTag = (state: ComponentState, env: DeployEnv): string | undefined => (env === 'stg' ? state.dev : state.stg);
 
 /** Sign-off members of the area (the default one when not given). */
 function signOffOf(areaName?: string): Person[] | undefined {
@@ -282,6 +314,26 @@ export function rolloutFromLogs(
  * Whether to release a component now, from the same checks the Deploy dialog warns about:
  * the task tag must already be on the source branch, and the environment must not run it yet.
  */
+/** Where a release pull request stands, and what it waits for. */
+export function prStep(pr: PrInfo): { step: WatchStep; detail: string } {
+  if (pr.status === 'completed') {
+    return { step: 'merged', detail: 'Merged; the rollout is checked next' };
+  }
+  if (pr.status === 'abandoned') {
+    return { step: 'abandoned', detail: 'The pull request was abandoned' };
+  }
+  if (isApproved(pr)) {
+    return { step: 'ready-to-merge', detail: 'Every reviewer approved' };
+  }
+  const people = pr.contributors.length ? pr.contributors : pr.reviewers.map((r) => ({ approved: r.vote >= 5 }));
+  const rejected = pr.reviewers.filter((r) => r.vote < 0).length;
+  const approved = people.filter((p) => p.approved).length;
+  return {
+    step: 'awaiting-approval',
+    detail: rejected ? `${rejected} reviewer${rejected > 1 ? 's' : ''} waiting or rejected` : `${approved} of ${people.length} ${pr.contributors.length ? 'contributors' : 'reviewers'} approved`,
+  };
+}
+
 export function releaseDecision(env: DeployEnv, taskTag: string | undefined, state: Pick<ComponentState, 'dev' | 'stg' | 'prd'>): { kind: 'start' | 'wait' | 'already'; detail: string } {
   const release = env === 'stg' ? state.dev : state.stg;
   const current = env === 'stg' ? state.stg : state.prd;
@@ -549,6 +601,104 @@ export class DeployService {
     return d;
   }
 
+  /** Reads the release behind a pipeline run or release pull request link, without tracking it yet. */
+  async inspect(url: string): Promise<WatchPreview> {
+    const cfg = this.config();
+    const client = this.client();
+    const link = parseReleaseLink(url, cfg);
+    let preview: Omit<WatchPreview, 'services' | 'currentTag' | 'trackedBy'>;
+    if (link.kind === 'run') {
+      const run = await client.build(link.runId);
+      const env: DeployEnv | undefined = run.pipelineId === cfg.stgPipelineId ? 'stg' : run.pipelineId === cfg.prdPipelineId ? 'prd' : undefined;
+      if (!env) {
+        throw new Error(`Run ${link.runId} is not a run of the release pipelines (${cfg.stgPipelineId} dev to stg, ${cfg.prdPipelineId} stg to prd).`);
+      }
+      const component = run.parameters.component;
+      const releaseNumber = run.parameters.releaseNumber;
+      if (!component || !releaseNumber) {
+        throw new Error(`Run ${link.runId} has no component or release number parameter.`);
+      }
+      const state = await this.componentState(component);
+      const startedAt = run.createdAt ? new Date(run.createdAt).getTime() : Date.now();
+      const base = { source: 'run' as const, url: run.url, env, component, releaseTag: releaseTagOf(releaseNumber, sourceTag(state, env)), startedAt, runId: link.runId, runUrl: run.url };
+      if (run.state !== 'completed') {
+        preview = { ...base, step: 'pipeline-running', detail: await pipelinePositionOf(run.url).catch(() => undefined) };
+      } else if (run.result !== 'succeeded') {
+        preview = { ...base, step: 'pipeline-failed', detail: `The pipeline ${run.result ?? 'failed'}.` };
+      } else {
+        const pr = await client.findPr(env, component);
+        // The pipeline reuses an active PR; a closed one older than the run belongs to an earlier release.
+        const own = pr && (pr.status === 'active' || new Date(pr.createdAt ?? 0).getTime() >= startedAt) ? pr : undefined;
+        preview = own ? { ...base, ...prStep(own), pr: own } : { ...base, step: 'pipeline-running', detail: 'Pipeline succeeded; waiting for its pull request' };
+      }
+    } else {
+      const pr = await client.pr(link.prId);
+      const branch = releaseBranch(pr.sourceBranch ?? '', pr.targetBranch ?? '');
+      if (!branch) {
+        throw new Error(`Pull request ${pr.id} (${pr.sourceBranch ?? '?'} into ${pr.targetBranch ?? '?'}) is not a release pull request.`);
+      }
+      const state = await this.componentState(branch.component);
+      const onBranch = (await client.serviceTags(branch.component, pr.sourceBranch!)).find((s) => s.tag)?.tag;
+      const releaseTag = onBranch ?? sourceTag(state, branch.env);
+      if (!releaseTag) {
+        throw new Error(`No image tag found for ${branch.component} on ${pr.sourceBranch}.`);
+      }
+      preview = { source: 'pr', url: pr.url, ...branch, releaseTag, startedAt: pr.createdAt ? new Date(pr.createdAt).getTime() : Date.now(), ...prStep(pr), pr };
+    }
+    const state = await this.componentState(preview.component);
+    const current = state[preview.env];
+    const trackedBy = this.list(200).find(
+      (d) =>
+        (link.kind === 'run' && d.runId === link.runId) ||
+        (link.kind === 'pr' && d.pr?.id === link.prId) ||
+        (d.env === preview.env && d.component === preview.component && ACTIVE.includes(d.status) && sameVersion(d.releaseTag, preview.releaseTag)),
+    )?.id;
+    return { ...preview, services: state.services, currentTag: current && !sameVersion(current, preview.releaseTag) ? current : undefined, trackedBy };
+  }
+
+  /** Tracks a release someone else started, from the step it is at; the rest (approvals, merge, rollout) continues here. */
+  async watch(input: { url: string; workItemId?: number; workItemTitle?: string; area?: string }): Promise<{ deployment: Deployment; existing: boolean }> {
+    const p = await this.inspect(input.url);
+    if (p.trackedBy) {
+      return { deployment: this.getOrThrow(p.trackedBy), existing: true };
+    }
+    if (p.step === 'pipeline-failed') {
+      throw new Error(`${p.detail} Nothing to watch: start a new release instead.`);
+    }
+    if (p.step === 'abandoned') {
+      throw new Error(`Pull request ${p.pr?.id} was abandoned. Nothing to watch: start a new release instead.`);
+    }
+    const status: DeployStatus = p.step === 'pipeline-running' ? 'queued' : p.step === 'merged' ? 'merged' : 'awaiting-approval';
+    const d: Deployment = {
+      id: newId(),
+      createdAt: Date.now(),
+      updatedAt: Date.now(),
+      status,
+      env: p.env,
+      component: p.component,
+      services: p.services,
+      workItemId: input.workItemId,
+      workItemTitle: input.workItemTitle,
+      releaseTag: p.releaseTag,
+      previousTag: p.currentTag,
+      runId: p.runId,
+      runUrl: p.runUrl,
+      pr: p.pr,
+      approved: !!p.pr && isApproved(p.pr),
+      // Already approved before watching: not worth a "ready to merge" notification.
+      notifiedApproval: !!p.pr && isApproved(p.pr),
+      mergedAt: p.step === 'merged' ? (p.pr?.closedAt ? new Date(p.pr.closedAt).getTime() : Date.now()) : undefined,
+      signOff: p.env === 'prd' ? signOffOf(input.area) : undefined,
+      watched: { from: p.source, url: p.url, startedAt: p.startedAt },
+      events: [],
+    };
+    const what = p.source === 'run' ? `release pipeline run ${p.runId}` : `release pull request ${p.pr?.id}`;
+    this.log(d, `Watching ${what}: ${p.component} ${p.releaseTag} to ${envName(p.env)}, started outside Orrery. The Teams announcement is not sent automatically.`);
+    this.save(d);
+    await this.advance(d);
+    return { deployment: this.get(d.id) ?? d, existing: false };
+  }
+
   async refresh(id: string): Promise<Deployment> {
     const d = this.get(id);
     if (!d) {
@@ -713,17 +863,18 @@ export class DeployService {
       if (d.status === 'awaiting-approval' || d.status === 'ready-to-merge') {
         const pr = d.pr ? await client.pr(d.pr.id) : await client.findPr(d.env, d.component);
         // The pipeline reuses an active PR; an old closed one belongs to an earlier release.
-        if (pr && (d.pr || pr.status === 'active' || new Date(pr.createdAt ?? 0).getTime() >= d.createdAt)) {
+        if (pr && (d.pr || pr.status === 'active' || new Date(pr.createdAt ?? 0).getTime() >= (d.watched?.startedAt ?? d.createdAt))) {
           if (!d.pr) {
             this.log(d, `Found pull request ${pr.id}.`);
             d.prFoundAt = Date.now();
           }
           d.pr = pr;
           d.approved = isApproved(pr);
-          // Only deployments that saw their PR appear announce it (older records predate the feature).
+          // Only deployments that saw their PR appear announce it (older records predate the feature); a watched release's starter announces it.
           if (
             pr.status === 'active' &&
             d.prFoundAt &&
+            !d.watched &&
             !d.announcement &&
             this.config().teamsAnnounce &&
             !!this.webhook() &&

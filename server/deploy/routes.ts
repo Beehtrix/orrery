@@ -92,6 +92,31 @@ export function registerDeployRoutes(app: FastifyInstance): void {
 
   app.post('/api/deploy/:id/refresh', async (req) => wrap(502, async () => view(await deployments.refresh(param(req, 'id')))));
 
+  // A release started outside the app: preview it from its link, then track it.
+  app.get('/api/deploy/inspect', async (req) => {
+    const url = String((req.query as Record<string, string>).url ?? '').trim();
+    if (!url) {
+      throw fail(400, 'url is required');
+    }
+    return wrap(400, () => deployments.inspect(url.slice(0, 2000)));
+  });
+
+  app.post('/api/deploy/watch', async (req) => {
+    const b = (req.body ?? {}) as Record<string, unknown>;
+    if (typeof b.url !== 'string' || !b.url.trim()) {
+      throw fail(400, 'url is required');
+    }
+    return wrap(400, async () => {
+      const r = await deployments.watch({
+        url: b.url as string,
+        workItemId: typeof b.workItemId === 'number' ? b.workItemId : undefined,
+        workItemTitle: typeof b.workItemTitle === 'string' ? b.workItemTitle : undefined,
+        area: typeof b.area === 'string' ? b.area : undefined,
+      });
+      return { existing: r.existing, deployment: await view(r.deployment) };
+    });
+  });
+
   app.post('/api/deploy/:id/merge', async (req) => {
     const bypass = ((req.body ?? {}) as { bypass?: boolean }).bypass === true;
     return wrap(502, async () => view(await deployments.merge(param(req, 'id'), bypass)));
