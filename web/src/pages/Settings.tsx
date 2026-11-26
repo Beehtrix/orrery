@@ -61,6 +61,7 @@ import { cn } from "@/lib/utils";
 import { del, get, post, put, timeAgo, useEvents, useLoad } from "../api";
 import type { ReviewWatchView } from "../components/ReviewRequests";
 import { GithubRepoPicker } from "../components/GithubRepoPicker";
+import { SaveStatus, useAutoSave } from "@/lib/autosave";
 import { PeoplePicker } from "../components/PeoplePicker";
 import type {
   AcpAgentId,
@@ -200,6 +201,29 @@ function cleanEngine(e: EngineSettings): EngineSettings {
   };
 }
 
+function settingsProblem(v: SettingsView): string | undefined {
+  if (
+    v.areas.some(
+      (a) =>
+        !a.name.trim() ||
+        !a.project.trim() ||
+        (a.provider !== "linear" && !a.organization.trim()),
+    )
+  ) {
+    return "every board needs a name, an organization and a project.";
+  }
+  if (
+    v.repos.some(
+      (r) =>
+        (r.name.trim() || r.url.trim()) &&
+        (!r.name.trim() || !/^https:\/\//i.test(r.url.trim())),
+    )
+  ) {
+    return "every repository needs a name and an https URL.";
+  }
+  return undefined;
+}
+
 export function SettingsForm({
   sections = ["engine", "ado", "repos", "git", "appearance"],
   onSaved,
@@ -218,7 +242,6 @@ export function SettingsForm({
     {},
   );
   const [message, setMessage] = useState<string>();
-  const [error, setError] = useState<string>();
   const [picking, setPicking] = useState(false);
   const reset = (v: SettingsView): void => {
     setS(v);
@@ -242,6 +265,58 @@ export function SettingsForm({
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [loaded.data]);
+  const autosave = useAutoSave(
+    s,
+    async (v) => {
+      const engine = cleanEngine(v.engine);
+      const sent = { apiKeys, acpKeys, trackerTokens };
+      await put<SettingsView>("/api/settings", {
+        ...(sections.includes("engine") && {
+          engine,
+          apiKeys: Object.fromEntries(
+            (engine.apis ?? []).map((c, i) => [c.id, sent.apiKeys[i] ?? ""]),
+          ),
+          acpKeys: sent.acpKeys,
+        }),
+        ...(sections.includes("ado") && {
+          areas: v.areas.map((a) => ({
+            ...a,
+            workItemTypes: a.workItemTypes.map((t) => t.trim()).filter(Boolean),
+          })),
+          activeArea: v.activeArea,
+          trackerTokens: sent.trackerTokens,
+          jiraEmail: v.jiraEmail,
+          trackerServer: v.trackerServer,
+        }),
+        repos: v.repos.filter((r) => r.name.trim() || r.url.trim()),
+        git: v.git,
+        branchPrefix: v.branchPrefix,
+        maxReviewCycles: v.maxReviewCycles,
+        permissionLevel: v.permissionLevel,
+        burndownBackground: v.burndownBackground,
+      });
+      // Typed secrets become the stored mask; anything typed meanwhile stays.
+      const masked = (cur: string, was?: string): string =>
+        cur && cur === was ? MASK : cur;
+      setApiKeys((cur) => cur.map((k, i) => masked(k, sent.apiKeys[i])));
+      setAcpKeys((cur) =>
+        Object.fromEntries(
+          Object.entries(cur).map(([id, k]) => [id, masked(k, sent.acpKeys[id])]),
+        ),
+      );
+      setTrackerTokens((cur) =>
+        Object.fromEntries(
+          Object.entries(cur).map(([id, k]) => [
+            id,
+            masked(k, sent.trackerTokens[id]),
+          ]),
+        ),
+      );
+      window.dispatchEvent(new Event("orrery:settings-saved"));
+      onSaved?.();
+    },
+    settingsProblem,
+  );
   if (!s) {
     return (
       <div className="flex items-center gap-2 text-sm text-muted-foreground">
@@ -254,45 +329,24 @@ export function SettingsForm({
       ...s,
       repos: s.repos.map((r, j) => (j === i ? { ...r, ...patch } : r)),
     });
-  const save = async (): Promise<void> => {
-    setError(undefined);
-    try {
-      const engine = cleanEngine(s.engine);
-      const next = await put<SettingsView>("/api/settings", {
-        ...(sections.includes("engine") && {
-          engine,
-          apiKeys: Object.fromEntries(
-            (engine.apis ?? []).map((c, i) => [c.id, apiKeys[i] ?? ""]),
-          ),
-          acpKeys,
-        }),
-        ...(sections.includes("ado") && {
-          areas: s.areas.map((a) => ({
-            ...a,
-            workItemTypes: a.workItemTypes.map((t) => t.trim()).filter(Boolean),
-          })),
-          activeArea: s.activeArea,
-          trackerTokens,
-          jiraEmail: s.jiraEmail,
-          trackerServer: s.trackerServer,
-        }),
-        repos: s.repos,
-        git: s.git,
-        branchPrefix: s.branchPrefix,
-        maxReviewCycles: s.maxReviewCycles,
-        permissionLevel: s.permissionLevel,
-        burndownBackground: s.burndownBackground,
-      });
-      reset(next);
-      window.dispatchEvent(new Event("orrery:settings-saved"));
-      setMessage("Saved.");
-      onSaved?.();
-    } catch (e) {
-      setError((e as Error).message);
-    }
-  };
   return (
-    <div className="flex flex-col gap-6">
+    <div
+      className="flex flex-col gap-6"
+      onBlurCapture={(e) => {
+        // Secrets are saved when their field loses focus, never half-typed.
+        const input = e.target as HTMLInputElement;
+        if (input.type === "password" && input.value && input.value !== MASK) {
+          void autosave.flush();
+        }
+      }}
+    >
+      <div className="sticky top-2 z-10 -mb-4 flex justify-end">
+        <SaveStatus
+          state={autosave.state}
+          message={autosave.message}
+          className="rounded-full border bg-background/90 px-3 py-1 shadow-sm backdrop-blur"
+        />
+      </div>
       {sections.includes("engine") && (
         <EngineSection
           s={s}
@@ -357,7 +411,7 @@ export function SettingsForm({
                   });
                   setPicking(false);
                   setMessage(
-                    `${added.length} ${added.length === 1 ? "repository" : "repositories"} added. Click Save settings to keep ${added.length === 1 ? "it" : "them"}.`,
+                    `${added.length} ${added.length === 1 ? "repository" : "repositories"} added.`,
                   );
                 }}
               />
@@ -510,23 +564,12 @@ export function SettingsForm({
           </CardContent>
         </Card>
       )}
-      {error && (
-        <Alert variant="destructive">
-          <CircleAlertIcon />
-          <AlertDescription>{error}</AlertDescription>
-        </Alert>
-      )}
       {message && (
         <Alert variant="info">
           <InfoIcon />
           <AlertDescription>{message}</AlertDescription>
         </Alert>
       )}
-      <div className="flex justify-end">
-        <Button onClick={() => void save()}>
-          <SaveIcon /> Save settings
-        </Button>
-      </div>
     </div>
   );
 }
@@ -1311,6 +1354,18 @@ function ReviewWatchSettings() {
       });
     }
   }, [view.data, c]);
+  const autosave = useAutoSave(c, async (v) =>
+    view.setData(
+      await put<ReviewWatchView>("/api/reviews/config", {
+        enabled: v.enabled,
+        teams: splitList(v.teams),
+        authors: splitList(v.authors),
+        includeDrafts: v.includeDrafts,
+        notify: v.notify,
+        panel: v.panel,
+      }),
+    ),
+  );
   if (!c) {
     return view.error ? (
       <Alert variant="destructive">
@@ -1333,28 +1388,13 @@ function ReviewWatchSettings() {
       setBusy(false);
     }
   };
-  const save = (): Promise<void> =>
-    act(
-      async () =>
-        view.setData(
-          await put<ReviewWatchView>("/api/reviews/config", {
-            enabled: c.enabled,
-            teams,
-            authors: splitList(c.authors),
-            includeDrafts: c.includeDrafts,
-            notify: c.notify,
-            panel: c.panel,
-          }),
-        ),
-      "Saved.",
-    );
   const fillMembers = (): Promise<void> =>
     act(async () => {
       const logins = await get<string[]>(
         `/api/reviews/members?teams=${encodeURIComponent(teams.join(","))}`,
       );
       setC({ ...c, authors: logins.join(", ") });
-    }, "Authors set to the team members. Remove the ones you do not want, then Save.");
+    }, "Authors set to the team members. Remove the ones you do not want.");
   return (
     <Card>
       <CardHeader>
@@ -1368,7 +1408,8 @@ function ReviewWatchSettings() {
           are listed but not notified. Your own pull requests are skipped
           {d?.me ? ` (${d.me})` : ""}.
         </CardDescription>
-        <CardAction>
+        <CardAction className="flex items-center gap-3">
+          <SaveStatus state={autosave.state} message={autosave.message} />
           <Button
             variant="outline"
             size="sm"
@@ -1538,11 +1579,6 @@ function ReviewWatchSettings() {
             )}
           </div>
         )}
-        <div className="flex justify-end">
-          <Button disabled={busy} onClick={() => void save()}>
-            <SaveIcon /> Save review requests
-          </Button>
-        </div>
       </CardContent>
     </Card>
   );
@@ -1632,11 +1668,18 @@ const TEST_ENVIRONMENTS: { id: TestEnvironment; label: string }[] = [
   { id: "local", label: "Local test" },
 ];
 
+function portalProblem(list: VendorPortal[]): string | undefined {
+  const bad = list.find(
+    (p) => !p.name.trim() || !/^https:\/\//i.test(p.url.trim()),
+  );
+  return bad
+    ? `${bad.name.trim() || "a portal"} needs a name and an https sign-in URL.`
+    : undefined;
+}
+
 function PortalSettings() {
   const loaded = useLoad<VendorPortal[]>("/api/portals");
   const [portals, setPortals] = useState<PortalDraft[]>();
-  const [error, setError] = useState<string>();
-  const [message, setMessage] = useState<string>();
   const reset = (list: VendorPortal[]): void =>
     setPortals(list.map((p) => ({ ...p, password: "", totpSecret: "" })));
   useEffect(() => {
@@ -1644,6 +1687,53 @@ function PortalSettings() {
       reset(loaded.data);
     }
   }, [loaded.data]);
+  const submit = async (
+    list: PortalDraft[],
+    clear?: { id: string; field: "password" | "totpSecret" },
+  ): Promise<void> => {
+    const next = await put<VendorPortal[]>("/api/portals", {
+      portals: list.map(
+        ({ passwordSet: _p, totpSet: _t, password, totpSecret, ...p }) => ({
+          ...p,
+          ...(password ? { password } : {}),
+          ...(totpSecret ? { totpSecret } : {}),
+          ...(clear && clear.id === p.id ? { [clear.field]: "" } : {}),
+        }),
+      ),
+    });
+    // Keeps what was typed meanwhile; takes the ids and stored-secret flags from the server.
+    setPortals((cur) =>
+      cur?.map((p, i) => {
+        const saved = next[i];
+        const sent = list[i];
+        return saved
+          ? {
+              ...p,
+              id: saved.id,
+              passwordSet: saved.passwordSet,
+              totpSet: saved.totpSet,
+              password: sent && p.password === sent.password ? "" : p.password,
+              totpSecret:
+                sent && p.totpSecret === sent.totpSecret ? "" : p.totpSecret,
+            }
+          : p;
+      }),
+    );
+  };
+  const [clearError, setClearError] = useState<string>();
+  const autosave = useAutoSave(
+    portals?.map(
+      ({
+        password: _p,
+        totpSecret: _t,
+        passwordSet: _ps,
+        totpSet: _ts,
+        ...p
+      }) => p,
+    ),
+    () => submit(portals ?? []),
+    (list) => portalProblem(list as VendorPortal[]),
+  );
   if (!portals) {
     return loaded.error ? (
       <Alert variant="destructive">
@@ -1653,28 +1743,15 @@ function PortalSettings() {
   }
   const setPortal = (i: number, patch: Partial<PortalDraft>): void =>
     setPortals(portals.map((p, j) => (j === i ? { ...p, ...patch } : p)));
-  const submit = async (
-    list: PortalDraft[],
-    clear?: { id: string; field: "password" | "totpSecret" },
-  ): Promise<void> => {
-    setError(undefined);
-    try {
-      const next = await put<VendorPortal[]>("/api/portals", {
-        portals: list.map(
-          ({ passwordSet: _p, totpSet: _t, password, totpSecret, ...p }) => ({
-            ...p,
-            ...(password ? { password } : {}),
-            ...(totpSecret ? { totpSecret } : {}),
-            ...(clear && clear.id === p.id ? { [clear.field]: "" } : {}),
-          }),
-        ),
-      });
-      reset(next);
-      setMessage(
-        "Vendor portals saved. The browser server restarted with the new passwords.",
-      );
-    } catch (e) {
-      setError((e as Error).message);
+  const clearSecret = (id: string, field: "password" | "totpSecret"): void => {
+    setClearError(undefined);
+    submit(portals, { id, field }).catch((e: Error) =>
+      setClearError(e.message),
+    );
+  };
+  const flushSecret = (typed: string): void => {
+    if (typed) {
+      void autosave.flush();
     }
   };
   return (
@@ -1691,7 +1768,8 @@ function PortalSettings() {
           only gets a placeholder name that the browser server replaces when
           typing, and gets MFA codes from the app.
         </CardDescription>
-        <CardAction>
+        <CardAction className="flex items-center gap-3">
+          <SaveStatus state={autosave.state} message={autosave.message} />
           <Button
             variant="outline"
             size="sm"
@@ -1776,14 +1854,13 @@ function PortalSettings() {
                       p.passwordSet ? "Stored; type to replace" : "Not set"
                     }
                     onChange={(e) => setPortal(i, { password: e.target.value })}
+                    onBlur={() => flushSecret(p.password)}
                   />
                   {p.passwordSet && (
                     <Button
                       variant="ghost"
                       size="sm"
-                      onClick={() =>
-                        void submit(portals, { id: p.id, field: "password" })
-                      }
+                      onClick={() => clearSecret(p.id, "password")}
                     >
                       Clear
                     </Button>
@@ -1804,14 +1881,13 @@ function PortalSettings() {
                     p.totpSet ? "Stored; type to replace" : "Not set"
                   }
                   onChange={(e) => setPortal(i, { totpSecret: e.target.value })}
+                  onBlur={() => flushSecret(p.totpSecret)}
                 />
                 {p.totpSet && (
                   <Button
                     variant="ghost"
                     size="sm"
-                    onClick={() =>
-                      void submit(portals, { id: p.id, field: "totpSecret" })
-                    }
+                    onClick={() => clearSecret(p.id, "totpSecret")}
                   >
                     Clear
                   </Button>
@@ -1858,19 +1934,11 @@ function PortalSettings() {
             </div>
           </div>
         ))}
-        {error && (
+        {clearError && (
           <Alert variant="destructive">
-            <AlertDescription>{error}</AlertDescription>
+            <AlertDescription>{clearError}</AlertDescription>
           </Alert>
         )}
-        {message && (
-          <span className="text-xs text-muted-foreground">{message}</span>
-        )}
-        <div className="flex justify-end">
-          <Button onClick={() => void submit(portals)}>
-            <SaveIcon /> Save vendor portals
-          </Button>
-        </div>
       </CardContent>
     </Card>
   );
@@ -1895,9 +1963,53 @@ function DeploySettings() {
   const [c, setC] = useState<DeployConfigView>();
   const [tokens, setTokens] = useState({ stg: "", prd: "" });
   const [webhook, setWebhook] = useState("");
-  const [error, setError] = useState<string>();
-  const [message, setMessage] = useState<string>();
+  const [webhookError, setWebhookError] = useState<string>();
   useEffect(() => setC(loaded.data), [loaded.data]);
+  const send = async (
+    v: DeployConfigView,
+    resetWebhook = false,
+  ): Promise<void> => {
+    const sent = { tokens, webhook };
+    const {
+      argocdToken: _t,
+      teamsWebhook: _w,
+      teamsWebhookDefault: _d,
+      ...rest
+    } = v;
+    const next = await put<DeployConfigView>("/api/deploy/config", {
+      ...rest,
+      ...(sent.tokens.stg || sent.tokens.prd
+        ? {
+            argocdToken: {
+              ...(sent.tokens.stg ? { stg: sent.tokens.stg } : {}),
+              ...(sent.tokens.prd ? { prd: sent.tokens.prd } : {}),
+            },
+          }
+        : {}),
+      ...(resetWebhook
+        ? { teamsWebhook: "" }
+        : sent.webhook
+          ? { teamsWebhook: sent.webhook }
+          : {}),
+    });
+    setC(
+      (cur) =>
+        cur && {
+          ...cur,
+          argocdToken: next.argocdToken,
+          teamsWebhook: next.teamsWebhook,
+        },
+    );
+    setTokens((cur) => ({
+      stg: cur.stg === sent.tokens.stg ? "" : cur.stg,
+      prd: cur.prd === sent.tokens.prd ? "" : cur.prd,
+    }));
+    setWebhook((cur) => (cur === sent.webhook ? "" : cur));
+  };
+  const autosave = useAutoSave(
+    c && { ...c, argocdToken: undefined, teamsWebhook: undefined },
+    () => (c ? send(c) : Promise.resolve()),
+  );
   if (!c) {
     return loaded.error ? (
       <Alert variant="destructive">
@@ -1905,37 +2017,9 @@ function DeploySettings() {
       </Alert>
     ) : null;
   }
-  const save = async (resetWebhook = false): Promise<void> => {
-    setError(undefined);
-    try {
-      const {
-        argocdToken: _t,
-        teamsWebhook: _w,
-        teamsWebhookDefault: _d,
-        ...rest
-      } = c;
-      const next = await put<DeployConfigView>("/api/deploy/config", {
-        ...rest,
-        ...(tokens.stg || tokens.prd
-          ? {
-              argocdToken: {
-                ...(tokens.stg ? { stg: tokens.stg } : {}),
-                ...(tokens.prd ? { prd: tokens.prd } : {}),
-              },
-            }
-          : {}),
-        ...(resetWebhook
-          ? { teamsWebhook: "" }
-          : webhook
-            ? { teamsWebhook: webhook }
-            : {}),
-      });
-      setC(next);
-      setTokens({ stg: "", prd: "" });
-      setWebhook("");
-      setMessage("Deployment settings saved.");
-    } catch (e) {
-      setError((e as Error).message);
+  const flushSecret = (typed: string): void => {
+    if (typed) {
+      void autosave.flush();
     }
   };
   const secret = (set: boolean): string =>
@@ -1951,6 +2035,9 @@ function DeploySettings() {
           (dev to stg) and {c.prdPipelineId} (stg to prd). The rollout is
           checked with Argo CD when configured, otherwise with Datadog.
         </CardDescription>
+        <CardAction>
+          <SaveStatus state={autosave.state} message={autosave.message} />
+        </CardAction>
       </CardHeader>
       <CardContent className="flex flex-col gap-4">
         <div className="grid gap-4 sm:grid-cols-2">
@@ -1979,6 +2066,7 @@ function DeploySettings() {
                   onChange={(e) =>
                     setTokens({ ...tokens, [env]: e.target.value })
                   }
+                  onBlur={() => flushSecret(tokens[env])}
                 />
               </Field>
               <Field label={`Datadog env tag (${env})`}>
@@ -2021,27 +2109,27 @@ function DeploySettings() {
                   : "Default webhook"
               }
               onChange={(e) => setWebhook(e.target.value)}
+              onBlur={() => flushSecret(webhook)}
             />
             {c.teamsWebhook && (
-              <Button variant="outline" onClick={() => void save(true)}>
+              <Button
+                variant="outline"
+                onClick={() =>
+                  void send(c, true).catch((e: Error) =>
+                    setWebhookError(e.message),
+                  )
+                }
+              >
                 Use default
               </Button>
             )}
           </div>
         </Field>
-        {error && (
+        {webhookError && (
           <Alert variant="destructive">
-            <AlertDescription>{error}</AlertDescription>
+            <AlertDescription>{webhookError}</AlertDescription>
           </Alert>
         )}
-        {message && (
-          <span className="text-xs text-muted-foreground">{message}</span>
-        )}
-        <div className="flex justify-end">
-          <Button onClick={() => void save()}>
-            <SaveIcon /> Save deployment settings
-          </Button>
-        </div>
       </CardContent>
     </Card>
   );

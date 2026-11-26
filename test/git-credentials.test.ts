@@ -43,7 +43,8 @@ const globalValues = (key: string): string[] => spawnSync('git', ['config', '--g
 
 afterAll(() => rmSync(tmp, { recursive: true, force: true }));
 
-describe('configureGit credential helpers', () => {
+// configureGit only runs in the Linux container; on Windows execText goes through cmd.exe, which drops the empty helper value.
+describe.skipIf(process.platform === 'win32')('configureGit credential helpers', () => {
   it('answers GitHub and Azure DevOps with the app sign-ins only, so the host never asks to pick an account', async () => {
     // Global helper written by earlier versions, which ran after the Dev Containers one.
     writeFileSync(path.join(home, '.gitconfig'), `[credential]\n\thelper = !node ${appHelper}\n`);

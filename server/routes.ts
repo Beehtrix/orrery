@@ -1135,12 +1135,16 @@ export function registerRoutes(app: FastifyInstance): void {
     if (!Array.isArray(b.portals)) {
       throw new HttpError(400, 'portals is required');
     }
+    const before = portalsView().map((p) => p.id).join();
     try {
       savePortals(b.portals);
     } catch (e) {
       throw new HttpError(400, errorMessage(e));
     }
-    upstream.restartCatalog('playwright');
+    // The browser server reads the portal secrets at start; restarting it interrupts running tests, so only when they changed.
+    if (b.portals.some((p) => p.password !== undefined || p.totpSecret !== undefined) || portalsView().map((p) => p.id).join() !== before) {
+      upstream.restartCatalog('playwright');
+    }
     return portalsView();
   });
 
