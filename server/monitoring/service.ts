@@ -27,6 +27,10 @@ export interface MonitoringConfig {
   enabled: boolean;
   checkDependabot: boolean;
   checkSnyk: boolean;
+  /** Snyk project targets read like the Snyk "Issues detail" report; empty means the targets named after each service repository. */
+  snykTargets: string[];
+  /** Snyk report the team checks daily, linked from the monitoring report. */
+  snykReportUrl: string;
   /** Service name to "owner/repo" (comma-separated for several); empty means the agent finds it. */
   serviceRepos: Record<string, string>;
 }
@@ -94,6 +98,11 @@ export type ReportSummary = Omit<ReportRecord, 'report'> & {
   highVulns?: number;
 };
 
+/** Snyk project targets of the daily report; empty = per monitored repository. */
+export const DEFAULT_SNYK_TARGETS: string[] = [];
+
+export const DEFAULT_SNYK_REPORT_URL = '';
+
 export function defaultConfig(): MonitoringConfig {
   return {
     services: [],
@@ -106,6 +115,8 @@ export function defaultConfig(): MonitoringConfig {
     enabled: true,
     checkDependabot: true,
     checkSnyk: true,
+    snykTargets: [...DEFAULT_SNYK_TARGETS],
+    snykReportUrl: DEFAULT_SNYK_REPORT_URL,
     serviceRepos: {},
   };
 }
@@ -279,6 +290,11 @@ export class MonitoringService {
       }
     }
     next.serviceRepos = repos;
+    next.snykTargets = [...new Set((next.snykTargets ?? []).map((t) => String(t).trim()).filter(Boolean))];
+    next.snykReportUrl = String(next.snykReportUrl ?? '').trim();
+    if (next.snykReportUrl && !/^https:\/\//i.test(next.snykReportUrl)) {
+      throw new Error('The Snyk report link must start with https://.');
+    }
     settings.set('monitoring.config', next);
     this.schedule();
     bus.publish('monitoring', { config: true });
@@ -336,6 +352,8 @@ export class MonitoringService {
       checkDependabot: config.checkDependabot,
       snykServer: useSnyk?.name,
       checkSnyk: config.checkSnyk,
+      snykTargets: config.snykTargets,
+      snykReportUrl: config.snykReportUrl,
     };
   }
 

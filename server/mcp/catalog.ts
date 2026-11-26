@@ -140,7 +140,7 @@ export const CATALOG: CatalogEntry[] = [
     id: 'snyk',
     title: 'Snyk reports (built-in, read-only)',
     description:
-      'Open vulnerabilities of your Snyk projects through the Snyk REST API (what the Snyk UI and Analytics show), per repository: finds the pipeline targets named after the repository (Acme_Billing_Api, Acme_Billing_Api_Code). Needs a Snyk API token (Account settings > Auth token, or a service account token) or a Snyk CLI OAuth token.',
+      'Open vulnerabilities of your Snyk projects through the Snyk REST API (what the Snyk UI and Analytics show): per repository (finds the pipeline targets named after it, e.g. Acme_Billing_Api and Acme_Billing_Api_Code) or for a list of project targets, like the Analytics "Issues detail" report. Needs a Snyk API token (Account settings > Auth token, or a service account token) or a Snyk CLI OAuth token.',
     signIn: 'keys',
     transport: 'stdio',
     command: 'node',

@@ -62,6 +62,8 @@ export interface MonitoringConfig {
   enabled: boolean;
   checkDependabot?: boolean;
   checkSnyk?: boolean;
+  snykTargets?: string[];
+  snykReportUrl?: string;
   serviceRepos?: Record<string, string>;
 }
 
@@ -147,6 +149,7 @@ export interface ReportRecord {
 
 export interface Overview {
   config: MonitoringConfig | null;
+  defaults?: Pick<MonitoringConfig, 'snykTargets' | 'snykReportUrl'>;
   datadogServer: string | null;
   nextRunAt: number | null;
   latest: ReportRecord | null;
@@ -347,7 +350,17 @@ function InstructionsEditor({ onClose }: { onClose: () => void }) {
   );
 }
 
-function Setup({ initial, onSaved, onCancel }: { initial?: MonitoringConfig; onSaved: () => void; onCancel?: () => void }) {
+function Setup({
+  initial,
+  defaults,
+  onSaved,
+  onCancel,
+}: {
+  initial?: MonitoringConfig;
+  defaults?: Overview['defaults'];
+  onSaved: () => void;
+  onCancel?: () => void;
+}) {
   const [catalog, setCatalog] = useState<Catalog>();
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string>();
@@ -363,6 +376,8 @@ function Setup({ initial, onSaved, onCancel }: { initial?: MonitoringConfig; onS
   const [enabled, setEnabled] = useState(initial?.enabled ?? true);
   const [checkDependabot, setCheckDependabot] = useState(initial?.checkDependabot ?? true);
   const [checkSnyk, setCheckSnyk] = useState(initial?.checkSnyk ?? true);
+  const [snykTargets, setSnykTargets] = useState((initial?.snykTargets ?? defaults?.snykTargets ?? []).join(', '));
+  const [snykReportUrl, setSnykReportUrl] = useState(initial?.snykReportUrl ?? defaults?.snykReportUrl ?? '');
   const [serviceRepos, setServiceRepos] = useState<Record<string, string>>(initial?.serviceRepos ?? {});
   const mcp = useLoad<McpStatus[]>('/api/mcp');
   const hasSnyk = (mcp.data ?? []).some((s) => s.catalogId === 'snyk' && s.enabled);
@@ -406,6 +421,11 @@ function Setup({ initial, onSaved, onCancel }: { initial?: MonitoringConfig; onS
         enabled,
         checkDependabot,
         checkSnyk,
+        snykTargets: snykTargets
+          .split(/[,\n]/)
+          .map((t) => t.trim())
+          .filter(Boolean),
+        snykReportUrl: snykReportUrl.trim(),
         serviceRepos: Object.fromEntries(Object.entries(serviceRepos).filter(([s]) => services.includes(s))),
       });
       onSaved();
@@ -552,6 +572,25 @@ function Setup({ initial, onSaved, onCancel }: { initial?: MonitoringConfig; onS
               </div>
             </div>
           </div>
+          {checkSnyk && (
+            <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
+              <Field label="Snyk project targets" hint="Comma-separated, like the Project target filter of the Snyk Issues detail report. Empty = the targets named after each service repository.">
+                <Input value={snykTargets} placeholder="Acme_Billing_Api, Acme_Billing_Api_Code" onChange={(e) => setSnykTargets(e.target.value)} />
+              </Field>
+              <Field label="Snyk report link" hint="Linked from the monitoring report so you can open the full Snyk report.">
+                <div className="flex items-center gap-2">
+                  <Input value={snykReportUrl} placeholder="https://app.snyk.io/org/.../analytics/reports/issues-detail?..." onChange={(e) => setSnykReportUrl(e.target.value)} />
+                  {/^https:\/\//i.test(snykReportUrl.trim()) && (
+                    <Button variant="outline" size="sm" asChild>
+                      <a href={snykReportUrl.trim()} target="_blank" rel="noreferrer" className="no-underline hover:no-underline">
+                        Open <ExternalLinkIcon />
+                      </a>
+                    </Button>
+                  )}
+                </div>
+              </Field>
+            </div>
+          )}
           {services.length > 0 && (checkDependabot || checkSnyk) && (
             <Field
               label="GitHub repository per service"
@@ -1330,7 +1369,9 @@ export function MonitoringPage({ reportId, navigate }: { reportId?: string; navi
     );
   }
   if (!config || editing) {
-    return <Setup initial={config ?? undefined} onSaved={() => (setEditing(false), reload())} onCancel={config ? () => setEditing(false) : undefined} />;
+    return (
+      <Setup initial={config ?? undefined} defaults={overview.data.defaults} onSaved={() => (setEditing(false), reload())} onCancel={config ? () => setEditing(false) : undefined} />
+    );
   }
   if (editingInstructions) {
     return <InstructionsEditor onClose={() => setEditingInstructions(false)} />;

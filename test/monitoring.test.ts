@@ -146,7 +146,7 @@ describe('dependencies and security', () => {
     expect(vulnTotals(report)).toEqual({ critical: 1, high: 2, medium: 0, low: 0 });
     const md = toMarkdown(report, meta);
     expect(md).toContain('### Dependabot pull requests (1 ready of 2)');
-    expect(md).toContain('| critical | Deserialization | Newtonsoft.Json@12.0.1 | 13.0.1 | #9 |');
+    expect(md).toContain('| critical | Deserialization |  | Newtonsoft.Json@12.0.1 | 13.0.1 | #9 |');
     expect(md.indexOf('#9')).toBeLessThan(md.indexOf('#7'));
   });
 
@@ -196,6 +196,17 @@ describe('dependencies and security', () => {
     const off = monitoringPrompt({ ...base, checkDependabot: false, checkSnyk: false });
     expect(off).not.toContain('Dependabot');
     expect(off).toContain('6. Call `submit_report`');
+    const report = monitoringPrompt({
+      ...base,
+      checkDependabot: false,
+      checkSnyk: true,
+      snykServer: 'snyk',
+      snykTargets: ['Acme_Billing_Api', 'Acme_Billing_Api_Code'],
+      snykReportUrl: 'https://app.snyk.io/org/acme/analytics/reports/issues-detail',
+    });
+    expect(report).toContain('call `report_issues` once with targets ["Acme_Billing_Api","Acme_Billing_Api_Code"]');
+    expect(report).not.toContain('repo_vulnerabilities');
+    expect(report).toContain('link to the full Snyk report: https://app.snyk.io/org/acme/analytics/reports/issues-detail');
   });
 
   it('renders edited instructions with variables and blocks', () => {

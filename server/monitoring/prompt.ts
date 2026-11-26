@@ -14,6 +14,8 @@ export interface MonitoringPromptInput {
   checkDependabot: boolean;
   snykServer?: string;
   checkSnyk: boolean;
+  snykTargets?: string[];
+  snykReportUrl?: string;
 }
 
 const iso = (d: Date): string => d.toISOString().replace('.000Z', 'Z');
@@ -31,6 +33,8 @@ export const PROMPT_VARIABLES: Record<string, string> = {
   githubOrgs: 'GitHub organizations, comma-separated',
   databases: 'One "  - `server` (kind, env X)" line per database MCP server (empty when none)',
   snykServer: 'Snyk MCP server name (empty when unavailable)',
+  snykTargets: 'Snyk project targets of the daily Snyk report, as a JSON array (empty when Snyk is read per repository)',
+  snykReportUrl: 'Link to the Snyk report the team checks daily (empty when none)',
   serviceRepos: '"service = owner/repo" pairs separated by "; " (empty when none)',
   servicesWithoutRepo: 'Services without a configured repository, comma-separated',
   checkDependabot: 'Dependabot check enabled',
@@ -89,7 +93,11 @@ Steps (call \`report_progress\` of the \`orchestrator\` MCP server at the start 
 {{/if}}
 {{#if checkSnyk}}
 {{#if snykServer}}
-   - Snyk: with \`{{snykServer}}\` call \`repo_vulnerabilities\` per repository (min_severity "medium"); it finds the Snyk targets named after the repository (e.g. Acme_Billing_Api and Acme_Billing_Api_Code). Report one vulnerabilities entry per Snyk project with its counts, last test date, link and the critical/high issues (package, version, fixedIn, link). When an open Dependabot PR upgrades the vulnerable package to a fixing version, set dependabotPr on the issue. Snyk is optional: if its calls fail (token, permissions, no project found), do not retry more than once, skip it and say so in one sentence in securitySummary; never let Snyk stop the monitoring.
+{{#if snykTargets}}
+   - Snyk: with \`{{snykServer}}\` call \`report_issues\` once with targets {{snykTargets}} (min_severity "high"); it returns the open issues of the Snyk "Issues detail" report filtered by these project targets. Report one vulnerabilities entry per Snyk project with its target, counts, last test date, link and the critical/high issues (id, CVE, CWE, risk score, exploit maturity, product, package, version, fixedIn, introduced, link); set service and repository when the target matches a monitored service repository (a target is the repository name with dots replaced by underscores, plus "_Code" for Snyk Code: Acme_Billing_Api and Acme_Billing_Api_Code are acme/Acme.Billing.Api). List the targets it returns as missing in securitySummary. When an open Dependabot PR upgrades the vulnerable package to a fixing version, set dependabotPr on the issue.{{#if snykReportUrl}} End securitySummary with a link to the full Snyk report: {{snykReportUrl}}{{/if}} Snyk is optional: if its calls fail (token, permissions), do not retry more than once, skip it and say so in one sentence in securitySummary; never let Snyk stop the monitoring.
+{{else}}
+   - Snyk: with \`{{snykServer}}\` call \`repo_vulnerabilities\` per repository (min_severity "medium"); it finds the Snyk targets named after the repository (e.g. Acme_Billing_Api and Acme_Billing_Api_Code). Report one vulnerabilities entry per Snyk project with its counts, last test date, link and the critical/high issues (package, version, fixedIn, link). When an open Dependabot PR upgrades the vulnerable package to a fixing version, set dependabotPr on the issue.{{#if snykReportUrl}} End securitySummary with a link to the full Snyk report: {{snykReportUrl}}{{/if}} Snyk is optional: if its calls fail (token, permissions, no project found), do not retry more than once, skip it and say so in one sentence in securitySummary; never let Snyk stop the monitoring.
+{{/if}}
 {{else}}
    - Snyk: no "Snyk reports" server is available; skip it and say so in one sentence in securitySummary.
 {{/if}}
@@ -152,6 +160,8 @@ export function promptVariables(i: MonitoringPromptInput): Vars {
     servicesWithoutRepo: i.services.filter((s) => !i.serviceRepos[s]).join(', '),
     checkDependabot: i.checkDependabot,
     checkSnyk: i.checkSnyk,
+    snykTargets: i.snykTargets?.length ? JSON.stringify(i.snykTargets) : '',
+    snykReportUrl: i.snykReportUrl ?? '',
     checkSecurity: i.checkDependabot || i.checkSnyk,
   };
 }
@@ -175,6 +185,8 @@ export function validateInstructions(template: string): void {
     checkDependabot: on,
     snykServer: on ? 'snyk' : undefined,
     checkSnyk: on,
+    snykTargets: on ? ['Target', 'Target_Code'] : [],
+    snykReportUrl: on ? 'https://app.snyk.io/org/x/analytics' : '',
   });
   renderTemplate(template, promptVariables(sample(true)));
   renderTemplate(template, promptVariables(sample(false)));
