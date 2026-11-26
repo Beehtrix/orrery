@@ -62,7 +62,7 @@ import {
   testerPrompt,
   writeHandoffPrompt,
 } from './prompts.js';
-import { deleteLive, saveRunImage } from './live.js';
+import { copyRunImages, deleteLive, saveRunImage } from './live.js';
 import { escapeHtml, testPageComment } from './testPage.js';
 import { ACTIVE, type ChatMessage, type ImplementMode, Run, type RunKind, type RunMeta, type RunSnapshot, type RunStatus, StoppedError } from './run.js';
 import { type SessionNode, type TreeFlow, type TreeRun, buildTree, needsDescription, nestsUnderParent, workItemMeta } from './tree.js';
@@ -448,6 +448,7 @@ export class RunManager {
       cwd: run.meta.cwd,
       agent: opts.agent,
       model: run.meta.model,
+      effort: run.meta.effort,
       servers: run.meta.servers.filter((s) => upstream.config(s)?.enabled),
       aliases: run.meta.aliases,
       token: issueToken({ runId: run.id, servers: run.meta.servers }),
@@ -470,6 +471,12 @@ export class RunManager {
     });
     run.sessions.add(session);
     await session.start();
+    // Shown in the message box: what the engine runs with when no choice was made.
+    if ((session.model && !run.meta.model) || (session.effort && !run.meta.effort)) {
+      run.meta.model ??= session.model;
+      run.meta.effort ??= session.effort;
+      run.emit();
+    }
     return session;
   }
 
@@ -480,7 +487,7 @@ export class RunManager {
         workdir: run.meta.cwd,
         branch: pushes ? run.meta.branch : undefined,
         readOnly,
-        noPush: !pushes,
+        noPush: !pushes && run.kind !== 'chat',
         level: permissionLevel(),
         scratch: [...new Set(['/tmp', os.tmpdir()])],
       },
@@ -544,18 +551,23 @@ export class RunManager {
       }
     } finally {
       if (run.kind !== 'chat' || run.stopped) {
-        for (const s of run.sessions) {
-          s.dispose();
-        }
-        run.sessions.clear();
-        run.chatSession = undefined;
-        revokeRunTokens(run.id);
-        this.unregister.get(run.id)?.();
-        this.unregister.delete(run.id);
+        this.release(run);
       }
       this.save(run);
       await onEnd?.().catch((e) => console.warn(`[run ${run.id}] ${errorMessage(e)}`));
     }
+  }
+
+  /** Ends the run's engine sessions and revokes their tokens. */
+  private release(run: Run): void {
+    for (const s of run.sessions) {
+      s.dispose();
+    }
+    run.sessions.clear();
+    run.chatSession = undefined;
+    revokeRunTokens(run.id);
+    this.unregister.get(run.id)?.();
+    this.unregister.delete(run.id);
   }
 
   private withPreamble(run: Run, instructions: string | undefined, text: string): string {
@@ -564,11 +576,11 @@ export class RunManager {
 
   // ---------- Investigate chat ----------
 
-  createChat(input: { message: string; images?: ImageInput[]; servers?: string[]; environment?: string; engine?: EngineId; model?: string }): Run {
+  createChat(input: { message: string; images?: ImageInput[]; servers?: string[]; environment?: string; engine?: EngineId; model?: string; effort?: string }): Run {
     const engine = input.engine ?? this.engineSettings().default;
     const servers = input.servers?.length ? input.servers : this.defaultServers(input.environment);
     const title = (input.message || 'Image').replace(/\s+/g, ' ').slice(0, 80);
-    const run = this.create('chat', title, { engine, servers, environment: input.environment, model: input.model, aliases: this.aliases() });
+    const run = this.create('chat', title, { engine, servers, environment: input.environment, model: input.model, effort: input.effort, aliases: this.aliases() });
     void this.chatSend(run, input.message, input.images);
     return run;
   }
@@ -592,9 +604,21 @@ export class RunManager {
         .map((c) => ({ name: run.meta.aliases?.[c!.name] ?? c!.name, envTag: c!.envTag, readOnly: c!.readOnly, title: c!.title, catalogId: c!.catalogId }));
       const instructions = chatInstructions(servers, run.meta.environment);
       let prompt = text;
+      if (run.chatSession && run.pendingSettings) {
+        const live =
+          run.pendingSettings === 'model' &&
+          (await run.chatSession.configure?.({ model: run.meta.model, effort: run.meta.effort }).catch((e) => {
+            console.warn(`[run ${run.id}] Could not switch the model in the session: ${errorMessage(e)}`);
+            return false;
+          }));
+        if (!live) {
+          this.release(run);
+        }
+      }
+      run.pendingSettings = undefined;
       if (!run.chatSession) {
         const history = run.transcript.length > 1 ? run.historyText() : '';
-        run.chatSession = await this.openSession(run, { instructions, readOnly: true });
+        run.chatSession = await this.openSession(run, { instructions });
         const withHistory = history ? `Conversation so far (for context):\n${history}\n\nNew message:\n${text}` : text;
         prompt = this.withPreamble(run, instructions, withHistory);
       }
@@ -603,6 +627,65 @@ export class RunManager {
         run.setStatus('idle');
       }
     });
+  }
+
+  /** Changes the model, effort, MCP servers or environment of a chat; they apply from the next message. */
+  configureChat(run: Run, change: Partial<Pick<RunMeta, 'model' | 'effort' | 'servers' | 'environment'>>): void {
+    if (run.kind !== 'chat') {
+      throw new Error('Only chats can change these settings');
+    }
+    const m = run.meta;
+    const differs = (k: keyof typeof change): boolean => k in change && JSON.stringify(change[k]) !== JSON.stringify(m[k]);
+    // A session gets its MCP servers and instructions when it starts.
+    if (differs('servers') || differs('environment')) {
+      run.pendingSettings = 'restart';
+    } else if ((differs('model') || differs('effort')) && run.pendingSettings !== 'restart') {
+      run.pendingSettings = 'model';
+    }
+    Object.assign(m, change);
+    this.save(run);
+    run.emit();
+  }
+
+  /** Checkpoints sit before each user message of a chat; returns the position of the one sent at `ts`. */
+  private checkpoint(run: Run, ts: number): number {
+    if (run.kind !== 'chat') {
+      throw new Error('Only chats have checkpoints');
+    }
+    const at = run.transcript.findIndex((m) => m.role === 'user' && m.ts === ts);
+    if (at < 0) {
+      throw new Error('That message is no longer in the chat');
+    }
+    return at;
+  }
+
+  /** Back to before the user message sent at `ts`: the rest goes, and the next message starts a new engine session with the remaining history. */
+  restore(run: Run, ts: number): void {
+    const at = this.checkpoint(run, ts);
+    if (ACTIVE.includes(run.status)) {
+      throw new Error('Stop the chat before restoring a checkpoint');
+    }
+    this.release(run);
+    run.truncate(at);
+    this.save(run);
+    bus.publish('run', { snapshot: run.snapshot(), reset: true });
+  }
+
+  /** A new chat with the conversation before the user message sent at `ts`; the sessions tree shows it under this one. */
+  fork(parent: Run, ts: number): Run {
+    const at = this.checkpoint(parent, ts);
+    const m = parent.meta;
+    const title = `${parent.title.replace(/ \(fork\)$/, '').slice(0, 73)} (fork)`;
+    const run = this.create('chat', title, { engine: m.engine, servers: m.servers, aliases: m.aliases, environment: m.environment, model: m.model, effort: m.effort, forkOf: parent.id });
+    run.transcript = parent.transcript.slice(0, at).map((msg) => ({ ...msg }));
+    copyRunImages(
+      parent.id,
+      run.id,
+      run.transcript.flatMap((msg) => msg.images ?? []),
+    );
+    run.setStatus('idle');
+    this.save(run);
+    return run;
   }
 
   // ---------- Work items ----------

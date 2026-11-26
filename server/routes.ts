@@ -11,7 +11,7 @@ import { AUTOMATION_TEMPLATES, type Automation, scheduler } from './automations.
 import { config } from './config.js';
 import { all } from './db.js';
 import { deployTaskEnv, releases } from './deploy/releases.js';
-import { chooseModel, engineModels, lastModels } from './engine/models.js';
+import { chooseEffort, chooseModel, effortAfterSwitch, engineModels, lastModels } from './engine/models.js';
 import { ACP_AGENTS, acpApiKeySecret } from './engine/agents.js';
 import { API_PRESETS, apiKeySecret } from './engine/openai.js';
 import { codingAgent, engineSettings, isAcpEngine, listEngines, parseEngineId } from './engine/registry.js';
@@ -32,7 +32,7 @@ import { type ImageInput, permissionLevel, runs } from './runs/manager.js';
 import { browserFrame, IMAGE_TYPES, listBrowserFrames, readConsole, runImage } from './runs/live.js';
 import { PERMISSION_LEVELS, type PermissionLevel } from './runs/permission.js';
 import type { TestEnvironment } from './runs/prompts.js';
-import type { ImplementMode } from './runs/run.js';
+import type { ImplementMode, RunMeta } from './runs/run.js';
 import { type AcpAgentId, type ApiConnection, type TrackerArea, type EngineSettings, type RepoConfig, defaults, secrets, settings } from './settings.js';
 import type { FieldUpdate } from './trackers/types.js';
 import {
@@ -635,13 +635,16 @@ export function registerRoutes(app: FastifyInstance): void {
   });
 
   app.post('/api/chat', { bodyLimit: WITH_IMAGES_LIMIT }, async (req) => {
-    const b = body<{ message: string; images?: unknown; servers?: string[]; environment?: string; engine?: EngineId; model?: string }>(req);
+    const b = body<{ message: string; images?: unknown; servers?: string[]; environment?: string; engine?: EngineId; model?: string; effort?: string }>(req);
     const pasted = images(b.images);
     let engine: EngineId | undefined;
     let model: string | undefined;
+    let effort: string | undefined;
     try {
       engine = parseEngineId(b.engine);
-      model = chooseModel('chat', b.model, engine ?? engineSettings().default);
+      const chosen = engine ?? engineSettings().default;
+      model = chooseModel('chat', b.model, chosen);
+      effort = isAcpEngine(chosen) ? chooseEffort(model, b.effort, chosen) : undefined;
     } catch (e) {
       throw new HttpError(400, errorMessage(e));
     }
@@ -652,6 +655,7 @@ export function registerRoutes(app: FastifyInstance): void {
       environment: ['dev', 'stg', 'prd', 'local'].includes(b.environment ?? '') ? b.environment : undefined,
       engine,
       model,
+      effort,
     });
     return run.snapshot();
   });
@@ -687,6 +691,67 @@ export function registerRoutes(app: FastifyInstance): void {
     const b = body<{ text: string; images?: unknown }>(req);
     const pasted = images(b.images);
     void runs.send(run, messageText(b.text, 'text', pasted.length > 0), pasted);
+    return run.snapshot();
+  });
+
+  app.post('/api/runs/:id/restore', async (req) => {
+    const run = runs.get(param(req, 'id'));
+    if (!run) {
+      throw new HttpError(404, 'Run not found');
+    }
+    try {
+      runs.restore(run, Number(body<{ ts?: unknown }>(req).ts));
+    } catch (e) {
+      throw new HttpError(400, errorMessage(e));
+    }
+    return { snapshot: run.snapshot(), transcript: run.transcript };
+  });
+
+  app.post('/api/runs/:id/fork', async (req) => {
+    const run = runs.get(param(req, 'id'));
+    if (!run) {
+      throw new HttpError(404, 'Run not found');
+    }
+    try {
+      return runs.fork(run, Number(body<{ ts?: unknown }>(req).ts)).snapshot();
+    } catch (e) {
+      throw new HttpError(400, errorMessage(e));
+    }
+  });
+
+  /** Model, reasoning effort, MCP servers and environment of a chat, from its next message on. */
+  app.post('/api/runs/:id/settings', async (req) => {
+    const run = runs.get(param(req, 'id'));
+    if (!run) {
+      throw new HttpError(404, 'Run not found');
+    }
+    const b = body<{ model?: unknown; effort?: unknown; servers?: unknown; environment?: unknown }>(req);
+    const change: Partial<Pick<RunMeta, 'model' | 'effort' | 'servers' | 'environment'>> = {};
+    try {
+      const engine = run.meta.engine ?? engineSettings().default;
+      if ((b.model !== undefined || b.effort !== undefined) && !isAcpEngine(engine)) {
+        throw new Error('Only agent chats can change their model here');
+      }
+      if (b.model !== undefined) {
+        change.model = chooseModel('chat', b.model, engine);
+        change.effort = effortAfterSwitch(change.model, run.meta.effort, engine);
+      }
+      if (b.effort !== undefined) {
+        change.effort = chooseEffort('model' in change ? change.model : run.meta.model, b.effort, engine);
+      }
+      if (b.servers !== undefined) {
+        if (!Array.isArray(b.servers)) {
+          throw new Error('servers must be a list of MCP server names');
+        }
+        change.servers = [...new Set(b.servers.filter((s): s is string => typeof s === 'string' && !!upstream.config(s)))];
+      }
+      if (b.environment !== undefined) {
+        change.environment = typeof b.environment === 'string' && ['dev', 'stg', 'prd', 'local'].includes(b.environment) ? b.environment : undefined;
+      }
+      runs.configureChat(run, change);
+    } catch (e) {
+      throw new HttpError(400, errorMessage(e));
+    }
     return run.snapshot();
   });
 

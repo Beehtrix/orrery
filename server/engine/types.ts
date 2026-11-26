@@ -51,6 +51,8 @@ export interface EngineSessionOptions {
   /** Custom agent (from ~/.copilot/agents) to start the session with. */
   agent?: string;
   model?: string;
+  /** Reasoning effort level, for models that have one. */
+  effort?: string;
   /** Gateway servers the session may use. */
   servers: string[];
   /** Name under which a server is shown to the agent (server -> alias). */
@@ -74,7 +76,12 @@ export interface PromptImage {
 }
 
 export interface EngineSession {
+  /** Model and reasoning effort in use once started, when the engine reports them. */
+  readonly model?: string;
+  readonly effort?: string;
   start(): Promise<void>;
+  /** Changes the model or reasoning effort without a new session, when the engine can. */
+  configure?(change: { model?: string; effort?: string }): Promise<boolean>;
   prompt(text: string, images?: PromptImage[]): Promise<string>;
   cancel(): Promise<void>;
   dispose(): void;

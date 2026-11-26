@@ -10,9 +10,11 @@ interface ModelInfo {
   name: string;
   description?: string;
   price?: string;
+  efforts?: string[];
+  defaultEffort?: string;
 }
 
-interface ModelsView {
+export interface ModelsView {
   models: ModelInfo[];
   defaultId?: string;
   configured: string | null;
@@ -63,9 +65,16 @@ export interface ModelChoice {
   error?: string;
   /** The list could not be loaded at all: hide the picker. */
   unavailable: boolean;
+  /** Reasoning effort; empty when the model has none. */
+  effort: string;
+  setEffort: (effort: string) => void;
+  efforts?: string[];
+  defaultEffort?: string;
 }
 
-/** The model to use for a purpose on an engine ('' = default engine, null = not known yet), defaulting to the last one picked for it. */
+const effortKey = (purpose: ModelPurpose): string => `orrery:effort:${purpose}`;
+
+/** The model to use for a purpose on an engine ('' = default engine, null = not known yet), defaulting to the last one picked for it; the effort follows what the model offers. */
 export function useModelChoice(
   purpose: ModelPurpose,
   engine: string | null = "",
@@ -73,6 +82,9 @@ export function useModelChoice(
   const [view, setView] = useState<ModelsView>();
   const [error, setError] = useState<string>();
   const [model, setModel] = useState("");
+  const [picked, setPicked] = useState(
+    () => localStorage.getItem(effortKey(purpose)) ?? "",
+  );
   useEffect(() => {
     let cancelled = false;
     setView(undefined);
@@ -98,6 +110,7 @@ export function useModelChoice(
       cancelled = true;
     };
   }, [purpose, engine]);
+  const info = view?.models.find((m) => m.id === model);
   return {
     model,
     setModel,
@@ -105,6 +118,15 @@ export function useModelChoice(
     defaultId: view?.defaultId,
     error,
     unavailable: !view && !!error,
+    effort: info?.efforts?.includes(picked)
+      ? picked
+      : (info?.defaultEffort ?? ""),
+    setEffort: (effort) => {
+      setPicked(effort);
+      localStorage.setItem(effortKey(purpose), effort);
+    },
+    efforts: info?.efforts,
+    defaultEffort: info?.defaultEffort,
   };
 }
 
@@ -129,6 +151,74 @@ export function useCodingModelChoice(): ModelChoice {
   );
 }
 
+/** The models of an engine ('' = default engine), once loaded. */
+export function useModels(engine = ""): ModelsView | undefined {
+  const [view, setView] = useState<ModelsView>();
+  useEffect(() => {
+    let cancelled = false;
+    loadModels(engine)
+      .then((v) => !cancelled && setView(v))
+      .catch(() => undefined);
+    return () => {
+      cancelled = true;
+    };
+  }, [engine]);
+  return view;
+}
+
+/** Display name of a model, once the list is loaded. */
+export function useModelName(id?: string, engine = ""): string | undefined {
+  const view = useModels(engine);
+  return id && (view?.models.find((m) => m.id === id)?.name ?? id);
+}
+
+const EFFORT_LABELS: Record<string, string> = {
+  none: "No reasoning",
+  minimal: "Minimal",
+  low: "Low",
+  medium: "Medium",
+  high: "High",
+  xhigh: "Extra High",
+  max: "Max",
+};
+
+export const effortLabel = (effort: string): string =>
+  EFFORT_LABELS[effort] ?? effort;
+
+export function EffortSelect({
+  choice,
+  className,
+  variant,
+}: {
+  choice: ModelChoice;
+  className?: string;
+  variant?: "default" | "ghost";
+}) {
+  const { effort, setEffort, efforts, defaultEffort } = choice;
+  if (!efforts?.length) {
+    return null;
+  }
+  return (
+    <NativeSelect
+      className={className}
+      variant={variant}
+      value={effort}
+      title="Reasoning effort: higher thinks longer and costs more"
+      aria-label="Reasoning effort"
+      onChange={(e) => setEffort(e.target.value)}
+      onKeyDown={(e) => e.stopPropagation()}
+    >
+      {efforts.map((e) => (
+        <option key={e} value={e}>
+          {effortLabel(e)}
+          {e === defaultEffort ? "  (default)" : ""}
+        </option>
+      ))}
+    </NativeSelect>
+  );
+}
+
+
 const PRICE: Record<string, string> = {
   low: "$",
   medium: "$$",
@@ -140,16 +230,19 @@ export function ModelSelect({
   choice,
   className,
   size,
+  variant,
 }: {
   choice: ModelChoice;
   className?: string;
   size?: "sm" | "default";
+  variant?: "default" | "ghost";
 }) {
   const { model, setModel, models, defaultId, error } = choice;
   return (
     <NativeSelect
       className={className}
       size={size}
+      variant={variant}
       value={model}
       disabled={!models?.length}
       title={error ?? models?.find((m) => m.id === model)?.description}

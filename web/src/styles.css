@@ -420,7 +420,7 @@
     @apply flex min-w-0 flex-1 flex-col;
   }
   .new-chat {
-    @apply mx-auto my-12 flex w-full max-w-3xl flex-col gap-4 px-6;
+    @apply flex min-h-0 flex-1 flex-col;
   }
   .run-panel {
     @apply flex h-full min-h-0 flex-1 flex-col;
@@ -477,7 +477,10 @@
     @apply mt-3 text-xs;
   }
   .composer {
-    @apply flex items-end gap-2 border-t bg-background px-5 py-3;
+    @apply bg-background px-5 pt-2 pb-4;
+  }
+  .composer-box {
+    @apply mx-auto flex w-full max-w-4xl flex-col rounded-xl border bg-card shadow-xs transition-colors focus-within:border-ring;
   }
 
   /* Markdown */

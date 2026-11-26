@@ -3,7 +3,7 @@ import { ACTIVE, type RunKind, type RunMeta, type RunStatus } from './run.js';
 
 export type TreeRunMeta = Pick<
   RunMeta,
-  'workItemId' | 'workItemUrl' | 'workItemTitle' | 'workItemType' | 'workItemParent' | 'areaName' | 'automationId' | 'monitoringReportId' | 'archived'
+  'workItemId' | 'workItemUrl' | 'workItemTitle' | 'workItemType' | 'workItemParent' | 'areaName' | 'automationId' | 'monitoringReportId' | 'archived' | 'forkOf'
 >;
 
 export interface TreeRun {
@@ -35,6 +35,8 @@ export interface SessionLeaf {
   status: RunStatus;
   updatedAt: number;
   archived?: boolean;
+  /** Chats forked from this one. */
+  forks?: SessionLeaf[];
 }
 
 export interface SessionNode {
@@ -97,18 +99,28 @@ function workItemRunLabel(run: TreeRun): string {
   return run.title.split(/\s*(?:AB)?#\d+/)[0].replace(/:$/, '').trim() || KIND_LABELS[run.kind];
 }
 
+/** A session and its forks, all the way down. */
+const family = (l: SessionLeaf): SessionLeaf[] => [l, ...(l.forks ?? []).flatMap(family)];
+const latest = (l: SessionLeaf): number => Math.max(...family(l).map((f) => f.updatedAt));
+
+function sortLeaves(list: SessionLeaf[]): void {
+  list.sort((a, b) => latest(b) - latest(a));
+  list.forEach((l) => l.forks && sortLeaves(l.forks));
+}
+
 function rollUp(n: SessionNode): void {
   n.children.forEach(rollUp);
-  n.runs.sort((a, b) => b.updatedAt - a.updatedAt);
+  sortLeaves(n.runs);
   // Groups keep their fixed order; work items and automations go newest first.
   if (!n.children.some((c) => c.type === 'group')) {
     n.children.sort((a, b) => b.updatedAt - a.updatedAt);
   }
   const busy = (s: RunStatus): boolean => ACTIVE.includes(s) && s !== 'needsInput';
-  n.updatedAt = Math.max(0, ...n.runs.map((r) => r.updatedAt), ...n.children.map((c) => c.updatedAt));
-  n.waiting = n.runs.filter((r) => r.status === 'needsInput').length + n.children.reduce((s, c) => s + c.waiting, 0);
-  n.active = n.runs.filter((r) => busy(r.status)).length + n.children.reduce((s, c) => s + c.active, 0);
-  const all = [...n.runs.map((r) => !!r.archived), ...n.children.map((c) => c.archived)];
+  const runs = n.runs.flatMap(family);
+  n.updatedAt = Math.max(0, ...runs.map((r) => r.updatedAt), ...n.children.map((c) => c.updatedAt));
+  n.waiting = runs.filter((r) => r.status === 'needsInput').length + n.children.reduce((s, c) => s + c.waiting, 0);
+  n.active = runs.filter((r) => busy(r.status)).length + n.children.reduce((s, c) => s + c.active, 0);
+  const all = [...runs.map((r) => !!r.archived), ...n.children.map((c) => c.archived)];
   n.archived = all.length > 0 && all.every(Boolean);
 }
 
@@ -145,19 +157,36 @@ export function buildTree(runs: TreeRun[], ctx: { flows: TreeFlow[]; automations
   };
   const homeOf = (run: TreeRun): number | undefined => (run.meta.workItemId && run.kind !== 'subtask' ? (storyOf(run.meta.workItemId) ?? run.meta.workItemId) : undefined);
 
-  // A story goes to Older as a whole, other sessions one by one; running or waiting ones never do.
+  // A fork sits under the session it came from while that one is listed.
+  const byId = new Map(runs.map((r) => [r.id, r]));
+  const parentOf = (r: TreeRun): TreeRun | undefined => (r.meta.forkOf ? byId.get(r.meta.forkOf) : undefined);
+  const rootOf = (r: TreeRun): TreeRun => {
+    const seen = new Set<string>();
+    let root = r;
+    for (let p = parentOf(root); p && !seen.has(p.id); p = parentOf(root)) {
+      seen.add(root.id);
+      root = p;
+    }
+    return root;
+  };
+
+  // A story goes to Older as a whole, a session with its forks, other sessions one by one; running or waiting ones never do.
   const oldBefore = (ctx.now ?? Date.now()) - OLD_DAYS * 86_400_000;
   const touched = (r: TreeRun): number => (ACTIVE.includes(r.status) ? Infinity : (r.touchedAt ?? r.updatedAt));
   const storyTouched = new Map<number, number>();
+  const familyTouched = new Map<string, number>();
   for (const r of runs) {
-    const home = homeOf(r);
+    const root = rootOf(r);
+    const home = homeOf(root);
     if (home) {
       storyTouched.set(home, Math.max(storyTouched.get(home) ?? 0, touched(r)));
     }
+    familyTouched.set(root.id, Math.max(familyTouched.get(root.id) ?? 0, touched(r)));
   }
   const isOld = (r: TreeRun): boolean => {
-    const home = homeOf(r);
-    return (home ? storyTouched.get(home)! : touched(r)) < oldBefore;
+    const root = rootOf(r);
+    const home = homeOf(root);
+    return (home ? storyTouched.get(home)! : familyTouched.get(root.id)!) < oldBefore;
   };
 
   const groups = (list: TreeRun[], prefix: string): SessionNode[] => {
@@ -181,10 +210,13 @@ export function buildTree(runs: TreeRun[], ctx: { flows: TreeFlow[]; automations
       return n;
     };
     const byAutomation = new Map<string, SessionNode>();
+    const forks: TreeRun[] = [];
     for (const run of list) {
       const m = run.meta;
       const home = homeOf(run);
-      if (run.kind === 'subtask') {
+      if (parentOf(run)) {
+        forks.push(run);
+      } else if (run.kind === 'subtask') {
         // Mostly started for the whole sprint at once: one list, not one entry under every story.
         tasking.runs.push(leaf(run, (m.workItemId && info.get(m.workItemId)?.title) || run.title));
       } else if (home) {
@@ -208,7 +240,27 @@ export function buildTree(runs: TreeRun[], ctx: { flows: TreeFlow[]; automations
         other.runs.push(leaf(run, run.title));
       }
     }
-    return [workItems, tasking, chats, monitoring, automations, other];
+    const result = [workItems, tasking, chats, monitoring, automations, other];
+    const leafOf = new Map<string, SessionLeaf>();
+    const collect = (n: SessionNode): void => {
+      n.runs.forEach((l) => leafOf.set(l.id, l));
+      n.children.forEach(collect);
+    };
+    result.forEach(collect);
+    const forkLeaves = forks.map((run) => {
+      const l = leaf(run, run.title);
+      leafOf.set(run.id, l);
+      return { run, l };
+    });
+    for (const { run, l } of forkLeaves) {
+      const parent = leafOf.get(parentOf(run)!.id);
+      if (parent) {
+        (parent.forks ??= []).push(l);
+      } else {
+        (run.kind === 'chat' ? chats : other).runs.push(l);
+      }
+    }
+    return result;
   };
 
   const filled = (g: SessionNode): boolean => g.runs.length > 0 || g.children.length > 0;

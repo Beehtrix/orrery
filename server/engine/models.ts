@@ -13,6 +13,9 @@ export interface ModelInfo {
   description?: string;
   /** Copilot price category: low, medium, high, very_high. */
   price?: string;
+  /** Reasoning effort levels; none when the model has no such setting. */
+  efforts?: string[];
+  defaultEffort?: string;
 }
 
 export type ModelPurpose = 'implement' | 'chat';
@@ -23,10 +26,12 @@ interface ModelCache {
   fetchedAt: number;
 }
 
-const cacheKey = (engine: string): string => `engine.models.${engine}`;
+// v2: models carry their reasoning effort levels.
+const cacheKey = (engine: string): string => `engine.models.v2.${engine}`;
 const LAST_KEY = 'engine.lastModels';
 const MAX_AGE_MS = 12 * 3600_000;
 const MODEL_ID = /^[A-Za-z0-9][\w.:/-]{0,99}$/;
+const EFFORTS = ['none', 'minimal', 'low', 'medium', 'high', 'xhigh', 'max'];
 const inflight = new Map<string, Promise<ModelCache>>();
 
 /** Starts a throwaway ACP session (no prompt, no MCP servers) to read the models the agent offers. */
@@ -52,6 +57,13 @@ async function fetchAcpModels(id: AcpAgentId): Promise<ModelInfo[] & { defaultId
       price: typeof m._meta?.copilotPriceCategory === 'string' ? m._meta.copilotPriceCategory : undefined,
     }));
     models.defaultId = session.currentModelId;
+    for (const m of models) {
+      const effort = await session.effortsFor(m.id).catch(() => undefined);
+      if (effort) {
+        m.efforts = effort.levels;
+        m.defaultEffort = effort.current;
+      }
+    }
     return models;
   } finally {
     session.dispose();
@@ -115,4 +127,31 @@ export function chooseModel(purpose: ModelPurpose, model: unknown, engine = 'cop
   }
   settings.set(LAST_KEY, { ...lastModels(), [purpose]: model });
   return model;
+}
+
+/** A model of the engine's cached list; the engine default when none is given. */
+function modelInfo(model: string | undefined, engine: string): ModelInfo | undefined {
+  const cache = settings.get<ModelCache | null>(cacheKey(engine), null);
+  return cache?.models.find((m) => m.id === (model ?? cache.defaultId));
+}
+
+/** Validates a reasoning effort chosen in the UI against the levels of the model (the engine default when none is given). */
+export function chooseEffort(model: string | undefined, effort: unknown, engine = 'copilot'): string | undefined {
+  if (effort === undefined || effort === null || effort === '') {
+    return undefined;
+  }
+  const info = modelInfo(model, engine);
+  if (typeof effort !== 'string' || !EFFORTS.includes(effort) || (info && !info.efforts?.includes(effort))) {
+    throw new Error(`${info?.name ?? 'The model'} has no reasoning effort "${String(effort).slice(0, 20)}".`);
+  }
+  return effort;
+}
+
+/** The effort after switching to a model: the current one when the model offers it, else the model's default. */
+export function effortAfterSwitch(model: string | undefined, current: string | undefined, engine = 'copilot'): string | undefined {
+  const info = modelInfo(model, engine);
+  if (!info) {
+    return current;
+  }
+  return current && info.efforts?.includes(current) ? current : info.defaultEffort;
 }

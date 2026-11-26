@@ -12,7 +12,7 @@ const TYPES = ['image/png', 'image/jpeg', 'image/gif', 'image/webp'];
 const MAX_IMAGES = 5;
 const MAX_BYTES = 5 * 1024 * 1024;
 
-function read(file: File): Promise<PastedImage> {
+function read(file: Blob): Promise<PastedImage> {
   return new Promise((resolve, reject) => {
     const reader = new FileReader();
     reader.onload = () => {
@@ -63,8 +63,25 @@ export function usePastedImages() {
     },
     /** Payload for the API. */
     payload: () => (images.length ? images.map(({ mimeType, data }) => ({ mimeType, data })) : undefined),
+    /** Puts back images that were already sent, from their URLs. */
+    load: (urls: string[]) => {
+      setError(undefined);
+      void Promise.all(
+        urls.slice(0, MAX_IMAGES).map(async (u) => {
+          const res = await fetch(u);
+          if (!res.ok) {
+            throw new Error('Could not load an image of the message');
+          }
+          return read(await res.blob());
+        }),
+      )
+        .then(setImages)
+        .catch((err: Error) => setError(err.message));
+    },
   };
 }
+
+export type PastedImages = ReturnType<typeof usePastedImages>;
 
 export function PastedImageStrip({ images, onRemove }: { images: PastedImage[]; onRemove: (i: number) => void }) {
   if (!images.length) {

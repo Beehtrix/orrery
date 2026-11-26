@@ -43,6 +43,8 @@ export interface RunMeta {
   servers: string[];
   aliases?: Record<string, string>;
   model?: string;
+  /** Reasoning effort of the model. */
+  effort?: string;
   agent?: string;
   cwd: string;
   environment?: string;
@@ -57,6 +59,8 @@ export interface RunMeta {
   workItemParent?: { id: number; title?: string; type?: string; url?: string };
   /** Hidden from the sessions tree until archived runs are shown. */
   archived?: boolean;
+  /** Chat this one was forked from; the sessions tree shows it under that chat. */
+  forkOf?: string;
   /** When the user last wrote; chats quiet for days fold away in the tree. */
   lastUserAt?: number;
   /** Subtask run started by sprint pre-tasking: no human in the loop. */
@@ -136,6 +140,8 @@ export class Run {
   updatedAt = Date.now();
   /** Chat runs keep their engine session between turns. */
   chatSession?: EngineSession;
+  /** Chat settings changed since the session started: switch the model in it, or start a new one (MCP servers). */
+  pendingSettings?: 'model' | 'restart';
   readonly sessions = new Set<EngineSession>();
   private replyResolver?: (message: UserMessage) => void;
   private queued: UserMessage[] = [];
@@ -257,6 +263,15 @@ export class Run {
   takeQueued(): UserMessage | undefined {
     const all = this.queued.splice(0);
     return all.length ? { text: all.map((m) => m.text).join('\n\n'), images: all.flatMap((m) => m.images) } : undefined;
+  }
+
+  /** Drops the messages from `at` on; only between turns. */
+  truncate(at: number): void {
+    this.transcript = this.transcript.slice(0, at);
+    this.streamingIndex = -1;
+    this.toolIndex.clear();
+    this.changed.clear();
+    this.emit();
   }
 
   async askPermission(text: string): Promise<boolean> {
