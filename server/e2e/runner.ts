@@ -42,6 +42,21 @@ const fileSlug = (s: string): string =>
     .replace(/^-+|-+$/g, '')
     .slice(0, 40) || 'step';
 
+const UNTRUSTED_CERT = /ERR_CERT_|CERT_AUTHORITY|UNABLE_TO_(GET_ISSUER|VERIFY_LEAF)|SELF_SIGNED_CERT|unable to verify the first certificate/i;
+
+/** Adds what to do to errors people hit on internal sites. */
+export function explainError(message: string, type: Step['type'], ignoreHttpsErrors: boolean): string {
+  if (!UNTRUSTED_CERT.test(message)) {
+    return message;
+  }
+  const hint =
+    type === 'browser' && !ignoreHttpsErrors
+      ? 'The site uses a certificate the browser does not trust (often an internal certificate authority). Turn on "Accept invalid HTTPS certificates" in the test settings (click Start on the canvas).'
+      : 'The site uses a certificate that is not trusted here (often an internal certificate authority). Add the CA certificate to the Orrery container (NODE_EXTRA_CA_CERTS) or call the service over http.';
+
+  return `${message}\n\n${hint}`;
+}
+
 class E2eRunner {
   private readonly active = new Map<string, Active>();
 
@@ -338,7 +353,7 @@ class E2eRunner {
           result.extracted = ctx.secure(extracted);
         }
       } catch (e) {
-        result.error = ctx.secure(errorMessage(e));
+        result.error = ctx.secure(explainError(errorMessage(e), step.type, test.settings.browser.ignoreHttpsErrors));
         if (step.type === 'browser') {
           ctx.browser.takeLogs().forEach((l) => result.logs.push(ctx.secure(l)));
         }

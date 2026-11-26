@@ -6,7 +6,7 @@ import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { openDb } from '../server/db';
 import { parseCurl, shellWords } from '../server/e2e/curl';
 import { toHtml, toJunit, toMarkdown, toZip } from '../server/e2e/report';
-import { e2eRunner } from '../server/e2e/runner';
+import { e2eRunner, explainError } from '../server/e2e/runner';
 import { withRecords } from '../server/e2e/steps';
 import { environmentValues, getRun, listEnvironments, listRuns, listTests, saveEnvironments, saveTest, setEnvironmentSecret } from '../server/e2e/store';
 import { coerce, evaluate, extractValue, getPath, maskSecrets, render } from '../server/e2e/template';
@@ -151,6 +151,14 @@ describe('parseCurl', () => {
 
   it('rejects anything else', () => {
     expect(() => parseCurl('wget http://x')).toThrow(/starts with curl/);
+  });
+});
+
+describe('explainError', () => {
+  it('tells how to get past an untrusted certificate', () => {
+    expect(explainError('page.goto: net::ERR_CERT_AUTHORITY_INVALID at https://x', 'browser', false)).toMatch(/Accept invalid HTTPS certificates/);
+    expect(explainError('GET x failed: UNABLE_TO_GET_ISSUER_CERT_LOCALLY', 'http', false)).toMatch(/NODE_EXTRA_CA_CERTS/);
+    expect(explainError('No response within 30s', 'http', false)).toBe('No response within 30s');
   });
 });
 
