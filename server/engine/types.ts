@@ -1,3 +1,5 @@
+import type { AppToolHost } from '../app-api/tools.js';
+
 export type SessionEvent =
   | { kind: 'message'; text: string }
   | { kind: 'thought'; text: string }
@@ -17,6 +19,8 @@ export interface BridgeHandlers {
   reportStatus(status: { summary: string; pullRequestUrl?: string; outcome?: TestOutcome; pageUrl?: string; findings?: TestFinding[] }): void;
   reportProgress(progress: { summary: string; done?: number; total?: number }): void;
   submitReport?(report: unknown): void;
+  /** Chats only: the app's own features as tools (app_features, app_call, app_open_page...). */
+  app?: AppToolHost;
 }
 
 export type TestOutcome = 'passed' | 'failed' | 'partial' | 'blocked';

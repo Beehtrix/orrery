@@ -66,6 +66,14 @@ export function InvestigatePage({
   const available = (servers.data ?? []).filter((s) => s.enabled);
   const chosen = selected ?? available.map((s) => s.name);
 
+  // The chat agent opens app pages (app_open_page) for the person looking at that chat.
+  useEvents('chat.navigate', (e) => {
+    const d = e.data as { runId?: string; path?: string };
+    if (runId && d.runId === runId && typeof d.path === 'string' && d.path.startsWith('/')) {
+      navigate(d.path);
+    }
+  });
+
   const start = async (): Promise<void> => {
     setBusy(true);
     setError(undefined);

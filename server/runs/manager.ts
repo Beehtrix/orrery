@@ -20,6 +20,7 @@ import {
 import { isOpenState, refOf, branchRef } from '../trackers/common.js';
 import { TRACKER_MCP, normalizeArea, trackerContext, trackerFor } from '../trackers/index.js';
 import type { FieldUpdate, TeamMember, Tracker, WorkItem, WorkItemSnapshot, WorkItemState, WorkItemViewKind } from '../trackers/types.js';
+import type { AppToolHost } from '../app-api/tools.js';
 import { config, paths } from '../config.js';
 import { all, one, run as dbRun } from '../db.js';
 import { registerBridgeHandlers } from '../engine/bridge.js';
@@ -422,6 +423,7 @@ export class RunManager {
   }
 
   private async openSession(run: Run, opts: { agent?: string; readOnly?: boolean; instructions?: string } = {}): Promise<EngineSession> {
+    const app = run.kind === 'chat' ? this.appHost(run) : undefined;
     if (!this.unregister.has(run.id)) {
       this.unregister.set(
         run.id,
@@ -439,6 +441,7 @@ export class RunManager {
                   run.push('system', 'Monitoring report submitted.');
                 }
               : undefined,
+          app,
         }),
       );
     }
@@ -460,6 +463,7 @@ export class RunManager {
         },
         reportStatus: (s) => run.noteStatus(s),
         reportProgress: (p) => run.noteProgress(p.summary, p.done, p.total),
+        app,
       },
       onEvent: (e) => run.onSessionEvent(e),
       onPermission: (call) => this.onPermission(run, call, opts.readOnly ?? false),
@@ -501,6 +505,21 @@ export class RunManager {
       return false;
     }
     return this.ask(run, `Allow "${call.title ?? call.kind}"? (${reason})`, call.title ?? call.kind ?? 'tool', reason);
+  }
+
+  /** The app's own features for a chat: changes need the same approval as a critical command. */
+  private appHost(run: Run): AppToolHost {
+    return {
+      confirm: async (a) => {
+        const title = `${a.method} ${a.path}`;
+        if (permissionLevel() === 'autonomous') {
+          run.push('system', `${a.destructive ? 'Denied' : 'Allowed'} in autonomous mode: app action ${title}`);
+          return !a.destructive;
+        }
+        return this.ask(run, `Allow the app action "${title}"? (${a.summary})`, title, a.summary);
+      },
+      open: (path) => bus.publish('chat.navigate', { runId: run.id, path }),
+    };
   }
 
   private async ask(run: Run, text: string, title: string, reason: string): Promise<boolean> {
