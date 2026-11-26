@@ -97,6 +97,10 @@ export interface RunMeta {
   workItemUrl?: string;
   workItemTitle?: string;
   workItemType?: string;
+  /** Story of a task run, so the sessions tree groups tasks under it. */
+  workItemParent?: { id: number; title?: string; type?: string; url?: string };
+  lastUserAt?: number;
+  endedAt?: number;
   archived?: boolean;
   repo?: string;
   branch?: string;

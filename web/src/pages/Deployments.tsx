@@ -71,7 +71,7 @@ interface LinkedPr {
   fromParent?: boolean;
 }
 
-interface ComponentState {
+export interface ComponentState {
   component: string;
   services: string[];
   dev?: string;
@@ -79,7 +79,7 @@ interface ComponentState {
   prd?: string;
 }
 
-interface Analysis {
+export interface Analysis {
   workItem: { id: number; title: string; type: string; parentId?: number };
   prs: LinkedPr[];
   taskTag?: string;

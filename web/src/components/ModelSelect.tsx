@@ -5,7 +5,7 @@ import type { SettingsView } from "../types";
 
 export type ModelPurpose = "implement" | "chat";
 
-interface ModelInfo {
+export interface ModelInfo {
   id: string;
   name: string;
   description?: string;

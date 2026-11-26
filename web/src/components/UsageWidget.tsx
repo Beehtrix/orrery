@@ -4,7 +4,7 @@ import { Button } from '@/components/ui/button';
 import { Spinner } from '@/components/ui/spinner';
 import { useLoad } from '../api';
 
-interface Totals {
+export interface Totals {
   calls: number;
   inputTokens: number;
   outputTokens: number;
@@ -16,7 +16,7 @@ interface Totals {
   costUsd: number;
 }
 
-interface UsageSummary {
+export interface UsageSummary {
   since: string;
   sessions: number;
   totals: Totals & { premiumRequestsUsd: number };

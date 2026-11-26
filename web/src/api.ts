@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
+import { isDemoMode } from './demo/mode';
 
 export class ApiError extends Error {
   constructor(
@@ -9,7 +10,13 @@ export class ApiError extends Error {
   }
 }
 
+const demoMode = isDemoMode();
+
 export async function api<T = unknown>(method: string, url: string, body?: unknown): Promise<T> {
+  if (demoMode) {
+    const { demoApi } = await import('./demo');
+    return demoApi<T>(method, url, body);
+  }
   const res = await fetch(url, {
     method,
     headers: body !== undefined ? { 'Content-Type': 'application/json' } : undefined,
@@ -32,6 +39,28 @@ export const post = <T,>(url: string, body: unknown = {}) => api<T>('POST', url,
 export const put = <T,>(url: string, body: unknown) => api<T>('PUT', url, body);
 export const del = <T,>(url: string) => api<T>('DELETE', url);
 
+/** Reads a non-JSON response (exports). */
+export async function getText(url: string): Promise<string> {
+  if (demoMode) {
+    const data = await api<unknown>('GET', url);
+    return typeof data === 'string' ? data : JSON.stringify(data, null, 2);
+  }
+  return (await fetch(url, { credentials: 'same-origin' })).text();
+}
+
+/** Downloads an export; in demo mode the file is built from the simulator so nothing is read from the server. */
+export async function download(url: string, fileName: string): Promise<void> {
+  if (!demoMode) {
+    window.location.href = url;
+    return;
+  }
+  const link = document.createElement('a');
+  link.href = URL.createObjectURL(new Blob([await getText(url)]));
+  link.download = fileName;
+  link.click();
+  setTimeout(() => URL.revokeObjectURL(link.href), 1000);
+}
+
 export interface AppEvent {
   topic: string;
   data: unknown;
@@ -41,8 +70,13 @@ type Listener = (e: AppEvent) => void;
 const listeners = new Set<Listener>();
 let source: EventSource | undefined;
 
+/** Delivers an event to the subscribers as if the server had sent it; demo mode's only event source. */
+export function publishLocal(e: AppEvent): void {
+  listeners.forEach((l) => l(e));
+}
+
 function ensureSource(): void {
-  if (source) {
+  if (source || demoMode) {
     return;
   }
   source = new EventSource('/api/events');

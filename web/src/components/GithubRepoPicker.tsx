@@ -11,7 +11,7 @@ import { cn } from '@/lib/utils';
 import { get, timeAgo } from '../api';
 import type { RepoConfig } from '../types';
 
-interface GithubRepo {
+export interface GithubRepo {
   fullName: string;
   name: string;
   owner: string;

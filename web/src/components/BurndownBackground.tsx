@@ -2,7 +2,7 @@ import { useEffect, useId } from 'react';
 import type { Iteration, SettingsView } from '../types';
 import { useLoad } from '../api';
 
-interface Burndown {
+export interface Burndown {
   sprint: Iteration | null;
   points: { date: string; remaining: number }[];
 }

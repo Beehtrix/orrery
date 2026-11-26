@@ -51,6 +51,15 @@ Agents reach the tracker through its MCP server (Azure DevOps, Atlassian, GitHub
 - **Azure**: device-code sign-in (`az login`), used by the Azure and Azure DevOps MCP servers, PostgreSQL with Entra ID, Azure Artifacts NuGet feeds and git for Azure Repos.
 - **AWS**: access keys or IAM Identity Center (SSO) with a device code. The app writes a dedicated `orrery` profile in its data volume, so the AWS CLI, the agents and the awslabs MCP servers (AWS API, CloudWatch, documentation) all use it.
 
+## Demo mode
+
+To show the app without accounts, VPN or real data, turn on **Settings > Advanced > Demo mode**. Every page is then served by a simulator in the browser (`web/src/demo`) with a fictitious team (Contoso, Northwind, the Payments Squad): agents stream their tool calls, monitoring reports run, flows advance, deployments get approved and RabbitMQ taps receive messages. Nothing is sent to the server, so no MCP server, Azure DevOps, GitHub or database is called and your data is left untouched.
+
+- A banner marks the demo and has a **Tour** menu that walks through the features; **Exit demo** (or the same switch) turns it off at any time.
+- The setting is stored in this browser only; reloading starts the simulation again from its initial state.
+
+When you add an endpoint the UI calls, add its simulated counterpart in `web/src/demo/fixtures` (`test/demo-router.test.ts` checks that each endpoint is simulated once).
+
 ## Requirements
 
 - Docker Desktop or Docker Engine (Linux containers), about 4 GB of RAM for the container.

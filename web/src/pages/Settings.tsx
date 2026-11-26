@@ -1,11 +1,13 @@
 import {
   BellIcon,
   BotIcon,
+  ChevronRightIcon,
   CircleAlertIcon,
   CpuIcon,
   DownloadIcon,
   ExternalLinkIcon,
   EyeIcon,
+  FlaskConicalIcon,
   FolderGitIcon,
   GitBranchIcon,
   GlobeIcon,
@@ -58,7 +60,17 @@ import {
   useNotificationPrefs,
 } from "@/lib/notifications";
 import { cn } from "@/lib/utils";
-import { del, get, post, put, timeAgo, useEvents, useLoad } from "../api";
+import {
+  del,
+  download,
+  get,
+  post,
+  put,
+  timeAgo,
+  useEvents,
+  useLoad,
+} from "../api";
+import { isDemoMode, setDemoMode } from "../demo/mode";
 import type { ReviewWatchView } from "../components/ReviewRequests";
 import { GithubRepoPicker } from "../components/GithubRepoPicker";
 import { AzureDevOpsAreaFields } from "../components/AreaEditor";
@@ -1345,7 +1357,43 @@ export function SettingsPage() {
       <DeploySettings />
       <ReviewWatchSettings />
       <NotificationSettings />
+      <AdvancedSettings />
     </div>
+  );
+}
+
+/** Collapsed by default: these options are rarely needed. Opens by itself in demo mode so the way out is in plain sight. */
+function AdvancedSettings() {
+  const demo = isDemoMode();
+  return (
+    <details open={demo} className="group rounded-xl border bg-card">
+      <summary className="flex cursor-pointer list-none items-center gap-2 px-6 py-4 text-sm font-medium text-muted-foreground select-none hover:text-foreground [&::-webkit-details-marker]:hidden">
+        <ChevronRightIcon className="size-4 transition-transform group-open:rotate-90" />{" "}
+        Advanced
+      </summary>
+      <div className="flex flex-col gap-3 border-t px-6 py-4">
+        <div className="flex items-start justify-between gap-6">
+          <div className="flex flex-col gap-1">
+            <span className="flex items-center gap-2 text-sm font-medium">
+              <FlaskConicalIcon className="size-4 text-violet-500" /> Demo mode
+              {demo && <Badge variant="info">on</Badge>}
+            </span>
+            <span className="text-sm text-muted-foreground">
+              Replaces every page with simulated data and agents to showcase the
+              features: monitoring reports, investigations, work items, flows,
+              deployments and more. Nothing is sent to your accounts, MCP
+              servers, Azure DevOps or GitHub, and your real data is left
+              untouched. Only this browser is affected; turn it off at any time.
+            </span>
+          </div>
+          <Switch
+            aria-label="Demo mode"
+            checked={demo}
+            onCheckedChange={(on) => setDemoMode(on)}
+          />
+        </div>
+      </div>
+    </details>
   );
 }
 
@@ -1963,7 +2011,7 @@ function PortalSettings() {
   );
 }
 
-interface DeployConfigView {
+export interface DeployConfigView {
   organization: string;
   project: string;
   repository: string;
@@ -2154,7 +2202,7 @@ function DeploySettings() {
   );
 }
 
-interface LibraryFile {
+export interface LibraryFile {
   path: string;
   kind: "agent" | "skill";
   name: string;
@@ -2291,7 +2339,9 @@ export function LibraryPage() {
             <Button
               variant="outline"
               disabled={!list.data?.length}
-              onClick={() => (window.location.href = "/api/library/export")}
+              onClick={() =>
+                void download("/api/library/export", "agents-and-skills.json")
+              }
               title="Download every agent and skill as one JSON file"
             >
               <DownloadIcon /> Export all
@@ -2370,7 +2420,10 @@ export function LibraryPage() {
                   disabled={!list.data?.some((f) => f.path === path)}
                   title="Download this file as an importable JSON export"
                   onClick={() =>
-                    (window.location.href = `/api/library/export?paths=${encodeURIComponent(path)}`)
+                    void download(
+                      `/api/library/export?paths=${encodeURIComponent(path)}`,
+                      `${path.split("/").pop() ?? "export"}.json`,
+                    )
                   }
                 >
                   <DownloadIcon /> Export
@@ -2418,7 +2471,7 @@ export function LibraryPage() {
   );
 }
 
-interface AuditRow {
+export interface AuditRow {
   id: number;
   ts: number;
   server: string;

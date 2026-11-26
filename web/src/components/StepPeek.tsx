@@ -25,7 +25,7 @@ export function StepPeek({ runId, title, status, detail, error, style }: StepPee
   const [snapshot, setSnapshot] = useState<RunSnapshot>();
   const [messages, setMessages] = useState<ChatMessage[]>([]);
   const [consoleTail, setConsoleTail] = useState('');
-  const [frame, setFrame] = useState<number>();
+  const [frame, setFrame] = useState<{ n: number; src?: string }>();
   const offset = useRef(0);
   const active = !!snapshot && !ENDED.includes(snapshot.status);
 
@@ -39,8 +39,8 @@ export function StepPeek({ runId, title, status, detail, error, style }: StepPee
         setMessages(d.transcript);
       })
       .catch(() => undefined);
-    get<{ n: number }[]>(`/api/runs/${runId}/browser`)
-      .then((frames) => setFrame(frames[frames.length - 1]?.n))
+    get<{ n: number; src?: string }[]>(`/api/runs/${runId}/browser`)
+      .then((frames) => setFrame(frames[frames.length - 1]))
       .catch(() => undefined);
   }, [runId]);
 
@@ -62,9 +62,9 @@ export function StepPeek({ runId, title, status, detail, error, style }: StepPee
   });
 
   useEvents('live.browser', (e) => {
-    const d = e.data as { id: string; frame: { n: number } };
+    const d = e.data as { id: string; frame: { n: number; src?: string } };
     if (d.id === runId) {
-      setFrame(d.frame.n);
+      setFrame(d.frame);
     }
   });
 
@@ -145,7 +145,7 @@ export function StepPeek({ runId, title, status, detail, error, style }: StepPee
           <pre className="m-0 max-h-28 overflow-hidden whitespace-pre-wrap break-words rounded bg-black p-2 font-mono text-[11px] leading-snug text-zinc-200">{consoleTail}</pre>
         </div>
       )}
-      {frame !== undefined && runId && <img src={`/api/runs/${runId}/browser/${frame}`} alt="The agent's browser now" className="max-h-40 w-full rounded border object-contain" />}
+      {frame !== undefined && runId && <img src={frame.src ?? `/api/runs/${runId}/browser/${frame.n}`} alt="The agent's browser now" className="max-h-40 w-full rounded border object-contain" />}
       {!runId && !detail && !error && <p className="text-muted-foreground">No agent works on this step.</p>}
       <span className="text-[10px] text-muted-foreground">Click the step for details.</span>
     </div>

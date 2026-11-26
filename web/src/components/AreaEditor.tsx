@@ -9,7 +9,7 @@ import { cn } from "@/lib/utils";
 import { useLoad } from "../api";
 import type { TrackerArea } from "../types";
 
-interface TeamOptions {
+export interface TeamOptions {
   project: string;
   team: string;
   areaPaths: string[];

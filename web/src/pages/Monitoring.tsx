@@ -41,7 +41,7 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { Textarea } from '@/components/ui/textarea';
 import { cn } from '@/lib/utils';
-import { del, get, post, put, timeAgo, useEvents, useLoad } from '../api';
+import { del, download, get, getText, post, put, timeAgo, useEvents, useLoad } from '../api';
 import { GithubOrgSelect, type GithubRepoOption, GithubRepoSelect } from '../components/GithubSelect';
 import { Markdown } from '../components/Markdown';
 import { RunPanel, StatusBadge } from '../components/RunPanel';
@@ -49,9 +49,9 @@ import { browserTimeZone, TimeZoneInput } from '../components/TimeZoneInput';
 import type { McpStatus, SettingsView } from '../types';
 import { type SecurityReport, SecuritySection } from './monitoring/Security';
 
-type Schedule = { type: 'daily'; time: string; weekdays: number[] } | { type: 'interval'; hours: number } | { type: 'manual' };
+export type Schedule = { type: 'daily'; time: string; weekdays: number[] } | { type: 'interval'; hours: number } | { type: 'manual' };
 
-interface MonitoringConfig {
+export interface MonitoringConfig {
   services: string[];
   envs: string[];
   schedule: Schedule;
@@ -65,13 +65,13 @@ interface MonitoringConfig {
   serviceRepos?: Record<string, string>;
 }
 
-interface Catalog {
+export interface Catalog {
   services: { name: string; envs: { env: string; count: number }[] }[];
   envs: { env: string; services: number }[];
   fetchedAt: number;
 }
 
-interface Issue {
+export interface Issue {
   server: string;
   state: string;
   error?: string;
@@ -80,7 +80,7 @@ interface Issue {
   optional?: boolean;
 }
 
-interface LogEntry {
+export interface LogEntry {
   timestamp?: string;
   service?: string;
   env?: string;
@@ -92,7 +92,7 @@ interface LogEntry {
   correlationUrl?: string;
 }
 
-interface Finding {
+export interface Finding {
   id: string;
   title: string;
   service: string;
@@ -115,7 +115,7 @@ interface Finding {
   fixRunId?: string;
 }
 
-interface Report extends SecurityReport {
+export interface Report extends SecurityReport {
   overallStatus: string;
   summary: string;
   services: { service: string; env: string; status: string; errorCount?: number; errorChange?: string; p95LatencyMs?: number; latencyChange?: string; notes?: string }[];
@@ -125,7 +125,7 @@ interface Report extends SecurityReport {
   recommendations: string[];
 }
 
-interface ReportRecord {
+export interface ReportRecord {
   id: string;
   createdAt: number;
   status: string;
@@ -145,7 +145,7 @@ interface ReportRecord {
   highVulns?: number;
 }
 
-interface Overview {
+export interface Overview {
   config: MonitoringConfig | null;
   datadogServer: string | null;
   nextRunAt: number | null;
@@ -231,7 +231,7 @@ function Stat({ icon, label, children }: { icon: ReactNode; label: string; child
   );
 }
 
-interface InstructionsView {
+export interface InstructionsView {
   template: string;
   custom: boolean;
   builtin: string;
@@ -749,10 +749,9 @@ function ActiveBanner({ rec, onChange }: { rec: ReportRecord; onChange: () => vo
 }
 
 async function copyForConfluence(id: string): Promise<string> {
-  const res = await fetch(`/api/monitoring/reports/${id}/export?format=html`);
-  const html = await res.text();
+  const html = await getText(`/api/monitoring/reports/${id}/export?format=html`);
   const body = /<body>([\s\S]*)<\/body>/.exec(html)?.[1] ?? html;
-  const md = await (await fetch(`/api/monitoring/reports/${id}/export?format=md`)).text();
+  const md = await getText(`/api/monitoring/reports/${id}/export?format=md`);
   if ('ClipboardItem' in window && navigator.clipboard?.write) {
     await navigator.clipboard.write([new ClipboardItem({ 'text/html': new Blob([body], { type: 'text/html' }), 'text/plain': new Blob([md], { type: 'text/plain' }) })]);
   } else {
@@ -1055,7 +1054,10 @@ function ReportView({ id, navigate }: { id: string; navigate: (p: string) => voi
                   <DropdownMenuLabel>Export report</DropdownMenuLabel>
                   <DropdownMenuSeparator />
                   {EXPORTS.map((x) => (
-                    <DropdownMenuItem key={x.format} onSelect={() => (window.location.href = `/api/monitoring/reports/${id}/export?format=${x.format}`)}>
+                    <DropdownMenuItem
+                      key={x.format}
+                      onSelect={() => void download(`/api/monitoring/reports/${id}/export?format=${x.format}`, `monitoring-${id}-${x.format}.${x.format === 'confluence' ? 'xml' : x.format.replace(/^.*-/, '')}`)}
+                    >
                       {x.label}
                     </DropdownMenuItem>
                   ))}

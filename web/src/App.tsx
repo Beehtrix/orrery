@@ -42,10 +42,12 @@ import { ReviewRequests, useReviewRequests } from "@/components/ReviewRequests";
 import { UsageWidget } from "@/components/UsageWidget";
 import { UpdateBanner } from "@/components/UpdateBanner";
 import { BurndownBackground } from "@/components/BurndownBackground";
+import { DemoBanner } from "@/components/DemoBanner";
 import { cn } from "@/lib/utils";
 import { useBrowserNotifications } from "@/lib/notifications";
 import { useTheme } from "@/theme";
 import { get, post, useEvents, useLoad } from "./api";
+import { isDemoMode } from "./demo/mode";
 import { AutomationsPage } from "./pages/Automations";
 import {
   AnnouncementDialog,
@@ -64,7 +66,7 @@ import { LoginPage, SetupPage, SignInsPage } from "./pages/Setup";
 import { WorkItemsPage } from "./pages/WorkItems";
 import type { McpStatus, RunSnapshot } from "./types";
 
-interface AuthState {
+export interface AuthState {
   passphraseSet: boolean;
   authenticated: boolean;
   setupCompleted: boolean;
@@ -434,6 +436,7 @@ function Shell() {
             <UsageWidget />
           </header>
           <UpdateBanner activeRuns={active} />
+          {isDemoMode() && <DemoBanner navigate={navigate} />}
           <main className="min-h-0 flex-1 overflow-auto">{page}</main>
         </div>
         {sessions.open && sessions.side === "right" && sessionsPanel}
