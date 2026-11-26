@@ -16,10 +16,11 @@ beforeAll(() => {
 const item = (number: number, login: string, extra: Partial<SearchItem> = {}): SearchItem => ({
   number,
   title: `PR ${number}`,
-  html_url: `https://github.com/acme/app/pull/${number}`,
-  created_at: 'd',
-  repository_url: 'https://api.github.com/repos/acme/app',
-  user: { login },
+  url: `https://github.com/acme/app/pull/${number}`,
+  createdAt: 'd',
+  isDraft: false,
+  repository: { nameWithOwner: 'acme/app' },
+  author: { login },
   ...extra,
 });
 
@@ -48,19 +49,32 @@ describe('team pull requests', () => {
     const authors = Array.from({ length: 25 }, (_, i) => `u${i}`);
     const queries = searchQueries({ teams: ['acme/raven', 'acme/owl', 'globex/x'], repos: [], includeDrafts: false }, authors);
     expect(queries).toHaveLength(2);
-    expect(queries[1]).toBe('is:pr is:open archived:false org:acme org:globex author:u20 author:u21 author:u22 author:u23 author:u24 draft:false');
+    expect(queries[1]).toBe('is:pr is:open archived:false org:acme org:globex author:u20 author:u21 author:u22 author:u23 author:u24 draft:false sort:created-desc');
     expect(queries[0]).not.toContain('review-requested');
     expect(searchQueries({ teams: ['acme/raven'], repos: [], includeDrafts: true }, [])).toEqual([]);
   });
 
   it('searches only the whitelisted repositories when there are some', () => {
     const queries = searchQueries({ teams: ['acme/raven'], repos: ['acme/app', 'globex/api'], includeDrafts: true }, ['bob']);
-    expect(queries).toEqual(['is:pr is:open archived:false repo:acme/app repo:globex/api author:bob']);
+    expect(queries).toEqual(['is:pr is:open archived:false repo:acme/app repo:globex/api author:bob sort:created-desc']);
+  });
+
+  it('marks who approved, by their latest review only', () => {
+    const reviews = (...nodes: [string, string | null][]) => ({ nodes: nodes.map(([state, login]) => ({ state, author: login ? { login } : null })) });
+    const prs = matchingPrs(
+      [
+        item(1, 'bob', { latestOpinionatedReviews: reviews(['APPROVED', 'Me'], ['CHANGES_REQUESTED', 'dave'], ['APPROVED', 'alice_acme'], ['DISMISSED', 'eve'], ['APPROVED', null]) }),
+        item(2, 'bob'),
+      ],
+      watchedAuthors([], members),
+      false,
+    );
+    expect(prs.map((p) => p.approvedBy)).toEqual([['Me', 'alice_acme'], []]);
   });
 
   it('keeps the watched authors with their teams, skips drafts', () => {
     // Given open pull requests from teammates, another author and a draft
-    const items = [item(1, 'Alice_acme'), item(2, 'eve'), item(3, 'carol'), item(4, 'alice_acme', { draft: true })];
+    const items = [item(1, 'Alice_acme'), item(2, 'eve'), item(3, 'carol'), item(4, 'alice_acme', { isDraft: true })];
 
     // When filtering them for alice and carol
     const prs = matchingPrs(items, watchedAuthors(['alice_acme', 'carol'], members), false);
@@ -73,7 +87,7 @@ describe('team pull requests', () => {
   });
 
   it('includes drafts on demand', () => {
-    const prs = matchingPrs([item(1, 'bob'), item(2, 'dave', { draft: true })], watchedAuthors([], members), true);
+    const prs = matchingPrs([item(1, 'bob'), item(2, 'dave', { isDraft: true })], watchedAuthors([], members), true);
     expect(prs.map((p) => [p.number, p.draft])).toEqual([
       [1, false],
       [2, true],

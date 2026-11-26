@@ -1,6 +1,7 @@
 import {
   BellIcon,
   BotIcon,
+  CheckIcon,
   ChevronRightIcon,
   CircleAlertIcon,
   CpuIcon,
@@ -73,6 +74,8 @@ import {
 } from "../api";
 import { isDemoMode, setDemoMode } from "../demo/mode";
 import {
+  approvedByMe,
+  approvers,
   ignorePrs,
   REVIEWS_SETTINGS,
   type ReviewPr,
@@ -1661,6 +1664,7 @@ function ReviewWatchSettings({ focus }: { focus: boolean }) {
             ) : (
               <ReviewPrTable
                 prs={d.prs}
+                me={d.me}
                 action={(p) => (
                   <Button
                     variant="ghost"
@@ -1686,6 +1690,7 @@ function ReviewWatchSettings({ focus }: { focus: boolean }) {
                 </summary>
                 <ReviewPrTable
                   prs={d.ignored}
+                  me={d.me}
                   action={(p) => (
                     <Button
                       variant="ghost"
@@ -1712,9 +1717,11 @@ function ReviewWatchSettings({ focus }: { focus: boolean }) {
 
 function ReviewPrTable({
   prs,
+  me,
   action,
 }: {
   prs: ReviewPr[];
+  me?: string;
   action: (p: ReviewPr) => ReactNode;
 }) {
   return (
@@ -1746,6 +1753,14 @@ function ReviewPrTable({
               {p.draft && (
                 <Badge variant="secondary" className="ml-2">
                   draft
+                </Badge>
+              )}
+              {p.approvedBy.length > 0 && (
+                <Badge
+                  variant={approvedByMe(p, me) ? "success" : "outline"}
+                  className="ml-2"
+                >
+                  <CheckIcon /> approved by {approvers(p, me).join(", ")}
                 </Badge>
               )}
             </TableCell>

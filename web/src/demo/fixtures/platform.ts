@@ -449,6 +449,7 @@ const reviews: ReviewWatchView = {
       author: login(PEOPLE[1]),
       createdAt: new Date(ago(3 * HOUR + 20 * MINUTE)).toISOString(),
       draft: false,
+      approvedBy: [login(PEOPLE[3])],
     },
     {
       teams: [`${GITHUB_ORG}/payments-squad`],
@@ -459,6 +460,7 @@ const reviews: ReviewWatchView = {
       author: login(PEOPLE[2]),
       createdAt: new Date(ago(26 * HOUR)).toISOString(),
       draft: false,
+      approvedBy: [ME_LOGIN],
     },
   ],
   ignored: [],

@@ -28,6 +28,8 @@ export interface ReviewPr {
   author: string;
   createdAt: string;
   draft: boolean;
+  /** Logins whose latest review approves it. */
+  approvedBy: string[];
 }
 
 interface ReviewWatchState {
@@ -39,16 +41,30 @@ interface ReviewWatchState {
   notified?: string[];
 }
 
-/** An item of GET /search/issues. */
+/** A pull request node of the GraphQL search. */
 export interface SearchItem {
   number: number;
   title: string;
-  html_url: string;
-  created_at: string;
-  draft?: boolean;
-  repository_url: string;
-  user?: { login?: string } | null;
+  url: string;
+  createdAt: string;
+  isDraft: boolean;
+  repository: { nameWithOwner: string };
+  author?: { login: string } | null;
+  latestOpinionatedReviews?: { nodes: { state: string; author?: { login: string } | null }[] } | null;
 }
+
+const SEARCH = `query($q: String!) {
+  search(query: $q, type: ISSUE, first: 100) {
+    nodes {
+      ... on PullRequest {
+        number title url createdAt isDraft
+        repository { nameWithOwner }
+        author { login }
+        latestOpinionatedReviews(first: 50) { nodes { state author { login } } }
+      }
+    }
+  }
+}`;
 
 const CONFIG_KEY = 'reviews';
 /** v2: searched by author; the old key held the team-review-requested results. */
@@ -85,7 +101,7 @@ export function searchQueries(c: Pick<ReviewWatchConfig, 'teams' | 'repos' | 'in
   const queries: string[] = [];
   for (let i = 0; i < authors.length; i += AUTHORS_PER_SEARCH) {
     const who = authors.slice(i, i + AUTHORS_PER_SEARCH).map((a) => `author:${a}`);
-    queries.push(['is:pr is:open archived:false', ...scope, ...who, ...(c.includeDrafts ? [] : ['draft:false'])].join(' '));
+    queries.push(['is:pr is:open archived:false', ...scope, ...who, ...(c.includeDrafts ? [] : ['draft:false']), 'sort:created-desc'].join(' '));
   }
   return queries;
 }
@@ -94,14 +110,15 @@ export function searchQueries(c: Pick<ReviewWatchConfig, 'teams' | 'repos' | 'in
 export function matchingPrs(items: SearchItem[], authors: Map<string, string[]>, includeDrafts: boolean): ReviewPr[] {
   return items
     .map((i) => ({
-      teams: authors.get(i.user?.login?.toLowerCase() ?? '') ?? [],
-      repo: i.repository_url.replace(/^.*\/repos\//, ''),
+      teams: authors.get(i.author?.login.toLowerCase() ?? '') ?? [],
+      repo: i.repository.nameWithOwner,
       number: i.number,
       title: i.title,
-      url: i.html_url,
-      author: i.user?.login ?? '',
-      createdAt: i.created_at,
-      draft: i.draft === true,
+      url: i.url,
+      author: i.author?.login ?? '',
+      createdAt: i.createdAt,
+      draft: i.isDraft,
+      approvedBy: (i.latestOpinionatedReviews?.nodes ?? []).flatMap((r) => (r.state === 'APPROVED' && r.author ? [r.author.login] : [])),
     }))
     .filter((p) => (includeDrafts || !p.draft) && authors.has(p.author.toLowerCase()));
 }
@@ -115,13 +132,15 @@ function cleanList(values: unknown, pattern: RegExp, what: string): string[] {
   return [...new Set(list)];
 }
 
-async function ghGet<T>(path: string): Promise<T> {
+async function gh<T>(path: string, body?: unknown): Promise<T> {
   const token = githubToken();
   if (!token) {
     throw new Error('Sign in to GitHub on the Sign-ins page first.');
   }
   const res = await fetch(`https://api.github.com${path}`, {
+    method: body === undefined ? 'GET' : 'POST',
     headers: { Authorization: `Bearer ${token}`, Accept: 'application/vnd.github+json', 'X-GitHub-Api-Version': '2022-11-28', 'User-Agent': 'orrery' },
+    body: body === undefined ? undefined : JSON.stringify(body),
     signal: AbortSignal.timeout(30_000),
   });
   if (!res.ok) {
@@ -130,15 +149,23 @@ async function ghGet<T>(path: string): Promise<T> {
   return (await res.json()) as T;
 }
 
+async function searchPrs(q: string): Promise<SearchItem[]> {
+  const r = await gh<{ data?: { search: { nodes: SearchItem[] } }; errors?: { message: string }[] }>('/graphql', { query: SEARCH, variables: { q } });
+  if (!r.data) {
+    throw new Error(`GitHub: ${r.errors?.map((e) => e.message).join('; ') ?? 'empty search response'}`);
+  }
+  return r.data.search.nodes;
+}
+
 /** Teams of the signed-in user, as org/team-slug. */
 export async function myTeams(): Promise<{ id: string; name: string }[]> {
-  const teams = await ghGet<{ name: string; slug: string; organization: { login: string } }[]>('/user/teams?per_page=100');
+  const teams = await gh<{ name: string; slug: string; organization: { login: string } }[]>('/user/teams?per_page=100');
   return teams.map((t) => ({ id: `${t.organization.login}/${t.slug}`, name: t.name })).sort((a, b) => a.name.localeCompare(b.name));
 }
 
 async function teamLogins(team: string): Promise<string[]> {
   const [org, slug] = team.split('/');
-  const members = await ghGet<{ login: string }[]>(`/orgs/${encodeURIComponent(org)}/teams/${encodeURIComponent(slug)}/members?per_page=100`);
+  const members = await gh<{ login: string }[]>(`/orgs/${encodeURIComponent(org)}/teams/${encodeURIComponent(slug)}/members?per_page=100`);
   return members.map((m) => m.login);
 }
 
@@ -189,7 +216,9 @@ export class ReviewWatchService {
   }
 
   view() {
-    const { lastCheckAt, lastError, me, prs } = this.state();
+    const { lastCheckAt, lastError, me, prs: saved } = this.state();
+    // Lists saved before approvals were tracked lack approvedBy until the next poll.
+    const prs = saved.map((p) => ({ ...p, approvedBy: p.approvedBy ?? [] }));
     const ignored = new Set(settings.get<string[]>(IGNORED_KEY, []));
     return { config: this.config(), lastCheckAt, lastError, me, prs: prs.filter((p) => !ignored.has(p.url)), ignored: prs.filter((p) => ignored.has(p.url)) };
   }
@@ -259,8 +288,7 @@ export class ReviewWatchService {
       const authors = watchedAuthors(c.authors, members, me);
       const found = new Map<string, ReviewPr>();
       for (const q of searchQueries(c, [...authors.keys()])) {
-        const res = await ghGet<{ items: SearchItem[] }>(`/search/issues?q=${encodeURIComponent(q)}&sort=created&order=desc&per_page=100`);
-        for (const p of matchingPrs(res.items, authors, c.includeDrafts)) {
+        for (const p of matchingPrs(await searchPrs(q), authors, c.includeDrafts)) {
           found.set(p.url, p);
         }
       }

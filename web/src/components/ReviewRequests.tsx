@@ -1,10 +1,10 @@
-import { EyeIcon, EyeOffIcon, GitPullRequestIcon, XIcon } from 'lucide-react';
+import { CheckIcon, CircleCheckIcon, EyeIcon, EyeOffIcon, GitPullRequestIcon, XIcon } from 'lucide-react';
 import { useState } from 'react';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { post, timeAgo, useEvents, useLoad } from '../api';
 
-export type ReviewPr = { teams: string[]; repo: string; number: number; title: string; url: string; author: string; createdAt: string; draft: boolean };
+export type ReviewPr = { teams: string[]; repo: string; number: number; title: string; url: string; author: string; createdAt: string; draft: boolean; approvedBy: string[] };
 
 export interface ReviewWatchView {
   config: { enabled: boolean; teams: string[]; authors: string[]; repos: string[]; includeDrafts: boolean; notify: boolean; panel: boolean };
@@ -17,6 +17,14 @@ export interface ReviewWatchView {
 }
 
 export const ignorePrs = (urls: string[], ignored = true) => post<ReviewWatchView>('/api/reviews/ignore', { urls, ignored });
+
+export const approvedByMe = (p: ReviewPr, me?: string): boolean => !!me && p.approvedBy.some((l) => l.toLowerCase() === me.toLowerCase());
+
+/** Logins of the approvers, you first as "you". */
+export const approvers = (p: ReviewPr, me?: string): string[] => [
+  ...(approvedByMe(p, me) ? ['you'] : []),
+  ...p.approvedBy.filter((l) => l.toLowerCase() !== me?.toLowerCase()),
+];
 
 /** Hash route of the Team pull requests card in Settings. */
 export const REVIEWS_SETTINGS = '/settings/reviews';
@@ -73,25 +81,38 @@ export function ReviewRequests({ view: d }: { view?: ReviewWatchView }) {
         </Badge>
       </div>
       <div className="min-h-0 overflow-auto px-1.5 pb-2">
-        {d.prs.map((p) => (
-          <div key={p.url} className="flex items-center gap-2 rounded-md px-2 py-1 hover:bg-accent" title={`${p.repo} #${p.number}: ${p.title}`}>
-            <GitPullRequestIcon className="size-3.5 shrink-0 text-muted-foreground" />
-            <div className="min-w-0 flex-1">
-              <div className="truncate text-sm">{p.title}</div>
-              <div className="truncate text-[11px] text-muted-foreground">
-                {p.author} · {p.repo.split('/')[1]} #{p.number} · {timeAgo(Date.parse(p.createdAt))}
+        {d.prs.map((p) => {
+          const mine = approvedByMe(p, d.me);
+          const approved = approvers(p, d.me);
+          return (
+            <div
+              key={p.url}
+              className="flex items-center gap-2 rounded-md px-2 py-1 hover:bg-accent"
+              title={`${p.repo} #${p.number}: ${p.title}${approved.length ? `\nApproved by ${approved.join(', ')}` : ''}`}
+            >
+              {mine ? <CircleCheckIcon className="size-3.5 shrink-0 text-emerald-500" /> : <GitPullRequestIcon className="size-3.5 shrink-0 text-muted-foreground" />}
+              <div className="min-w-0 flex-1">
+                <div className="truncate text-sm">{p.title}</div>
+                <div className="truncate text-[11px] text-muted-foreground">
+                  {approved.length > 0 && (
+                    <span className="font-medium text-emerald-600 dark:text-emerald-400">
+                      <CheckIcon className="inline size-3 align-[-2px]" /> {approved.join(', ')} ·{' '}
+                    </span>
+                  )}
+                  {p.author} · {p.repo.split('/')[1]} #{p.number} · {timeAgo(Date.parse(p.createdAt))}
+                </div>
               </div>
+              <Button size="xs" variant={mine ? 'outline' : 'default'} asChild>
+                <a href={p.url} target="_blank" rel="noreferrer">
+                  {mine ? 'Open' : 'Review'}
+                </a>
+              </Button>
+              <Button variant="ghost" size="xs" title="Ignore this pull request" aria-label={`Ignore ${p.repo} #${p.number}`} onClick={() => void ignorePrs([p.url])}>
+                <EyeOffIcon />
+              </Button>
             </div>
-            <Button size="xs" asChild>
-              <a href={p.url} target="_blank" rel="noreferrer">
-                Review
-              </a>
-            </Button>
-            <Button variant="ghost" size="xs" title="Ignore this pull request" aria-label={`Ignore ${p.repo} #${p.number}`} onClick={() => void ignorePrs([p.url])}>
-              <EyeOffIcon />
-            </Button>
-          </div>
-        ))}
+          );
+        })}
       </div>
     </section>
   );
