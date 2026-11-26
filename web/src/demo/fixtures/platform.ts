@@ -450,6 +450,8 @@ const reviews: ReviewWatchView = {
       createdAt: new Date(ago(3 * HOUR + 20 * MINUTE)).toISOString(),
       draft: false,
       approvedBy: [login(PEOPLE[3])],
+      copilot: { status: 'comments', unresolved: 2 },
+      checks: 'pending',
     },
     {
       teams: [`${GITHUB_ORG}/payments-squad`],
@@ -461,6 +463,8 @@ const reviews: ReviewWatchView = {
       createdAt: new Date(ago(26 * HOUR)).toISOString(),
       draft: false,
       approvedBy: [ME_LOGIN],
+      copilot: { status: 'ready', unresolved: 0 },
+      checks: 'success',
     },
   ],
   ignored: [],

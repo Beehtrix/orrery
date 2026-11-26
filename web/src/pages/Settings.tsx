@@ -84,6 +84,7 @@ import {
   approvedByMe,
   approvers,
   ignorePrs,
+  PrStatus,
   type ReviewPr,
   type ReviewWatchView,
 } from "../components/ReviewRequests";
@@ -1966,6 +1967,7 @@ function ReviewPrTable({
           <TableHead>Author</TableHead>
           <TableHead>Team</TableHead>
           <TableHead>Opened</TableHead>
+          <TableHead>Status</TableHead>
           <TableHead />
         </TableRow>
       </TableHeader>
@@ -2004,6 +2006,9 @@ function ReviewPrTable({
             </TableCell>
             <TableCell className="text-xs text-muted-foreground">
               {timeAgo(Date.parse(p.createdAt))}
+            </TableCell>
+            <TableCell>
+              <PrStatus p={p} />
             </TableCell>
             <TableCell className="text-right">{action(p)}</TableCell>
           </TableRow>

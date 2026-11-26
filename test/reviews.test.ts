@@ -3,7 +3,8 @@ import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { beforeAll, describe, expect, it } from 'vitest';
 import { openDb } from '../server/db.js';
-import { matchingPrs, reviews, searchQueries, type SearchItem, watchedAuthors } from '../server/reviews/service.js';
+import type { GqlContext } from '../server/flows/github.js';
+import { copilotReview, matchingPrs, pipelineStatus, reviews, searchQueries, type SearchItem, watchedAuthors } from '../server/reviews/service.js';
 import { settings } from '../server/settings.js';
 import { initVault } from '../server/vault.js';
 
@@ -70,6 +71,33 @@ describe('team pull requests', () => {
       false,
     );
     expect(prs.map((p) => p.approvedBy)).toEqual([['Me', 'alice_acme'], []]);
+  });
+
+  it('tells where the Copilot review stands', () => {
+    const COPILOT = 'copilot-pull-request-reviewer';
+    const thread = (login: string, isResolved: boolean) => ({ isResolved, comments: { nodes: [{ author: { login } }] } });
+    const reviewed = { latestReviews: { nodes: [{ author: { login: COPILOT } }] } };
+
+    expect(copilotReview(item(1, 'bob'))).toEqual({ status: 'not-started', unresolved: 0 });
+    const requested = item(2, 'bob', { reviewRequests: { nodes: [{ requestedReviewer: { login: COPILOT } }] } });
+    expect(copilotReview(requested)).toEqual({ status: 'in-progress', unresolved: 0 });
+    // Only its own unresolved threads count; a human's open thread does not hold the review back
+    const commented = item(3, 'bob', { ...reviewed, reviewThreads: { nodes: [thread(COPILOT, false), thread(COPILOT, true), thread('dave', false)] } });
+    expect(copilotReview(commented)).toEqual({ status: 'comments', unresolved: 1 });
+    expect(copilotReview(item(4, 'bob', { ...reviewed, reviewThreads: { nodes: [thread(COPILOT, true)] } }))).toEqual({ status: 'ready', unresolved: 0 });
+  });
+
+  it('sums up the pipeline from the latest run of each check', () => {
+    const run = (databaseId: number, name: string, status: string, conclusion: string | null): GqlContext => {
+      return { __typename: 'CheckRun', databaseId, name, status, conclusion, detailsUrl: null, checkSuite: null };
+    };
+    const checks = (...nodes: GqlContext[]) => item(1, 'bob', { commits: { nodes: [{ commit: { statusCheckRollup: { contexts: { nodes } } } }] } });
+
+    expect(pipelineStatus(item(1, 'bob'))).toBeNull();
+    expect(pipelineStatus(checks(run(1, 'build', 'COMPLETED', 'SUCCESS'), run(2, 'test', 'IN_PROGRESS', null)))).toBe('pending');
+    expect(pipelineStatus(checks(run(1, 'build', 'COMPLETED', 'SUCCESS'), run(2, 'test', 'COMPLETED', 'FAILURE')))).toBe('failure');
+    // A re-run that passed replaces the failed run
+    expect(pipelineStatus(checks(run(1, 'title', 'COMPLETED', 'FAILURE'), run(5, 'title', 'COMPLETED', 'SUCCESS')))).toBe('success');
   });
 
   it('keeps the watched authors with their teams, skips drafts', () => {

@@ -1,4 +1,5 @@
 import { bus, notify } from '../events.js';
+import { type GqlContext, checksState, latestChecks } from '../flows/github.js';
 import { settings } from '../settings.js';
 import { checkGithub, githubToken } from '../signin/signin.js';
 import { errorMessage } from '../util.js';
@@ -30,7 +31,13 @@ export interface ReviewPr {
   draft: boolean;
   /** Logins whose latest review approves it. */
   approvedBy: string[];
+  copilot: { status: CopilotStatus; unresolved: number };
+  /** Overall state of the latest commit's checks; null without checks. */
+  checks: 'success' | 'pending' | 'failure' | null;
 }
+
+/** in-progress: requested and not submitted yet; comments: reviewed, threads it opened still unresolved. */
+export type CopilotStatus = 'not-started' | 'in-progress' | 'comments' | 'ready';
 
 interface ReviewWatchState {
   lastCheckAt?: number;
@@ -51,20 +58,35 @@ export interface SearchItem {
   repository: { nameWithOwner: string };
   author?: { login: string } | null;
   latestOpinionatedReviews?: { nodes: { state: string; author?: { login: string } | null }[] } | null;
+  latestReviews?: { nodes: { author?: { login: string } | null }[] } | null;
+  reviewRequests?: { nodes: { requestedReviewer?: { login?: string } | null }[] } | null;
+  reviewThreads?: { nodes: { isResolved: boolean; comments: { nodes: { author?: { login: string } | null }[] } }[] } | null;
+  commits?: { nodes: { commit: { statusCheckRollup: { contexts: { nodes: GqlContext[] } } | null } }[] } | null;
 }
 
-const SEARCH = `query($q: String!) {
-  search(query: $q, type: ISSUE, first: 100) {
+/** Pages of 25: with reviews, threads and checks, 100 pull requests per page exceed GitHub's 10 s GraphQL timeout. */
+const SEARCH = `query($q: String!, $after: String) {
+  search(query: $q, type: ISSUE, first: 25, after: $after) {
+    pageInfo { hasNextPage endCursor }
     nodes {
       ... on PullRequest {
         number title url createdAt isDraft
         repository { nameWithOwner }
         author { login }
         latestOpinionatedReviews(first: 50) { nodes { state author { login } } }
+        latestReviews(first: 50) { nodes { author { login } } }
+        reviewRequests(first: 20) { nodes { requestedReviewer { ... on Bot { login } } } }
+        reviewThreads(first: 100) { nodes { isResolved comments(first: 1) { nodes { author { login } } } } }
+        commits(last: 1) { nodes { commit { statusCheckRollup { contexts(first: 60) { nodes {
+          __typename
+          ... on CheckRun { databaseId name status conclusion checkSuite { workflowRun { workflow { name } } } }
+          ... on StatusContext { context state }
+        } } } } } }
       }
     }
   }
 }`;
+const MAX_PAGES = 8;
 
 const CONFIG_KEY = 'reviews';
 /** v2: searched by author; the old key held the team-review-requested results. */
@@ -79,6 +101,23 @@ const TEAM = /^[\w.-]+\/[\w.-]+$/;
 const REPO = /^[\w.-]+\/[\w.-]+$/;
 const LOGIN = /^[\w-]+$/;
 const PR_URL = /^https:\/\/github\.com\/[\w.-]+\/[\w.-]+\/pull\/\d+$/;
+const isCopilot = (login?: string): boolean => /^copilot-pull-request-reviewer(\[bot\])?$/i.test(login ?? '');
+
+export function copilotReview(i: SearchItem): ReviewPr['copilot'] {
+  const unresolved = (i.reviewThreads?.nodes ?? []).filter((t) => !t.isResolved && isCopilot(t.comments.nodes[0]?.author?.login)).length;
+  if ((i.reviewRequests?.nodes ?? []).some((n) => isCopilot(n.requestedReviewer?.login))) {
+    return { status: 'in-progress', unresolved };
+  }
+  if (!unresolved && !(i.latestReviews?.nodes ?? []).some((r) => isCopilot(r.author?.login))) {
+    return { status: 'not-started', unresolved };
+  }
+  return { status: unresolved ? 'comments' : 'ready', unresolved };
+}
+
+export function pipelineStatus(i: SearchItem): ReviewPr['checks'] {
+  const state = checksState(latestChecks(i.commits?.nodes[0]?.commit.statusCheckRollup?.contexts.nodes ?? []));
+  return state === 'SUCCESS' ? 'success' : state === 'FAILURE' ? 'failure' : state === 'PENDING' ? 'pending' : null;
+}
 
 /** Lower-case logins of the watched authors with their teams: the listed authors, or every team member when none is listed; never you (you cannot approve your own). */
 export function watchedAuthors(authors: string[], members: Map<string, string[]>, me?: string): Map<string, string[]> {
@@ -119,6 +158,8 @@ export function matchingPrs(items: SearchItem[], authors: Map<string, string[]>,
       createdAt: i.createdAt,
       draft: i.isDraft,
       approvedBy: (i.latestOpinionatedReviews?.nodes ?? []).flatMap((r) => (r.state === 'APPROVED' && r.author ? [r.author.login] : [])),
+      copilot: copilotReview(i),
+      checks: pipelineStatus(i),
     }))
     .filter((p) => (includeDrafts || !p.draft) && authors.has(p.author.toLowerCase()));
 }
@@ -150,11 +191,21 @@ async function gh<T>(path: string, body?: unknown): Promise<T> {
 }
 
 async function searchPrs(q: string): Promise<SearchItem[]> {
-  const r = await gh<{ data?: { search: { nodes: SearchItem[] } }; errors?: { message: string }[] }>('/graphql', { query: SEARCH, variables: { q } });
-  if (!r.data) {
-    throw new Error(`GitHub: ${r.errors?.map((e) => e.message).join('; ') ?? 'empty search response'}`);
+  const items: SearchItem[] = [];
+  let after: string | null = null;
+  for (let page = 0; page < MAX_PAGES; page++) {
+    type Page = { data?: { search: { pageInfo: { hasNextPage: boolean; endCursor: string | null }; nodes: SearchItem[] } }; errors?: { message: string }[] };
+    const r: Page = await gh<Page>('/graphql', { query: SEARCH, variables: { q, after } });
+    if (!r.data) {
+      throw new Error(`GitHub: ${r.errors?.map((e) => e.message).join('; ') ?? 'empty search response'}`);
+    }
+    items.push(...r.data.search.nodes);
+    if (!r.data.search.pageInfo.hasNextPage) {
+      break;
+    }
+    after = r.data.search.pageInfo.endCursor;
   }
-  return r.data.search.nodes;
+  return items;
 }
 
 /** Teams of the signed-in user, as org/team-slug. */

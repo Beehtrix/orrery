@@ -1,10 +1,26 @@
-import { CheckIcon, CircleCheckIcon, EyeIcon, EyeOffIcon, GitPullRequestIcon, XIcon } from 'lucide-react';
+import { BotIcon, CheckIcon, CircleCheckIcon, EyeIcon, EyeOffIcon, GitPullRequestIcon, Loader2Icon, XIcon } from 'lucide-react';
 import { useState } from 'react';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
+import { cn } from '@/lib/utils';
 import { post, timeAgo, useEvents, useLoad } from '../api';
 
-export type ReviewPr = { teams: string[]; repo: string; number: number; title: string; url: string; author: string; createdAt: string; draft: boolean; approvedBy: string[] };
+type CopilotReview = { status: 'not-started' | 'in-progress' | 'comments' | 'ready'; unresolved: number };
+
+export type ReviewPr = {
+  teams: string[];
+  repo: string;
+  number: number;
+  title: string;
+  url: string;
+  author: string;
+  createdAt: string;
+  draft: boolean;
+  approvedBy: string[];
+  /** Absent on lists saved before they were tracked, until the next check. */
+  copilot?: CopilotReview;
+  checks?: 'success' | 'pending' | 'failure' | null;
+};
 
 export interface ReviewWatchView {
   config: { enabled: boolean; teams: string[]; authors: string[]; repos: string[]; includeDrafts: boolean; notify: boolean; panel: boolean };
@@ -29,6 +45,45 @@ export const approvers = (p: ReviewPr, me?: string): string[] => [
 /** Hash route of the Team pull requests card in Settings. */
 export const REVIEWS_SETTINGS = '/settings/reviews';
 const HINT_DISMISSED = 'orrery:reviews-hint-dismissed';
+
+const CHECKS = {
+  success: { label: 'Checks passed', className: 'bg-emerald-500' },
+  pending: { label: 'Checks running', className: 'animate-pulse bg-amber-400' },
+  failure: { label: 'Checks failed', className: 'bg-red-500' },
+};
+
+const COPILOT_CLASS: Record<CopilotReview['status'], string> = {
+  'not-started': 'text-muted-foreground/50',
+  'in-progress': 'text-sky-500',
+  comments: 'text-amber-500',
+  ready: 'text-emerald-500',
+};
+
+const copilotLabel = (c: CopilotReview): string =>
+  ({
+    'not-started': 'Copilot review not started',
+    'in-progress': 'Copilot is reviewing',
+    comments: `Copilot reviewed: ${c.unresolved} unresolved comment${c.unresolved === 1 ? '' : 's'}`,
+    ready: 'Copilot reviewed, all its comments resolved',
+  })[c.status];
+
+/** Pipeline dot and Copilot review state of a pull request. */
+export function PrStatus({ p }: { p: ReviewPr }) {
+  const checks = p.checks ? CHECKS[p.checks] : undefined;
+  const c = p.copilot;
+  return (
+    <span className="inline-flex items-center gap-1.5 align-[-2px]">
+      {checks && <span role="img" title={checks.label} aria-label={checks.label} className={cn('inline-block size-2 rounded-full', checks.className)} />}
+      {c && (
+        <span role="img" title={copilotLabel(c)} aria-label={copilotLabel(c)} className={cn('inline-flex items-center gap-0.5', COPILOT_CLASS[c.status])}>
+          {c.status === 'in-progress' ? <Loader2Icon className="size-3 animate-spin" /> : <BotIcon className="size-3" />}
+          {c.status === 'comments' && <span className="text-[10px] font-semibold">{c.unresolved}</span>}
+          {c.status === 'ready' && <CheckIcon className="size-3" />}
+        </span>
+      )}
+    </span>
+  );
+}
 
 /** Kept mounted in the shell, so the Sessions panel opens with the list ready. */
 export function useReviewRequests(): ReviewWatchView | undefined {
@@ -94,6 +149,7 @@ export function ReviewRequests({ view: d }: { view?: ReviewWatchView }) {
               <div className="min-w-0 flex-1">
                 <div className="truncate text-sm">{p.title}</div>
                 <div className="truncate text-[11px] text-muted-foreground">
+                  <PrStatus p={p} />{' '}
                   {approved.length > 0 && (
                     <span className="font-medium text-emerald-600 dark:text-emerald-400">
                       <CheckIcon className="inline size-3 align-[-2px]" /> {approved.join(', ')} ·{' '}
