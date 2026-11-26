@@ -1,4 +1,4 @@
-import type { E2eEnvironment, E2eMeta, E2eRun, E2eTest, RunSummary, Step, StepResult, TestSummary } from '../../pages/e2e/model';
+import type { E2eEnvironment, E2eMeta, E2eRun, E2eTest, PageElement, PageSnapshot, RunSummary, Step, StepResult, TestSummary } from '../../pages/e2e/model';
 import { DemoHttpError, route } from '../router';
 import { ago, emit, HOUR, MINUTE, newId, sleep } from '../util';
 import { STORIES, wiUrl } from '../world';
@@ -73,6 +73,18 @@ const runs: E2eRun[] = [];
 
 const durations = [420, 380, 90, 3100, 1500, 260, 140];
 
+const PAGE_ELEMENTS: PageElement[] = [
+  { tag: 'h1', kind: 'heading', text: 'Payment pay_9213', selector: 'main > h1' },
+  { tag: 'h2', kind: 'heading', text: 'Customer', selector: 'section:nth-of-type(1) > h2' },
+  { tag: 'dd', kind: 'text', text: 'Fabrikam Ltd', label: 'Name', context: 'Customer', selector: 'xpath=//*[normalize-space(.)="Name"]/following-sibling::*[1]' },
+  { tag: 'dd', kind: 'text', text: 'Ava Martin', label: 'Full name', context: 'Primary contact', selector: 'section:nth-of-type(2) > dl > dd:nth-of-type(1)' },
+  { tag: 'dd', kind: 'text', text: 'ava.martin@fabrikam.example', label: 'Email', context: 'Primary contact', selector: 'section:nth-of-type(2) > dl > dd:nth-of-type(2)' },
+  { tag: 'input', kind: 'field', text: '', value: '12.50', label: 'Refund amount', context: 'Refunds', selector: '#refund-amount' },
+  { tag: 'td', kind: 'text', text: 'Refund 12.50 EUR Settled', context: 'Refunds', selector: 'table > tbody > tr:nth-of-type(1) > td:nth-of-type(1)' },
+  { tag: 'button', kind: 'button', text: 'Refund', context: 'Refunds', selector: '[data-testid="refund"]' },
+  { tag: 'a', kind: 'link', text: 'Back to payments', selector: 'nav > a:nth-of-type(1)' },
+];
+
 function results(test: E2eTest, inputs: Record<string, string>): StepResult[] {
   const amount = inputs.amount ?? test.vars.find((v) => v.key === 'amount')?.value ?? '12.50';
 
@@ -97,6 +109,7 @@ function results(test: E2eTest, inputs: Record<string, string>): StepResult[] {
     extracted: Object.fromEntries(s.extract.map((x) => [x.name, x.name === 'token' ? '••••••' : 'rf_5531'])),
     artifacts: [],
     logs: s.retry ? ['Attempt 1 of 10 failed: 1 of 1 assertion(s) failed. Retrying in 3s.', 'Attempt 2 of 10 failed: 1 of 1 assertion(s) failed. Retrying in 3s.'] : [],
+    page: s.type === 'browser' ? { elements: PAGE_ELEMENTS.length, truncated: false } : undefined,
   }));
 }
 
@@ -229,6 +242,14 @@ route('GET', '/api/e2e/runs/:id', (req) => {
 
   return { ...r, active: r.status === 'running' };
 });
+route('GET', '/api/e2e/runs/:id/steps/:stepId/page', (): PageSnapshot => ({
+  url: 'https://payments.dev.contoso.example/payments/pay_9213',
+  title: 'Payment pay_9213',
+  capturedAt: Date.now(),
+  total: PAGE_ELEMENTS.length,
+  truncated: false,
+  elements: PAGE_ELEMENTS,
+}));
 route('GET', '/api/e2e/runs/:id/export', (req) => `End-to-end test report of ${req.params.id} (the real app exports HTML, Markdown, JUnit, JSON and a zip with screenshots).`);
 route('GET', '/api/e2e/environments', () => environments);
 route('PUT', '/api/e2e/environments', (req) => {

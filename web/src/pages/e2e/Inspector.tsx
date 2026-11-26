@@ -1,4 +1,4 @@
-import { BracesIcon, ClipboardPasteIcon, CopyPlusIcon, InfoIcon, PlusIcon, Trash2Icon, XIcon } from 'lucide-react';
+import { BracesIcon, ClipboardPasteIcon, CopyPlusIcon, CrosshairIcon, InfoIcon, PlusIcon, Trash2Icon, XIcon } from 'lucide-react';
 import { createContext, type ReactNode, useContext, useEffect, useRef, useState } from 'react';
 import { Field } from '@/components/layout';
 import { Alert, AlertDescription } from '@/components/ui/alert';
@@ -26,6 +26,8 @@ import {
   newId,
   OPS,
   outputFields,
+  type PageElement,
+  type PageSource,
   type RabbitExpectConfig,
   type RabbitPublishConfig,
   type Step,
@@ -33,6 +35,7 @@ import {
   TYPE_STYLE,
 } from './model';
 import { StatusIcon, StepResultView } from './RunView';
+import { checkOf, PagePicker } from './PagePicker';
 
 // ---------- variables ----------
 
@@ -354,7 +357,7 @@ function HttpForm({ c, set }: { c: HttpConfig; set: (c: HttpConfig) => void }) {
   );
 }
 
-function BrowserForm({ c, set }: { c: BrowserConfig; set: (c: BrowserConfig) => void }) {
+function BrowserForm({ c, set, onPickClick }: { c: BrowserConfig; set: (c: BrowserConfig) => void; onPickClick: () => void }) {
   const needsSelector = !['navigate', 'login', 'waitUrl', 'evaluate'].includes(c.action);
   const selectorOptional = ['press', 'wait', 'screenshot', 'read'].includes(c.action);
 
@@ -421,12 +424,23 @@ function BrowserForm({ c, set }: { c: BrowserConfig; set: (c: BrowserConfig) => 
         <Field
           label={`Element${selectorOptional ? ' (optional)' : ''}`}
           hint={
-            <>
-              CSS (<code>#save</code>), text (<code>text=Save</code>), role (<code>role=button[name="Save"]</code>), test id (<code>[data-testid=save]</code>) or XPath.
-            </>
+            c.action === 'read' ? (
+              <>
+                Leave empty to check all the text of the page (<code>text</code> contains ...). Otherwise pick the element, or write CSS (<code>#save</code>), <code>text=Save</code>, <code>role=button[name="Save"]</code> or XPath.
+              </>
+            ) : (
+              <>
+                Pick it from the page, or write CSS (<code>#save</code>), text (<code>text=Save</code>), role (<code>role=button[name="Save"]</code>), test id (<code>[data-testid=save]</code>) or XPath.
+              </>
+            )
           }
         >
-          <VarInput value={c.selector ?? ''} onChange={(selector) => set({ ...c, selector })} placeholder="role=button[name=&quot;Save&quot;]" mono />
+          <div className="flex items-center gap-1.5">
+            <VarInput value={c.selector ?? ''} onChange={(selector) => set({ ...c, selector })} placeholder="role=button[name=&quot;Save&quot;]" className="flex-1" mono />
+            <Button variant="outline" size="xs" className="shrink-0" onClick={onPickClick} title="Search the elements of the page the earlier steps ended on and pick one">
+              <CrosshairIcon /> Pick from the page
+            </Button>
+          </div>
         </Field>
       )}
       {(c.action === 'fill' || c.action === 'select') && (
@@ -626,13 +640,13 @@ function RabbitExpectForm({ c, set, meta }: { c: RabbitExpectConfig; set: (c: Ra
   );
 }
 
-function ConfigForm({ step, set, meta }: { step: Step; set: (config: Step['config']) => void; meta?: E2eMeta }) {
+function ConfigForm({ step, set, meta, onPickClick }: { step: Step; set: (config: Step['config']) => void; meta?: E2eMeta; onPickClick: () => void }) {
   const c = step.config;
   switch (step.type) {
     case 'http':
       return <HttpForm c={c} set={set} />;
     case 'browser':
-      return <BrowserForm c={c} set={set} />;
+      return <BrowserForm c={c} set={set} onPickClick={onPickClick} />;
     case 'mcp':
       return <McpForm c={c} set={set} meta={meta} />;
     case 'rabbit-publish':
@@ -685,6 +699,8 @@ export function Inspector({
   tab,
   onTab,
   actions,
+  pageSources,
+  onAddCheck,
 }: {
   step: Step;
   index: number;
@@ -695,11 +711,19 @@ export function Inspector({
   tab: InspectorTab;
   onTab: (t: InspectorTab) => void;
   actions: ReactNode;
+  /** Pages the earlier browser steps of the last runs kept, nearest first. */
+  pageSources: PageSource[];
+  /** Adds a Check element step for the picked element, after this step. */
+  onAddCheck: (afterIndex: number, element: PageElement) => void;
 }) {
   const Icon = iconOf(step);
   const fields = outputFields(step);
   const [notice, setNotice] = useState<string>();
-  useEffect(() => setNotice(undefined), [step.id]);
+  const [picking, setPicking] = useState<'selector' | 'check'>();
+  useEffect(() => {
+    setNotice(undefined);
+    setPicking(undefined);
+  }, [step.id]);
   const quick = QUICK_CHECKS[step.type] ?? [];
   const noChecks = step.type === 'wait' || step.type === 'manual';
 
@@ -737,7 +761,7 @@ export function Inspector({
         </TabsList>
         <div className="min-h-0 flex-1 overflow-y-auto p-3">
           <TabsContent value="config">
-            <ConfigForm step={step} set={(config) => onChange({ ...step, config })} meta={meta} />
+            <ConfigForm step={step} set={(config) => onChange({ ...step, config })} meta={meta} onPickClick={() => setPicking('selector')} />
           </TabsContent>
           <TabsContent value="checks" className="flex flex-col gap-4">
             <div className="flex flex-col gap-2">
@@ -831,32 +855,67 @@ export function Inspector({
               </Alert>
             )}
             {result && runId ? (
-              <StepResultView
-                runId={runId}
-                result={result}
-                outputActions={
-                  noChecks
-                    ? undefined
-                    : {
-                        onAssert: (path, value) => {
-                          const expected = typeof value === 'object' ? JSON.stringify(value) : String(value);
-                          onChange({ ...step, assertions: [...step.assertions, { id: newId(), path, op: value === null ? 'exists' : 'eq', expected }] });
-                          setNotice(`Added the check ${path} equals ${expected.length > 60 ? `${expected.slice(0, 60)}...` : expected}.`);
-                        },
-                        onExtract: (path) => {
-                          const name = (path.match(/([A-Za-z_][\w]*)\W*$/)?.[1] ?? 'value').replace(/^(body|json|message)$/, 'value');
-                          onChange({ ...step, extract: [...step.extract, { id: newId(), name, path }] });
-                          setNotice(`Saved ${path} as {{${name}}} for the next steps.`);
-                        },
-                      }
-                }
-              />
+              <div className="flex flex-col gap-3">
+                {result.page && step.type === 'browser' && (
+                  <div className="flex flex-wrap items-center gap-2 rounded-md border border-dashed p-2 text-xs text-muted-foreground">
+                    <CrosshairIcon className="size-3.5 shrink-0" />
+                    <span className="flex-1">The page after this step has {result.page.elements} elements. Search them instead of writing selectors.</span>
+                    <Button size="xs" variant="outline" onClick={() => setPicking('check')}>
+                      <PlusIcon /> Add a check from the page
+                    </Button>
+                  </div>
+                )}
+                <StepResultView
+                  runId={runId}
+                  result={result}
+                  outputActions={
+                    noChecks
+                      ? undefined
+                      : {
+                          onAssert: (path, value) => {
+                            const expected = typeof value === 'object' ? JSON.stringify(value) : String(value);
+                            onChange({ ...step, assertions: [...step.assertions, { id: newId(), path, op: value === null ? 'exists' : 'eq', expected }] });
+                            setNotice(`Added the check ${path} equals ${expected.length > 60 ? `${expected.slice(0, 60)}...` : expected}.`);
+                          },
+                          onExtract: (path) => {
+                            const name = (path.match(/([A-Za-z_][\w]*)\W*$/)?.[1] ?? 'value').replace(/^(body|json|message)$/, 'value');
+                            onChange({ ...step, extract: [...step.extract, { id: newId(), name, path }] });
+                            setNotice(`Saved ${path} as {{${name}}} for the next steps.`);
+                          },
+                        }
+                  }
+                />
+              </div>
             ) : (
               <div className="text-sm text-muted-foreground">Not run yet. Use Run step (play button on the node) to try it against the selected environment.</div>
             )}
           </TabsContent>
         </div>
       </Tabs>
+      <PagePicker
+        open={!!picking}
+        onClose={() => setPicking(undefined)}
+        sources={picking === 'check' && result?.page && runId ? [{ stepId: step.id, title: step.title, runId, index }] : pageSources}
+        title={picking === 'check' ? 'Add a check from the page' : 'Pick an element of the page'}
+        hint={
+          picking === 'check'
+            ? 'Click the element to check. A Check element step with its text (or value) is added after this step.'
+            : step.type === 'browser' && (step.config as BrowserConfig).action === 'read'
+              ? 'Click the element. Its text (or value) is added as a check, so you can run it as is.'
+              : undefined
+        }
+        onPick={(el) => {
+          if (picking === 'check') {
+            onAddCheck(index, el);
+          } else {
+            const c = step.config as BrowserConfig;
+            const check = checkOf(el);
+            const asserts = c.action === 'read' && !step.assertions.some((x) => x.path === check.path) ? [...step.assertions, { id: newId(), path: check.path, op: 'eq' as const, expected: check.expected }] : step.assertions;
+            onChange({ ...step, config: { ...c, selector: el.selector }, assertions: asserts });
+          }
+          setPicking(undefined);
+        }}
+      />
     </div>
   );
 }

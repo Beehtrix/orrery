@@ -194,6 +194,8 @@ export interface StepResult {
   error?: string;
   manual?: { instructions: string; passed?: boolean; note?: string; at?: number };
   signIn?: { url: string; waiting: boolean; reused?: boolean; saved?: boolean };
+  /** Browser steps: the elements of the page after the step were kept. */
+  page?: { elements: number; truncated: boolean };
 }
 
 export interface E2eRun {
@@ -243,6 +245,34 @@ export interface RunSummary {
   failed: number;
   skipped: number;
   total: number;
+}
+
+/** One visible element of a page a browser step saw, with a selector that finds exactly it. */
+export interface PageElement {
+  tag: string;
+  kind: 'text' | 'field' | 'button' | 'link' | 'heading';
+  text: string;
+  value?: string;
+  label?: string;
+  context?: string;
+  selector: string;
+}
+
+export interface PageSnapshot {
+  url: string;
+  title: string;
+  capturedAt: number;
+  total: number;
+  truncated: boolean;
+  elements: PageElement[];
+}
+
+/** A browser step of the test whose page was kept by a run: where elements can be picked from. */
+export interface PageSource {
+  stepId: string;
+  title: string;
+  runId: string;
+  index: number;
 }
 
 export interface E2eMeta {

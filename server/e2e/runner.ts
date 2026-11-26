@@ -5,7 +5,8 @@ import { bus, notify } from '../events.js';
 import { rabbitmq } from '../rabbitmq/service.js';
 import { errorMessage } from '../util.js';
 import { BrowserSession, type LiveFrame, type LiveInput, type SignInCheck } from './browser.js';
-import { type StepOutcome, runCommand, runHttp, runMcp, runRabbitExpect, runRabbitPublish, runSet, sleep, type TapWatch, watchQueue } from './steps.js';
+import { type StepOutcome, runCommand, runHttp, runMcp, runRabbitExpect, runRabbitPublish, runSet, sleep, type TapWatch, watchQueue, withTimeout } from './steps.js';
+import { writePageSnapshot } from './snapshot.js';
 import { E2eError, ensureRunDir, environmentValues, getRun, getTest, loadSignIn, newId, pruneRuns, saveRun, saveSignIn, closeInterrupted } from './store.js';
 import { clipDeep, coerce, evaluate, extractValue, maskSecrets, render } from './template.js';
 import type { Artifact, BrowserConfig, CommandConfig, E2eRun, HttpConfig, ManualConfig, McpConfig, RabbitExpectConfig, RabbitPublishConfig, SetConfig, Step, StepResult, WaitConfig } from './types.js';
@@ -328,6 +329,7 @@ class E2eRunner {
     }
     if (step.type === 'browser' && (step.config as BrowserConfig).action === 'login') {
       await this.signInStep(a, step, result, vars, ctx.browser, ctx.secure, screenshot);
+      await this.capturePage(result, ctx.browser, ctx.dir, step.id, ctx.secure);
       result.status = result.error ? 'failed' : 'passed';
       result.endedAt = Date.now();
       result.durationMs = result.endedAt - result.startedAt;
@@ -401,6 +403,8 @@ class E2eRunner {
         } else if (test.settings.screenshots === 'browser-steps' || (result.error && attempt === attempts)) {
           await screenshot(result.error ? `Failure (attempt ${attempt})` : `After ${c.action}`);
         }
+        // The elements of the page, so checks can be picked instead of written (also after a failure: what was on the page?).
+        await this.capturePage(result, ctx.browser, ctx.dir, step.id, ctx.secure);
       }
       if (!result.error || signal.aborted) {
         break;
@@ -546,6 +550,18 @@ class E2eRunner {
     result.assertions = step.assertions.map((x) => secure(evaluate(x, result.output, vars)));
     const failed = result.assertions.filter((x) => !x.passed).length;
     result.error = failed ? `${failed} of ${result.assertions.length} assertion(s) failed` : undefined;
+  }
+
+  private async capturePage(result: StepResult, browser: BrowserSession, dir: string, stepId: string, secure: <T>(v: T) => T): Promise<void> {
+    try {
+      const snapshot = await withTimeout(browser.snapshot(), 8000, 'Page snapshot');
+      if (snapshot) {
+        writePageSnapshot(dir, stepId, secure(snapshot));
+        result.page = { elements: snapshot.elements.length, truncated: snapshot.truncated };
+      }
+    } catch {
+      // Evidence only: a page that cannot be read does not fail the step.
+    }
   }
 
   /** Pauses the run until the person signs in in the live browser (or decides), up to the step timeout or 10 minutes. */

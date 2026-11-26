@@ -2,6 +2,7 @@ import { existsSync, readdirSync } from 'node:fs';
 import path from 'node:path';
 import { type Browser, type BrowserContext, chromium, type LaunchOptions, type Page } from 'playwright-core';
 import type { BrowserStorageState } from './store.js';
+import { type PageSnapshot, SNAPSHOT_SCRIPT } from './snapshot.js';
 import type { BrowserConfig, TestSettings } from './types.js';
 
 const MAX_LOGS = 200;
@@ -260,11 +261,15 @@ export class BrowserSession {
         break;
     }
 
-    return this.describe(page, c.selector, result);
+    return this.describe(page, c.selector, result, c.action === 'read' && !c.selector?.trim());
   }
 
-  private async describe(page: Page, selector: string | undefined, result: unknown): Promise<BrowserOutput> {
+  private async describe(page: Page, selector: string | undefined, result: unknown, wholePage = false): Promise<BrowserOutput> {
     const out: BrowserOutput = { url: page.url(), title: await page.title().catch(() => '') };
+    if (wholePage) {
+      // Check element without an element: assertions on `text` look at everything the page shows.
+      out.text = (await page.locator('body').innerText({ timeout: 3000 }).catch(() => undefined))?.trim();
+    }
     if (selector?.trim()) {
       const all = page.locator(selector);
       out.count = await all.count().catch(() => 0);
@@ -280,6 +285,17 @@ export class BrowserSession {
     }
 
     return out;
+  }
+
+  /** The visible elements of the page now, each with a selector that finds exactly it. */
+  async snapshot(): Promise<PageSnapshot | undefined> {
+    const page = this.page;
+    if (!page || page.isClosed()) {
+      return undefined;
+    }
+    const data = (await page.evaluate(SNAPSHOT_SCRIPT).catch(() => undefined)) as Omit<PageSnapshot, 'capturedAt'> | undefined;
+
+    return data && { ...data, capturedAt: Date.now() };
   }
 
   async screenshot(file: string, options: { fullPage?: boolean; selector?: string } = {}): Promise<boolean> {

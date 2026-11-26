@@ -8,7 +8,8 @@ import { parseCurl, shellWords } from '../server/e2e/curl';
 import { toHtml, toJunit, toMarkdown, toZip } from '../server/e2e/report';
 import { e2eRunner, explainError } from '../server/e2e/runner';
 import { withRecords } from '../server/e2e/steps';
-import { environmentValues, getRun, listEnvironments, listRuns, listTests, saveEnvironments, saveTest, setEnvironmentSecret } from '../server/e2e/store';
+import { environmentValues, getRun, listEnvironments, listRuns, listTests, runDir, saveEnvironments, saveTest, setEnvironmentSecret } from '../server/e2e/store';
+import { readPageSnapshot } from '../server/e2e/snapshot';
 import { coerce, evaluate, extractValue, getPath, maskSecrets, render } from '../server/e2e/template';
 import type { E2eRun, Step } from '../server/e2e/types';
 import { zip } from '../server/e2e/zip';
@@ -417,6 +418,60 @@ describe('runner', () => {
       expect(second.steps[0].signIn).toBeUndefined();
     } finally {
       site.close();
+    }
+  });
+
+  it.runIf(process.env.ORRERY_E2E_BROWSER === '1')('keeps the elements of the page so checks can be picked, with selectors that find exactly them', { timeout: 60_000 }, async () => {
+    const page = createServer((_req, res) => {
+      res.writeHead(200, { 'Content-Type': 'text/html' });
+      res.end(`<title>Profile</title><main>
+<section><h2>Company</h2><dl><dt>Full name</dt><dd>Araxco Ltd</dd></dl></section>
+<section><h2>Primary contact</h2><dl><dt>Full name</dt><dd>Jordan Lee</dd><dt>Email</dt><dd>jordan@example.com</dd></dl>
+<label for="phone">Phone</label><input id="phone" value="555-0100"><input type="password" name="pw" value="hunter2">
+<button class="b1">Edit contact</button></section>
+<div style="display:none">Hidden text</div></main>`);
+    });
+    await new Promise<void>((r) => page.listen(0, '127.0.0.1', r));
+    const url = `http://127.0.0.1:${(page.address() as AddressInfo).port}`;
+    try {
+      const test = saveTest({
+        name: 'Snapshot',
+        vars: [{ key: 'site', value: url }],
+        steps: [
+          { type: 'browser', title: 'Open', config: { action: 'navigate', url: '{{site}}/' } },
+          // No element: the assertion looks at all the text of the page.
+          { type: 'browser', title: 'Whole page', config: { action: 'read' }, assertions: [{ id: 'a', path: 'text', op: 'contains', expected: 'Jordan Lee' }] },
+        ] as Step[],
+      });
+      const run = await finished(e2eRunner.start(test.id, { envId: 'test' }).id);
+      expect(run.steps.map((s) => s.status)).toEqual(['passed', 'passed']);
+      expect(run.steps[0].page?.elements).toBeGreaterThan(5);
+      const snapshot = readPageSnapshot(runDir(run.id), run.steps[0].stepId)!;
+      expect(JSON.stringify(snapshot)).not.toMatch(/Hidden text|hunter2/);
+      const name = snapshot.elements.find((e) => e.text === 'Jordan Lee')!;
+      expect(name).toMatchObject({ kind: 'text', label: 'Full name', context: 'Primary contact' });
+      // The company has a "Full name" too: the selector must still point at the primary contact's.
+      const other = snapshot.elements.find((e) => e.text === 'Araxco Ltd')!;
+      expect(name.selector).not.toBe(other.selector);
+      // A value with a unique label is found through the label, which survives layout changes.
+      expect(snapshot.elements.find((e) => e.text === 'jordan@example.com')).toMatchObject({ label: 'Email', selector: expect.stringMatching(/^xpath=/) });
+      expect(snapshot.elements.find((e) => e.text === 'Phone')?.label).toBeUndefined();
+      expect(snapshot.elements.find((e) => e.value === '555-0100')).toMatchObject({ kind: 'field', label: 'Phone', selector: '#phone' });
+      expect(snapshot.elements.find((e) => e.text === 'Edit contact')?.kind).toBe('button');
+
+      // A step with that selector asserts on the text, wherever the label is.
+      const check = saveTest({
+        name: 'Picked check',
+        vars: [{ key: 'site', value: url }],
+        steps: [
+          { type: 'browser', title: 'Open', config: { action: 'navigate', url: '{{site}}/' } },
+          { type: 'browser', title: 'Contact name', config: { action: 'read', selector: name.selector }, assertions: [{ id: 'b', path: 'text', op: 'eq', expected: 'Jordan Lee' }] },
+        ] as Step[],
+      });
+      const picked = await finished(e2eRunner.start(check.id, { envId: 'test' }).id);
+      expect(picked.steps.map((s) => s.status)).toEqual(['passed', 'passed']);
+    } finally {
+      page.close();
     }
   });
 

@@ -54,6 +54,8 @@ import {
   makeStep,
   newId,
   PALETTE,
+  type PageElement,
+  type PageSource,
   type PaletteItem,
   RUN_STATUS,
   type RunSummary,
@@ -64,6 +66,7 @@ import {
   variablesBefore,
 } from './model';
 import { ExportMenu, SignInPanel, StatusIcon } from './RunView';
+import { checkOf } from './PagePicker';
 
 const DRAG_TYPE = 'application/x-orrery-e2e';
 const ENV_KEY = 'e2e.environment';
@@ -703,6 +706,36 @@ export function Designer({ testId, navigate }: { testId: string; navigate: (p: s
     setSelectedId(step.id);
     setTab('config');
   };
+  // Pages the earlier browser steps kept in the last runs, nearest first; the selected step's own page last.
+  const pageSources = (): PageSource[] => {
+    if (!test || selectedIndex < 0) {
+      return [];
+    }
+    const order = [...test.steps.keys()].filter((i) => i < selectedIndex).reverse().concat(selectedIndex);
+
+    return order.flatMap((i) => {
+      const r = test.steps[i].type === 'browser' ? resultOf(test.steps[i].id) : undefined;
+
+      return r?.result.page ? [{ stepId: test.steps[i].id, title: test.steps[i].title, runId: r.runId, index: i }] : [];
+    });
+  };
+  const addCheck = (afterIndex: number, el: PageElement): void => {
+    const read = PALETTE.find((p) => p.id === 'browser-read');
+    if (!read) {
+      return;
+    }
+    const check = checkOf(el);
+    const label = (el.label || el.text || el.value || el.selector).slice(0, 40);
+    const step: Step = {
+      ...makeStep(read),
+      title: `Check ${label}`,
+      config: { action: 'read', selector: el.selector },
+      assertions: [{ id: newId(), path: check.path, op: 'eq', expected: check.expected }],
+    };
+    updateSteps((steps) => [...steps.slice(0, afterIndex + 1), step, ...steps.slice(afterIndex + 1)], true);
+    setSelectedId(step.id);
+    setTab('config');
+  };
   const move = (from: number, to: number): void => {
     updateSteps((steps) => {
       const next = [...steps];
@@ -1020,6 +1053,8 @@ export function Designer({ testId, navigate }: { testId: string; navigate: (p: s
                 runId={resultOf(selected.id)?.runId}
                 tab={tab}
                 onTab={setTab}
+                pageSources={pageSources()}
+                onAddCheck={addCheck}
                 actions={
                   <>
                     <Button variant="ghost" size="icon-sm" onClick={() => runStep(selected.id)} disabled={!!starting || !!activeRun} aria-label="Run this step" title="Run only this step (reuses the variables of the last run)">

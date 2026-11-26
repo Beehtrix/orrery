@@ -12,6 +12,7 @@ import { parseCurl } from './curl.js';
 import type { LiveInput } from './browser.js';
 import { toHtml, toJunit, toMarkdown, toWorkItemComment, toZip } from './report.js';
 import { e2eRunner } from './runner.js';
+import { readPageSnapshot } from './snapshot.js';
 import {
   clearSignIn,
   deleteRun,
@@ -253,6 +254,21 @@ export function registerE2eRoutes(app: FastifyInstance): void {
     }
 
     return { ok: true };
+  });
+
+  // The elements of the page after a browser step, to pick what to check or click instead of writing selectors.
+  app.get('/api/e2e/runs/:id/steps/:stepId/page', async (req) => {
+    const run = getRun(param(req, 'id'));
+    const stepId = param(req, 'stepId');
+    if (!run.steps.some((s) => s.stepId === stepId && s.page)) {
+      throw new E2eError(404, 'No page was kept for this step');
+    }
+    const snapshot = readPageSnapshot(runDir(run.id), stepId);
+    if (!snapshot) {
+      throw new E2eError(404, 'No page was kept for this step');
+    }
+
+    return snapshot;
   });
 
   app.get('/api/e2e/runs/:id/artifacts/:file', async (req, reply) => {

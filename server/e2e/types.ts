@@ -216,6 +216,8 @@ export interface StepResult {
   manual?: { instructions: string; passed?: boolean; note?: string; at?: number };
   /** Sign-in steps: waiting for the person in the live browser, or how the sign-in went. */
   signIn?: { url: string; waiting: boolean; reused?: boolean; saved?: boolean };
+  /** Browser steps: the elements of the page after the step were kept (see the page endpoint). */
+  page?: { elements: number; truncated: boolean };
 }
 
 export interface E2eRun {
