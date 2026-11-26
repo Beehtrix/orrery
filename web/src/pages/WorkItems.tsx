@@ -18,6 +18,7 @@ import {
   FolderGit2Icon,
   GlobeIcon,
   LaptopIcon,
+  ListChecksIcon,
   LayoutListIcon,
   LinkIcon,
   ListTreeIcon,
@@ -803,26 +804,92 @@ function ActionTrigger({
   busy,
   variant,
   title,
+  badge,
+  className,
 }: {
   icon: LucideIcon;
   label: string;
   busy?: boolean;
   variant: "default" | "outline";
   title: string;
+  badge?: ReactNode;
+  className?: string;
 }) {
   return (
     <DropdownMenuTrigger asChild>
       <Button
         variant={variant}
         size="xs"
-        className={GROUP_BUTTON}
+        className={className ?? GROUP_BUTTON}
         title={title}
         aria-label={title}
       >
-        {busy ? <Spinner className="size-3.5" /> : <Icon />} {label}{" "}
+        {busy ? <Spinner className="size-3.5" /> : <Icon />} {label}
+        {badge}
         <ChevronDownIcon className="size-3 opacity-70" />
       </Button>
     </DropdownMenuTrigger>
+  );
+}
+
+const E2E_TONE: Record<string, BadgeVariant> = {
+  passed: "success",
+  failed: "destructive",
+  error: "destructive",
+  running: "info",
+  waiting: "warning",
+  cancelled: "secondary",
+};
+
+/** Count of the end-to-end tests of the item, colored by the last run, shown on the Test trigger. */
+function E2eCount({ item, ctx }: { item: WorkItem; ctx: RowContext }) {
+  const e2e = ctx.e2eFor(item.id);
+  return e2e ? (
+    <Badge
+      variant={(e2e.status && E2E_TONE[e2e.status]) || "secondary"}
+      className="px-1.5 py-0 text-[10px]"
+      title={`${e2e.count} end-to-end test${e2e.count > 1 ? "s" : ""}${e2e.status ? `, last run ${e2e.status}` : ""}`}
+    >
+      {e2e.count}
+    </Badge>
+  ) : null;
+}
+
+function E2eOption({ item, ctx }: { item: WorkItem; ctx: RowContext }) {
+  const e2e = ctx.e2eFor(item.id);
+  return (
+    <ActionOption
+      icon={ListChecksIcon}
+      tone="neutral"
+      title={e2e ? `End-to-end tests (${e2e.count})` : "End-to-end test"}
+      tag="Designer"
+      description={
+        e2e
+          ? `${e2e.status ? `Last run ${e2e.status}. ` : ""}Open, edit or run the tests linked to ${itemRef(item)}.`
+          : "Design or record steps across APIs, the browser, messages and databases; replay them on any environment with evidence."
+      }
+      onSelect={() => ctx.onE2e(item)}
+    />
+  );
+}
+
+/** The Test menu of stories and bugs: their tests are end-to-end tests. */
+function StoryTestMenu({ item, ctx }: { item: WorkItem; ctx: RowContext }) {
+  return (
+    <DropdownMenu>
+      <ActionTrigger
+        icon={FlaskConicalIcon}
+        label="Test"
+        variant="outline"
+        className=""
+        title={`Test ${itemRef(item)}`}
+        badge={<E2eCount item={item} ctx={ctx} />}
+      />
+      <DropdownMenuContent align="end" className="w-80">
+        <DropdownMenuLabel>Test {itemRef(item)}</DropdownMenuLabel>
+        <E2eOption item={item} ctx={ctx} />
+      </DropdownMenuContent>
+    </DropdownMenu>
   );
 }
 
@@ -882,7 +949,7 @@ function TaskActionBar({
             </DropdownMenuContent>
           </DropdownMenu>
         )}
-        {actions.test.length > 0 && (
+        {(actions.test.length > 0 || !item.context) && (
           <DropdownMenu>
             <ActionTrigger
               icon={FlaskConicalIcon}
@@ -894,6 +961,7 @@ function TaskActionBar({
                   ? `A test of ${itemRef(item)} is running`
                   : `Test ${itemRef(item)}`
               }
+              badge={<E2eCount item={item} ctx={ctx} />}
             />
             <DropdownMenuContent align="end" className="w-80">
               <DropdownMenuLabel>Test {itemRef(item)}</DropdownMenuLabel>
@@ -937,6 +1005,10 @@ function TaskActionBar({
                   />
                 </>
               )}
+              {actions.test.length > 0 && !item.context && (
+                <DropdownMenuSeparator />
+              )}
+              {!item.context && <E2eOption item={item} ctx={ctx} />}
             </DropdownMenuContent>
           </DropdownMenu>
         )}
@@ -1085,43 +1157,6 @@ function SubtaskDialog({
   );
 }
 
-const E2E_TONE: Record<string, BadgeVariant> = {
-  passed: "success",
-  failed: "destructive",
-  error: "destructive",
-  running: "info",
-  waiting: "warning",
-  cancelled: "secondary",
-};
-
-function E2eButton({ item, ctx }: { item: WorkItem; ctx: RowContext }) {
-  const e2e = ctx.e2eFor(item.id);
-
-  return (
-    <Button
-      variant="outline"
-      size="xs"
-      data-slot="open-e2e"
-      onClick={() => ctx.onE2e(item)}
-      title={
-        e2e
-          ? `${e2e.count} end-to-end test${e2e.count > 1 ? "s" : ""} for AB#${item.id}${e2e.status ? `, last run ${e2e.status}` : ""}`
-          : `Design and run an end-to-end test for AB#${item.id}`
-      }
-    >
-      <FlaskConicalIcon /> E2E
-      {e2e && (
-        <Badge
-          variant={(e2e.status && E2E_TONE[e2e.status]) || "secondary"}
-          className="px-1.5 py-0 text-[10px]"
-        >
-          {e2e.count}
-        </Badge>
-      )}
-    </Button>
-  );
-}
-
 function TreeRow({
   node,
   depth,
@@ -1266,7 +1301,6 @@ function TreeRow({
           onError={ctx.onError}
         />
         <div className="flex w-[350px] shrink-0 items-center justify-end gap-1">
-          {!item.context && <E2eButton item={item} ctx={ctx} />}
           {!isTask && !item.context && (
             <>
               <Button
@@ -1312,6 +1346,7 @@ function TreeRow({
                   </Button>
                 );
               })()}
+              <StoryTestMenu item={item} ctx={ctx} />
             </>
           )}
           {isTask && (
