@@ -786,8 +786,8 @@ export class RunManager {
   }
 
   /** Creates a Task under the parent, in the parent's area and iteration. */
-  async createChildTask(area: TrackerArea, parent: WorkItem, title: string, descriptionHtml: string): Promise<number> {
-    return this.tracker(area).createChild(parent, 'Task', { title, description: descriptionHtml });
+  async createChildTask(area: TrackerArea, parent: WorkItem, title: string, descriptionHtml?: string, extra: FieldUpdate = {}): Promise<number> {
+    return this.tracker(area).createChild(parent, 'Task', { ...extra, title, ...(descriptionHtml ? { description: descriptionHtml } : {}) });
   }
 
   async addWorkItemComment(area: TrackerArea, id: number, html: string): Promise<void> {

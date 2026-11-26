@@ -25,6 +25,8 @@ export interface WorkItemHit {
   parentTitle?: string;
   /** Why it is suggested, e.g. "deployed 2d ago". */
   hint?: string;
+  /** The work item in the tracker. */
+  url?: string;
 }
 
 export interface WorkItemGroup {
@@ -88,12 +90,25 @@ export function WorkItemPicker({
   suggestions = [],
   loadingSuggestions = false,
   onChange,
+  accept,
+  placeholder = "Search by id, key or words of the title",
+  noun = "task, user story or bug",
+  emptyHint = "Nothing to suggest yet. Search for the task that holds the change, or its user story.",
+  autoFocus,
 }: {
   area?: string;
   value?: WorkItemHit;
   suggestions?: WorkItemGroup[];
   loadingSuggestions?: boolean;
   onChange: (hit?: WorkItemHit) => void;
+  /** Keeps only the work items that can be picked here, in suggestions and search results. */
+  accept?: (hit: WorkItemHit) => boolean;
+  placeholder?: string;
+  /** What is searched for, in the "nothing found" message. */
+  noun?: string;
+  /** Shown when there is nothing to suggest and nothing typed yet. */
+  emptyHint?: string;
+  autoFocus?: boolean;
 }) {
   const [text, setText] = useState("");
   const [hits, setHits] = useState<WorkItemHit[]>([]);
@@ -119,7 +134,7 @@ export function WorkItemPicker({
       )
         .then((r) => {
           if (!stale) {
-            setHits(r.items);
+            setHits(accept ? r.items.filter(accept) : r.items);
             setSearchedFor(q);
             setActive(0);
             setError(undefined);
@@ -154,7 +169,12 @@ export function WorkItemPicker({
 
   const groups = searchable
     ? [{ label: "Search results", items: hits }]
-    : suggestions.filter((g) => g.items.length);
+    : suggestions
+        .map((g) => ({
+          ...g,
+          items: accept ? g.items.filter(accept) : g.items,
+        }))
+        .filter((g) => g.items.length);
   const flat = groups.flatMap((g) => g.items);
   const pick = (hit: WorkItemHit): void => {
     onChange(hit);
@@ -168,7 +188,8 @@ export function WorkItemPicker({
         <SearchIcon className="pointer-events-none absolute top-1/2 left-2.5 size-4 -translate-y-1/2 text-muted-foreground" />
         <Input
           value={text}
-          placeholder="Id, key or words of the title"
+          placeholder={placeholder}
+          autoFocus={autoFocus}
           className="pl-8"
           role="combobox"
           aria-expanded={flat.length > 0}
@@ -237,14 +258,11 @@ export function WorkItemPicker({
         !error &&
         hits.length === 0 && (
           <p className="text-xs text-muted-foreground">
-            No task, user story or bug found for "{q}".
+            No {noun} found for "{q}".
           </p>
         )}
       {!searchable && !loadingSuggestions && flat.length === 0 && (
-        <p className="text-xs text-muted-foreground">
-          Nothing to suggest yet. Search for the task that holds the change, or
-          its user story.
-        </p>
+        <p className="text-xs text-muted-foreground">{emptyHint}</p>
       )}
       {error && <p className="text-xs text-destructive">{error}</p>}
     </div>

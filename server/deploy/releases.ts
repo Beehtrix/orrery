@@ -38,6 +38,15 @@ export function deployTaskEnv(title: string): DeployEnv | undefined {
 
 const ENV_NAME: Record<DeployEnv, string> = { stg: 'staging', prd: 'production' };
 
+/** Title of the process task that tracks a release, as the team's stories get them ("Deploy to stg"). */
+export const deployTaskTitle = (env: DeployEnv): string => `Deploy to ${env}`;
+
+/** The story's task for releasing to `env`: an open one first, else the most recent closed one. */
+export function findDeployTask<T extends DeployTask>(children: T[], env: DeployEnv): T | undefined {
+  const matching = children.filter((t) => deployTaskEnv(t.title) === env);
+  return matching.find((t) => isOpenState(t.state)) ?? matching.sort((a, b) => b.id - a.id)[0];
+}
+
 export function evaluateRelease(input: {
   prs: Pick<LinkedPr, 'repo' | 'merged' | 'tag'>[];
   /** GitOps components a repository ships. */

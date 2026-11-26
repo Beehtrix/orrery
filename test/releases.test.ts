@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { deployTaskEnv, evaluateRelease } from '../server/deploy/releases.js';
+import { deployTaskEnv, deployTaskTitle, evaluateRelease, findDeployTask } from '../server/deploy/releases.js';
 
 const pr = (repo: string, tag?: string, merged = true) => ({ repo, tag, merged });
 const components = (repo: string): string[] => (repo.endsWith('Acme.Billing.Api') ? ['billing-api'] : []);
@@ -15,6 +15,34 @@ describe('deployTaskEnv', () => {
     ['Implement the stg deploy', undefined],
   ])('%s -> %s', (title, env) => {
     expect(deployTaskEnv(title)).toBe(env);
+  });
+});
+
+describe('deployTaskTitle', () => {
+  it('names the task so deployTaskEnv recognizes it', () => {
+    expect(deployTaskEnv(deployTaskTitle('stg'))).toBe('stg');
+    expect(deployTaskEnv(deployTaskTitle('prd'))).toBe('prd');
+  });
+});
+
+describe('findDeployTask', () => {
+  const tasks = [
+    { id: 10, title: 'Deploy to stg', state: 'Closed' },
+    { id: 12, title: 'Deploy to prd', state: 'New' },
+    { id: 14, title: 'Deploy to staging', state: 'Active' },
+    { id: 16, title: 'Technical test', state: 'New' },
+  ];
+
+  it('prefers the open task of the environment', () => {
+    expect(findDeployTask(tasks, 'stg')?.id).toBe(14);
+  });
+
+  it('falls back to the most recent closed one', () => {
+    expect(findDeployTask([tasks[0], { id: 11, title: 'Deploy to stg', state: 'Closed' }], 'stg')?.id).toBe(11);
+  });
+
+  it('finds nothing when the story has no task for the environment', () => {
+    expect(findDeployTask([tasks[0], tasks[3]], 'prd')).toBeUndefined();
   });
 });
 

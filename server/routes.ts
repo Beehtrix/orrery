@@ -5,12 +5,12 @@ import { taskActions, withTaskActions } from './trackers/taskActions.js';
 import { TRACKER_LABELS, jiraEmail, normalizeArea, searchPeople, searchWorkItems, trackerFor, trackerTokenKey } from './trackers/index.js';
 import { TRACKER_KINDS, type TrackerKind } from './trackers/types.js';
 import { AdoRestClient } from './trackers/azure-devops/rest.js';
-import { isOpenState } from './trackers/common.js';
+import { isOpenState, refOf } from './trackers/common.js';
 import { createSession, destroySession, isAuthenticated, passphraseSet, setPassphrase, verifyPassphrase } from './auth.js';
 import { AUTOMATION_TEMPLATES, type Automation, scheduler } from './automations.js';
 import { config } from './config.js';
 import { all } from './db.js';
-import { deployTaskEnv, releases } from './deploy/releases.js';
+import { deployTaskEnv, deployTaskTitle, findDeployTask, releases } from './deploy/releases.js';
 import { chooseEffort, chooseModel, effortAfterSwitch, engineModels, lastModels } from './engine/models.js';
 import { ACP_AGENTS, acpApiKeySecret } from './engine/agents.js';
 import { API_PRESETS, apiKeySecret } from './engine/openai.js';
@@ -34,7 +34,7 @@ import { PERMISSION_LEVELS, type PermissionLevel } from './runs/permission.js';
 import type { TestEnvironment } from './runs/prompts.js';
 import type { ImplementMode, RunMeta } from './runs/run.js';
 import { type AcpAgentId, type ApiConnection, type TrackerArea, type EngineSettings, type RepoConfig, defaults, secrets, settings } from './settings.js';
-import type { FieldUpdate } from './trackers/types.js';
+import type { FieldUpdate, WorkItem } from './trackers/types.js';
 import {
   type ConsoleKind,
   type AwsSignIn,
@@ -264,6 +264,31 @@ function reconnectAfterSignIn(kind: 'windows' | 'github' | 'all' = 'all'): void 
 
 const workItemCache = new Map<string, { at: number; data: unknown }>();
 const burndownCache = new Map<string, { at: number; data: unknown }>();
+
+const hitOf = (w: Pick<WorkItem, 'id' | 'title' | 'type' | 'state'> & { key?: string; url?: string }): { id: number; key?: string; title: string; type: string; state: string; url?: string } => ({
+  id: w.id,
+  key: w.key,
+  title: w.title,
+  type: w.type,
+  state: w.state,
+  url: w.url,
+});
+
+/** The user story or bug a work item belongs to: itself, or a task's parent. */
+async function taskParent(a: TrackerArea, id: number): Promise<WorkItem> {
+  const wi = await runs.workItem(a, id);
+  if (!wi) {
+    throw new HttpError(404, 'Work item not found');
+  }
+  if (wi.type.toLowerCase() !== 'task') {
+    return wi;
+  }
+  const parent = wi.parentId ? await runs.workItem(a, wi.parentId) : undefined;
+  if (!parent) {
+    throw new HttpError(400, `${refOf(wi)} has no user story or bug above it`);
+  }
+  return parent;
+}
 
 function settingsView(): Record<string, unknown> {
   const engine = engineSettings();
@@ -927,6 +952,52 @@ export function registerRoutes(app: FastifyInstance): void {
       };
     } catch (e) {
       throw new HttpError(502, errorMessage(e));
+    }
+  });
+
+  // The story behind a picked work item and its "Deploy to <env>" task, so the New deployment dialog can offer it or create it.
+  app.get('/api/workitems/:id/deploy-task', async (req) => {
+    const q = query(req);
+    if (q.env !== 'stg' && q.env !== 'prd') {
+      throw new HttpError(400, 'env must be stg or prd');
+    }
+    const a = area(q.area);
+    try {
+      const parent = await taskParent(a, Number(param(req, 'id')));
+      const existing = findDeployTask(
+        (await runs.workItemChildren(a, parent.id)).filter((w) => w.type.toLowerCase() === 'task'),
+        q.env,
+      );
+      return { parent: hitOf(parent), existing: existing && { ...hitOf(existing), parentId: parent.id, parentTitle: parent.title }, title: deployTaskTitle(q.env) };
+    } catch (e) {
+      throw e instanceof HttpError ? e : new HttpError(502, errorMessage(e));
+    }
+  });
+
+  // A task under a user story or bug, in its area and sprint, assigned to you by default.
+  app.post('/api/workitems/:id/tasks', async (req) => {
+    const b = body<{ area?: string; title: string; assignToMe?: boolean }>(req);
+    const title = str(b.title, 'title', 255).trim();
+    if (!title) {
+      throw new HttpError(400, 'title is required');
+    }
+    const a = area(b.area);
+    try {
+      const parent = await runs.workItem(a, Number(param(req, 'id')));
+      if (!parent) {
+        throw new HttpError(404, 'Work item not found');
+      }
+      if (parent.type.toLowerCase() === 'task') {
+        throw new HttpError(400, 'A task goes under a user story or bug, not under another task');
+      }
+      const me = b.assignToMe === false ? undefined : (await runs.teamMembers(a)).me;
+      const id = await runs.createChildTask(a, parent, title, undefined, me?.email ? { assignee: me.email } : {});
+      releases.invalidate([parent.id]);
+      [...workItemCache.keys()].filter((k) => k.startsWith(`${a.name}|`)).forEach((k) => workItemCache.delete(k));
+      const created = await runs.workItem(a, id).catch(() => undefined);
+      return { ...hitOf(created ?? { id, title, type: 'Task', state: 'New' }), parentId: parent.id, parentTitle: parent.title };
+    } catch (e) {
+      throw e instanceof HttpError ? e : new HttpError(502, errorMessage(e));
     }
   });
 

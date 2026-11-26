@@ -42,6 +42,12 @@ import {
   type ComponentGroup,
   ComponentPicker,
 } from "../components/ComponentPicker";
+import {
+  CreatedTaskNote,
+  DeployTaskOffer,
+  isTask,
+  NewTaskForm,
+} from "../components/DeployTask";
 import { PeoplePicker } from "../components/PeoplePicker";
 import {
   type WorkItemGroup,
@@ -257,6 +263,8 @@ export function DeployDialog({
 }) {
   const [pickedItem, setPickedItem] = useState<WorkItemHit>();
   const [pickedEnv, setPickedEnv] = useState<DeployEnv>(givenEnv);
+  const [newTask, setNewTask] = useState<{ parent?: WorkItemHit }>();
+  const [createdTask, setCreatedTask] = useState<WorkItemHit>();
   const workItem = picking ? pickedItem : givenItem;
   const env = picking ? pickedEnv : givenEnv;
   const history = useLoad<{ items: Deployment[] }>(
@@ -347,6 +355,16 @@ export function DeployDialog({
   }, [component]);
 
   const pick = (c: string): void => setComponent(c);
+
+  /** A task created or found from the dialog becomes the release's work item. */
+  const adoptTask = (task: WorkItemHit, created: boolean): void => {
+    setNewTask(undefined);
+    setCreatedTask(created ? task : undefined);
+    setPickedItem(task);
+    if (created) {
+      waiting.reload();
+    }
+  };
 
   const release = env === "stg" ? state?.dev : state?.stg;
   const taskTag =
@@ -551,13 +569,50 @@ export function DeployDialog({
                   (required, to track the release)
                 </span>
               </h3>
-              <WorkItemPicker
-                area={area}
-                value={pickedItem}
-                suggestions={workItemGroups}
-                loadingSuggestions={waiting.loading}
-                onChange={setPickedItem}
-              />
+              {newTask ? (
+                <NewTaskForm
+                  env={env}
+                  area={area}
+                  parent={newTask.parent}
+                  onCancel={() => setNewTask(undefined)}
+                  onDone={adoptTask}
+                />
+              ) : (
+                <>
+                  <WorkItemPicker
+                    area={area}
+                    value={pickedItem}
+                    suggestions={workItemGroups}
+                    loadingSuggestions={waiting.loading}
+                    onChange={(hit) => {
+                      setCreatedTask(undefined);
+                      setPickedItem(hit);
+                    }}
+                  />
+                  {pickedItem && !isTask(pickedItem) && (
+                    <DeployTaskOffer
+                      item={pickedItem}
+                      env={env}
+                      area={area}
+                      onUse={adoptTask}
+                      onCustomize={(parent) => setNewTask({ parent })}
+                    />
+                  )}
+                  {pickedItem && createdTask?.id === pickedItem.id && (
+                    <CreatedTaskNote task={createdTask} />
+                  )}
+                  {!pickedItem && (
+                    <Button
+                      variant="ghost"
+                      size="sm"
+                      className="self-start text-muted-foreground"
+                      onClick={() => setNewTask({})}
+                    >
+                      <PlusIcon /> No task yet? Create it under its user story
+                    </Button>
+                  )}
+                </>
+              )}
               {waiting.error && (
                 <p className="text-xs text-muted-foreground">
                   Sprint suggestions unavailable: {waiting.error}

@@ -211,6 +211,8 @@ export function pickUp(id: number): void {
   }
 }
 
+export const parentIdOf = (id: number): number | undefined => store.get(id)?.parentId;
+
 export function addTask(parentId: number, title: string, estimate: number, repo?: string): DemoItem {
   const parent = store.get(parentId);
   const w: DemoItem = {
@@ -868,6 +870,41 @@ route('GET', '/api/workitems/deploy-suggestions', (req) => {
       .filter((w) => w.type === 'Task' && isOpen(w.state) && deployEnvOf(w.title) === env)
       .map((w) => ({ id: w.id, title: w.title, type: w.type, state: w.state, parentId: w.parentId, parentTitle: w.parentId ? store.get(w.parentId)?.title : undefined })),
   };
+});
+
+const hitOf = (w: DemoItem): { id: number; title: string; type: string; state: string; url: string } => ({ id: w.id, title: w.title, type: w.type, state: w.state, url: w.url });
+
+route('GET', '/api/workitems/:id/deploy-task', (req) => {
+  const env = req.query.get('env');
+  if (env !== 'stg' && env !== 'prd') {
+    throw new DemoHttpError(400, 'env must be stg or prd');
+  }
+  const w = need(req.params.id);
+  const parent = w.type === 'Task' ? (w.parentId ? store.get(w.parentId) : undefined) : w;
+  if (!parent) {
+    throw new DemoHttpError(400, `AB#${w.id} has no user story or bug above it`);
+  }
+  const matching = [...store.values()].filter((t) => t.parentId === parent.id && t.type === 'Task' && deployEnvOf(t.title) === env);
+  const existing = matching.find((t) => isOpen(t.state)) ?? matching.sort((a, b) => b.id - a.id)[0];
+  return { parent: hitOf(parent), existing: existing && { ...hitOf(existing), parentId: parent.id, parentTitle: parent.title }, title: `Deploy to ${env}` };
+});
+
+route('POST', '/api/workitems/:id/tasks', (req) => {
+  const title = String(req.body.title ?? '').trim();
+  if (!title || title.length > 255) {
+    throw new DemoHttpError(400, 'title is required (255 characters at most)');
+  }
+  const parent = need(req.params.id);
+  if (parent.type === 'Task') {
+    throw new DemoHttpError(400, 'A task goes under a user story or bug, not under another task');
+  }
+  const t = addTask(parent.id, title, 0);
+  t.originalEstimate = undefined;
+  t.remainingWork = undefined;
+  if (req.body.assignToMe !== false) {
+    t.assignedTo = who(ME);
+  }
+  return { ...hitOf(t), parentId: parent.id, parentTitle: parent.title };
 });
 
 route('POST', '/api/workitems/:id/implement', (req) => {

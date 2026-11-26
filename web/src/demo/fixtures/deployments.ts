@@ -7,6 +7,7 @@ import type { PersonRef } from '../../types';
 import { DemoHttpError, route } from '../router';
 import { ago, DAY, emit, HOUR, MINUTE, notify } from '../util';
 import { ADO_BASE, FA, ME, PEOPLE, PO, PROJECT, prUrl, REPOS, STORIES, TASKS } from '../world';
+import { parentIdOf } from './workitems';
 
 type Pr = NonNullable<Deployment['pr']>;
 type Reviewer = Pr['reviewers'][number];
@@ -65,7 +66,9 @@ const componentOf = (repo: string): string | undefined => {
 function prsOf(id: number): LinkedPr[] {
   const item = ITEMS.find((i) => i.id === id);
   if (!item) {
-    return [];
+    // A task created during the demo: like the server, it ships its story's pull requests.
+    const parent = parentIdOf(id);
+    return parent ? prsOf(parent).map((p) => ({ ...p, fromParent: true })) : [];
   }
   const own = item.type === 'User Story' ? ITEMS.filter((i) => i.parentId === id).flatMap((i) => i.prs) : item.prs;
   return own.map((p) => ({ source: 'github', repo: p.repo, number: p.number, url: prUrl(p.repo, p.number), title: p.title, merged: p.merged, tag: p.tag }));
