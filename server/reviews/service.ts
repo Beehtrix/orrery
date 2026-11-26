@@ -5,10 +5,12 @@ import { errorMessage } from '../util.js';
 
 export interface ReviewWatchConfig {
   enabled: boolean;
-  /** GitHub teams as org/team-slug. */
+  /** GitHub teams as org/team-slug: their orgs scope the search, their members are the default authors. */
   teams: string[];
-  /** GitHub logins of the authors to watch; empty watches every author. */
+  /** GitHub logins of the authors to watch; empty watches every member of the teams. */
   authors: string[];
+  /** Whitelist as owner/repo: when set, only these repositories are searched instead of the teams' orgs. */
+  repos: string[];
   includeDrafts: boolean;
   /** Browser notification for each new pull request. */
   notify: boolean;
@@ -17,6 +19,7 @@ export interface ReviewWatchConfig {
 }
 
 export interface ReviewPr {
+  /** Watched teams of the author. */
   teams: string[];
   repo: string;
   number: number;
@@ -48,18 +51,50 @@ export interface SearchItem {
 }
 
 const CONFIG_KEY = 'reviews';
-const STATE_KEY = 'reviews.state';
-const DEFAULT_CONFIG: ReviewWatchConfig = { enabled: false, teams: [], authors: [], includeDrafts: false, notify: true, panel: true };
+/** v2: searched by author; the old key held the team-review-requested results. */
+const STATE_KEY = 'reviews.state.v2';
+/** URLs of the pull requests hidden by the user; kept across filter changes. */
+const IGNORED_KEY = 'reviews.ignored';
+const MAX_IGNORED = 500;
+const DEFAULT_CONFIG: ReviewWatchConfig = { enabled: false, teams: [], authors: [], repos: [], includeDrafts: false, notify: true, panel: true };
 const POLL_MS = 60_000;
+const AUTHORS_PER_SEARCH = 20;
 const TEAM = /^[\w.-]+\/[\w.-]+$/;
+const REPO = /^[\w.-]+\/[\w.-]+$/;
 const LOGIN = /^[\w-]+$/;
+const PR_URL = /^https:\/\/github\.com\/[\w.-]+\/[\w.-]+\/pull\/\d+$/;
 
-/** The pull requests of a team search worth a notification: watched authors, not drafts, not your own (you cannot approve them). */
-export function matchingPrs(team: string, items: SearchItem[], c: Pick<ReviewWatchConfig, 'authors' | 'includeDrafts'>, me?: string): ReviewPr[] {
-  const authors = new Set(c.authors.map((a) => a.toLowerCase()));
+/** Lower-case logins of the watched authors with their teams: the listed authors, or every team member when none is listed; never you (you cannot approve your own). */
+export function watchedAuthors(authors: string[], members: Map<string, string[]>, me?: string): Map<string, string[]> {
+  const logins = authors.length ? authors : [...members.values()].flat();
+  const watched = new Map(logins.map((l) => [l.toLowerCase(), [] as string[]]));
+  for (const [team, list] of members) {
+    for (const login of list) {
+      watched.get(login.toLowerCase())?.push(team);
+    }
+  }
+  if (me) {
+    watched.delete(me.toLowerCase());
+  }
+  return watched;
+}
+
+/** Searches for the open pull requests of the authors in the whitelisted repos, or else in the orgs; repeated repo:, org: or author: qualifiers match any of them. */
+export function searchQueries(c: Pick<ReviewWatchConfig, 'teams' | 'repos' | 'includeDrafts'>, authors: string[]): string[] {
+  const scope = c.repos.length ? c.repos.map((r) => `repo:${r}`) : [...new Set(c.teams.map((t) => `org:${t.split('/')[0]}`))];
+  const queries: string[] = [];
+  for (let i = 0; i < authors.length; i += AUTHORS_PER_SEARCH) {
+    const who = authors.slice(i, i + AUTHORS_PER_SEARCH).map((a) => `author:${a}`);
+    queries.push(['is:pr is:open archived:false', ...scope, ...who, ...(c.includeDrafts ? [] : ['draft:false'])].join(' '));
+  }
+  return queries;
+}
+
+/** The pull requests of a search worth a notification: watched authors, not drafts unless included. */
+export function matchingPrs(items: SearchItem[], authors: Map<string, string[]>, includeDrafts: boolean): ReviewPr[] {
   return items
     .map((i) => ({
-      teams: [team],
+      teams: authors.get(i.user?.login?.toLowerCase() ?? '') ?? [],
       repo: i.repository_url.replace(/^.*\/repos\//, ''),
       number: i.number,
       title: i.title,
@@ -68,7 +103,7 @@ export function matchingPrs(team: string, items: SearchItem[], c: Pick<ReviewWat
       createdAt: i.created_at,
       draft: i.draft === true,
     }))
-    .filter((p) => (c.includeDrafts || !p.draft) && p.author.toLowerCase() !== me?.toLowerCase() && (authors.size === 0 || authors.has(p.author.toLowerCase())));
+    .filter((p) => (includeDrafts || !p.draft) && authors.has(p.author.toLowerCase()));
 }
 
 function cleanList(values: unknown, pattern: RegExp, what: string): string[] {
@@ -101,27 +136,28 @@ export async function myTeams(): Promise<{ id: string; name: string }[]> {
   return teams.map((t) => ({ id: `${t.organization.login}/${t.slug}`, name: t.name })).sort((a, b) => a.name.localeCompare(b.name));
 }
 
+async function teamLogins(team: string): Promise<string[]> {
+  const [org, slug] = team.split('/');
+  const members = await ghGet<{ login: string }[]>(`/orgs/${encodeURIComponent(org)}/teams/${encodeURIComponent(slug)}/members?per_page=100`);
+  return members.map((m) => m.login);
+}
+
 export async function teamMembers(teams: string[]): Promise<string[]> {
-  const lists = await Promise.all(
-    cleanList(teams, TEAM, 'team (org/team-slug)').map((t) => {
-      const [org, slug] = t.split('/');
-      return ghGet<{ login: string }[]>(`/orgs/${encodeURIComponent(org)}/teams/${encodeURIComponent(slug)}/members?per_page=100`);
-    }),
-  );
-  return [...new Set(lists.flat().map((m) => m.login))].sort((a, b) => a.localeCompare(b));
+  const lists = await Promise.all(cleanList(teams, TEAM, 'team (org/team-slug)').map(teamLogins));
+  return [...new Set(lists.flat())].sort((a, b) => a.localeCompare(b));
 }
 
 function notifyReview(p: ReviewPr): void {
   notify({
     kind: 'review',
-    title: `${p.author} needs a review from ${p.teams.map((t) => t.split('/')[1]).join(', ')}`,
+    title: `New pull request from ${p.author}`,
     body: `${p.repo} #${p.number}: ${p.title}`,
     link: p.url,
     tag: `review-${p.url}`,
   });
 }
 
-/** Every minute: finds the open pull requests waiting for a review of the watched teams and notifies the new ones. */
+/** Every minute: finds the open pull requests of the watched authors and notifies the new ones. */
 export class ReviewWatchService {
   private timer?: NodeJS.Timeout;
   private current?: Promise<void>;
@@ -129,6 +165,8 @@ export class ReviewWatchService {
   private generation = 0;
 
   init(): void {
+    // State of the former reviewer-based search.
+    settings.set('reviews.state', undefined);
     this.schedule();
   }
 
@@ -152,7 +190,17 @@ export class ReviewWatchService {
 
   view() {
     const { lastCheckAt, lastError, me, prs } = this.state();
-    return { config: this.config(), lastCheckAt, lastError, me, prs };
+    const ignored = new Set(settings.get<string[]>(IGNORED_KEY, []));
+    return { config: this.config(), lastCheckAt, lastError, me, prs: prs.filter((p) => !ignored.has(p.url)), ignored: prs.filter((p) => ignored.has(p.url)) };
+  }
+
+  /** Hides pull requests from the list and their notifications, or shows them again. */
+  ignore(urls: unknown, ignored: boolean): ReturnType<ReviewWatchService['view']> {
+    const list = cleanList(urls, PR_URL, 'pull request URL');
+    const rest = settings.get<string[]>(IGNORED_KEY, []).filter((u) => !list.includes(u));
+    settings.set(IGNORED_KEY, (ignored ? [...rest, ...list] : rest).slice(-MAX_IGNORED));
+    bus.publish('reviews', {});
+    return this.view();
   }
 
   saveConfig(input: Partial<ReviewWatchConfig>): ReturnType<ReviewWatchService['view']> {
@@ -161,12 +209,13 @@ export class ReviewWatchService {
       enabled: input.enabled === true,
       teams: cleanList(input.teams, TEAM, 'team (org/team-slug)'),
       authors: cleanList(input.authors, LOGIN, 'GitHub login'),
+      repos: cleanList(input.repos, REPO, 'repository (owner/repo)'),
       includeDrafts: input.includeDrafts === true,
       notify: input.notify !== false,
       panel: input.panel !== false,
     };
     settings.set(CONFIG_KEY, next);
-    const filter = (c: ReviewWatchConfig): string => JSON.stringify([c.enabled, c.teams, c.authors, c.includeDrafts]);
+    const filter = (c: ReviewWatchConfig): string => JSON.stringify([c.enabled, c.teams, c.authors, c.repos, c.includeDrafts]);
     if (filter(before) !== filter(next)) {
       this.generation++;
       settings.set(STATE_KEY, { prs: [] } satisfies ReviewWatchState);
@@ -206,17 +255,13 @@ export class ReviewWatchService {
     const c = this.config();
     try {
       const me = (await checkGithub()).user;
+      const members = new Map(await Promise.all(c.teams.map(async (t) => [t, await teamLogins(t)] as const)));
+      const authors = watchedAuthors(c.authors, members, me);
       const found = new Map<string, ReviewPr>();
-      for (const team of c.teams) {
-        const q = `is:pr is:open archived:false team-review-requested:${team}${c.includeDrafts ? '' : ' draft:false'}`;
+      for (const q of searchQueries(c, [...authors.keys()])) {
         const res = await ghGet<{ items: SearchItem[] }>(`/search/issues?q=${encodeURIComponent(q)}&sort=created&order=desc&per_page=100`);
-        for (const p of matchingPrs(team, res.items, c, me)) {
-          const known = found.get(p.url);
-          if (known) {
-            known.teams.push(team);
-          } else {
-            found.set(p.url, p);
-          }
+        for (const p of matchingPrs(res.items, authors, c.includeDrafts)) {
+          found.set(p.url, p);
         }
       }
       if (generation !== this.generation) {
@@ -226,7 +271,8 @@ export class ReviewWatchService {
       const notified = this.state().notified;
       this.setState({ lastCheckAt: Date.now(), lastError: undefined, me, prs, notified: prs.map((p) => p.url) });
       if (notified && this.config().notify) {
-        prs.filter((p) => !notified.includes(p.url)).forEach(notifyReview);
+        const ignored = settings.get<string[]>(IGNORED_KEY, []);
+        prs.filter((p) => !notified.includes(p.url) && !ignored.includes(p.url)).forEach(notifyReview);
       }
     } catch (e) {
       if (generation === this.generation) {

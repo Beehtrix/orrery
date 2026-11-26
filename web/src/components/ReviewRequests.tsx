@@ -1,15 +1,26 @@
-import { EyeIcon, GitPullRequestIcon } from 'lucide-react';
+import { EyeIcon, EyeOffIcon, GitPullRequestIcon, XIcon } from 'lucide-react';
+import { useState } from 'react';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
-import { timeAgo, useEvents, useLoad } from '../api';
+import { post, timeAgo, useEvents, useLoad } from '../api';
+
+export type ReviewPr = { teams: string[]; repo: string; number: number; title: string; url: string; author: string; createdAt: string; draft: boolean };
 
 export interface ReviewWatchView {
-  config: { enabled: boolean; teams: string[]; authors: string[]; includeDrafts: boolean; notify: boolean; panel: boolean };
+  config: { enabled: boolean; teams: string[]; authors: string[]; repos: string[]; includeDrafts: boolean; notify: boolean; panel: boolean };
   lastCheckAt?: number;
   lastError?: string;
   me?: string;
-  prs: { teams: string[]; repo: string; number: number; title: string; url: string; author: string; createdAt: string; draft: boolean }[];
+  prs: ReviewPr[];
+  /** Still open, hidden by the user. */
+  ignored: ReviewPr[];
 }
+
+export const ignorePrs = (urls: string[], ignored = true) => post<ReviewWatchView>('/api/reviews/ignore', { urls, ignored });
+
+/** Hash route of the Team pull requests card in Settings. */
+export const REVIEWS_SETTINGS = '/settings/reviews';
+const HINT_DISMISSED = 'orrery:reviews-hint-dismissed';
 
 /** Kept mounted in the shell, so the Sessions panel opens with the list ready. */
 export function useReviewRequests(): ReviewWatchView | undefined {
@@ -18,8 +29,37 @@ export function useReviewRequests(): ReviewWatchView | undefined {
   return view.data;
 }
 
-/** Pull requests waiting for a review of the watched teams, at the bottom of the Sessions panel. */
+/** Open pull requests of the watched authors, at the bottom of the Sessions panel; a setup suggestion while the watch is off. */
 export function ReviewRequests({ view: d }: { view?: ReviewWatchView }) {
+  const [dismissed, setDismissed] = useState(() => localStorage.getItem(HINT_DISMISSED) === '1');
+  if (d && (!d.config.enabled || !d.config.teams.length)) {
+    if (dismissed) {
+      return null;
+    }
+    return (
+      <section aria-label="Set up team pull requests" className="flex shrink-0 items-start gap-2 border-t px-3.5 py-2 text-xs text-muted-foreground">
+        <GitPullRequestIcon className="mt-0.5 size-3.5 shrink-0" />
+        <span className="flex-1">
+          List your team&apos;s open pull requests here and get notified of new ones.{' '}
+          <a href={`#${REVIEWS_SETTINGS}`} className="font-medium text-primary hover:underline">
+            Set it up
+          </a>
+        </span>
+        <Button
+          variant="ghost"
+          size="xs"
+          aria-label="Dismiss"
+          title="Dismiss"
+          onClick={() => {
+            localStorage.setItem(HINT_DISMISSED, '1');
+            setDismissed(true);
+          }}
+        >
+          <XIcon />
+        </Button>
+      </section>
+    );
+  }
   if (!d?.config.enabled || !d.config.panel || d.prs.length === 0) {
     return null;
   }
@@ -46,6 +86,9 @@ export function ReviewRequests({ view: d }: { view?: ReviewWatchView }) {
               <a href={p.url} target="_blank" rel="noreferrer">
                 Review
               </a>
+            </Button>
+            <Button variant="ghost" size="xs" title="Ignore this pull request" aria-label={`Ignore ${p.repo} #${p.number}`} onClick={() => void ignorePrs([p.url])}>
+              <EyeOffIcon />
             </Button>
           </div>
         ))}

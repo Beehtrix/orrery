@@ -7,6 +7,7 @@ import {
   DownloadIcon,
   ExternalLinkIcon,
   EyeIcon,
+  EyeOffIcon,
   FlaskConicalIcon,
   FolderGitIcon,
   GitBranchIcon,
@@ -25,7 +26,7 @@ import {
   UsersIcon,
   XIcon,
 } from "lucide-react";
-import { useEffect, useRef, useState } from "react";
+import { type ReactNode, useEffect, useRef, useState } from "react";
 import { EmptyState, Field, PageHeader } from "@/components/layout";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Badge } from "@/components/ui/badge";
@@ -71,7 +72,12 @@ import {
   useLoad,
 } from "../api";
 import { isDemoMode, setDemoMode } from "../demo/mode";
-import type { ReviewWatchView } from "../components/ReviewRequests";
+import {
+  ignorePrs,
+  REVIEWS_SETTINGS,
+  type ReviewPr,
+  type ReviewWatchView,
+} from "../components/ReviewRequests";
 import { GithubRepoPicker } from "../components/GithubRepoPicker";
 import { AzureDevOpsAreaFields } from "../components/AreaEditor";
 import { PeoplePicker } from "../components/PeoplePicker";
@@ -1345,7 +1351,7 @@ function TrackerSection({
   );
 }
 
-export function SettingsPage() {
+export function SettingsPage({ section }: { section?: string }) {
   return (
     <div className="page">
       <PageHeader
@@ -1355,7 +1361,9 @@ export function SettingsPage() {
       <SettingsForm />
       <PortalSettings />
       <DeploySettings />
-      <ReviewWatchSettings />
+      <ReviewWatchSettings
+        focus={`/settings/${section}` === REVIEWS_SETTINGS}
+      />
       <NotificationSettings />
       <AdvancedSettings />
     </div>
@@ -1399,25 +1407,36 @@ function AdvancedSettings() {
 
 const splitList = (v: string): string[] => v.split(/[\s,]+/).filter(Boolean);
 
-function ReviewWatchSettings() {
+function ReviewWatchSettings({ focus }: { focus: boolean }) {
   const view = useLoad<ReviewWatchView>("/api/reviews");
   const myTeams = useLoad<{ id: string; name: string }[]>("/api/reviews/teams");
   useEvents("reviews", () => view.reload());
   const [c, setC] = useState<
-    Omit<ReviewWatchView["config"], "teams" | "authors"> & {
+    Omit<ReviewWatchView["config"], "teams" | "authors" | "repos"> & {
       teams: string;
       authors: string;
+      repos: string;
     }
   >();
   const [error, setError] = useState<string>();
   const [message, setMessage] = useState<string>();
   const [busy, setBusy] = useState(false);
+  const [pickingRepos, setPickingRepos] = useState(false);
+  const card = useRef<HTMLDivElement>(null);
+  const ready = !!c;
+  useEffect(() => {
+    if (focus && ready) {
+      card.current?.scrollIntoView({ block: "start" });
+    }
+  }, [focus, ready]);
   useEffect(() => {
     if (view.data && !c) {
+      const { teams, authors, repos } = view.data.config;
       setC({
         ...view.data.config,
-        teams: view.data.config.teams.join(", "),
-        authors: view.data.config.authors.join(", "),
+        teams: teams.join(", "),
+        authors: authors.join(", "),
+        repos: repos.join(", "),
       });
     }
   }, [view.data, c]);
@@ -1427,6 +1446,7 @@ function ReviewWatchSettings() {
         enabled: v.enabled,
         teams: splitList(v.teams),
         authors: splitList(v.authors),
+        repos: splitList(v.repos),
         includeDrafts: v.includeDrafts,
         notify: v.notify,
         panel: v.panel,
@@ -1463,17 +1483,18 @@ function ReviewWatchSettings() {
       setC({ ...c, authors: logins.join(", ") });
     }, "Authors set to the team members. Remove the ones you do not want.");
   return (
-    <Card>
+    <Card ref={card} className="scroll-mt-4">
       <CardHeader>
         <CardTitle className="flex items-center gap-2">
-          <EyeIcon className="size-4 text-muted-foreground" /> Team review
+          <EyeIcon className="size-4 text-muted-foreground" /> Team pull
           requests
         </CardTitle>
         <CardDescription>
-          Every minute, looks for open pull requests waiting for a review of the
-          teams below. Pull requests already waiting when you change the filters
-          are listed but not notified. Your own pull requests are skipped
-          {d?.me ? ` (${d.me})` : ""}.
+          Every minute, looks for the open pull requests of the authors below in
+          the organizations of the teams (or only in the whitelisted
+          repositories), whoever the reviewers are. Pull requests already open
+          when you change the filters are listed but not notified. Your own pull
+          requests are skipped{d?.me ? ` (${d.me})` : ""}.
         </CardDescription>
         <CardAction className="flex items-center gap-3">
           <SaveStatus state={autosave.state} message={autosave.message} />
@@ -1497,11 +1518,11 @@ function ReviewWatchSettings() {
             checked={c.enabled}
             onCheckedChange={(enabled) => setC({ ...c, enabled })}
           />{" "}
-          Watch review requests
+          Watch team pull requests
         </label>
         <Field
           label="Teams"
-          hint="org/team-slug, comma separated (as in github.com/orgs/<org>/teams/<team-slug>)."
+          hint="org/team-slug, comma separated (as in github.com/orgs/<org>/teams/<team-slug>). Their organizations scope the search."
         >
           <Input
             className="font-mono"
@@ -1535,13 +1556,13 @@ function ReviewWatchSettings() {
         )}
         <Field
           label="Authors"
-          hint="GitHub logins, comma separated. Empty: any author."
+          hint="GitHub logins, comma separated. Empty: every member of the teams."
         >
           <div className="flex gap-2">
             <Input
               className="font-mono"
               value={c.authors}
-              placeholder="anyone"
+              placeholder="team members"
               onChange={(e) => setC({ ...c, authors: e.target.value })}
             />
             <Button
@@ -1553,6 +1574,45 @@ function ReviewWatchSettings() {
             </Button>
           </div>
         </Field>
+        <Field
+          label="Repositories"
+          hint="Whitelist as owner/repo, comma separated: when set, every other repository is ignored. Empty: every repository of the teams' organizations."
+        >
+          <div className="flex gap-2">
+            <Input
+              className="font-mono"
+              value={c.repos}
+              placeholder="all repositories"
+              onChange={(e) => setC({ ...c, repos: e.target.value })}
+            />
+            <Button
+              variant="outline"
+              disabled={pickingRepos}
+              onClick={() => setPickingRepos(true)}
+            >
+              <SearchIcon /> Add from GitHub
+            </Button>
+          </div>
+        </Field>
+        {pickingRepos && (
+          <GithubRepoPicker
+            existing={splitList(c.repos).map((r) => ({
+              name: r,
+              url: `https://github.com/${r}`,
+            }))}
+            onClose={() => setPickingRepos(false)}
+            onAdd={(added) => {
+              const names = added.map((r) =>
+                new URL(r.url).pathname.slice(1).replace(/\.git$/, ""),
+              );
+              setC({
+                ...c,
+                repos: [...splitList(c.repos), ...names].join(", "),
+              });
+              setPickingRepos(false);
+            }}
+          />
+        )}
         <label className="flex items-center gap-2 text-sm">
           <Checkbox
             checked={c.includeDrafts}
@@ -1589,7 +1649,7 @@ function ReviewWatchSettings() {
         {d?.config.enabled && d.config.teams.length > 0 && (
           <div className="flex flex-col gap-2">
             <span className="text-sm font-medium">
-              Waiting for review ({d.prs.length}){" "}
+              Open pull requests ({d.prs.length}){" "}
               {d.lastCheckAt && (
                 <span className="text-xs font-normal text-muted-foreground">
                   checked {timeAgo(d.lastCheckAt)}
@@ -1597,57 +1657,110 @@ function ReviewWatchSettings() {
               )}
             </span>
             {d.prs.length === 0 ? (
-              <p className="text-sm text-muted-foreground">Nothing waiting.</p>
+              <p className="text-sm text-muted-foreground">Nothing open.</p>
             ) : (
-              <Table>
-                <TableHeader>
-                  <TableRow>
-                    <TableHead>Pull request</TableHead>
-                    <TableHead>Author</TableHead>
-                    <TableHead>Team</TableHead>
-                    <TableHead>Opened</TableHead>
-                  </TableRow>
-                </TableHeader>
-                <TableBody>
-                  {d.prs.map((p) => (
-                    <TableRow key={p.url}>
-                      <TableCell>
-                        <a
-                          href={p.url}
-                          target="_blank"
-                          rel="noreferrer"
-                          className="inline-flex items-center gap-1"
-                        >
-                          <span className="font-mono text-xs text-muted-foreground">
-                            {p.repo}
-                          </span>{" "}
-                          #{p.number} {p.title}{" "}
-                          <ExternalLinkIcon className="size-3" />
-                        </a>
-                        {p.draft && (
-                          <Badge variant="secondary" className="ml-2">
-                            draft
-                          </Badge>
-                        )}
-                      </TableCell>
-                      <TableCell className="font-mono text-xs">
-                        {p.author}
-                      </TableCell>
-                      <TableCell className="font-mono text-xs">
-                        {p.teams.join(", ")}
-                      </TableCell>
-                      <TableCell className="text-xs text-muted-foreground">
-                        {timeAgo(Date.parse(p.createdAt))}
-                      </TableCell>
-                    </TableRow>
-                  ))}
-                </TableBody>
-              </Table>
+              <ReviewPrTable
+                prs={d.prs}
+                action={(p) => (
+                  <Button
+                    variant="ghost"
+                    size="xs"
+                    disabled={busy}
+                    title="Hide it from the lists and notifications"
+                    onClick={() =>
+                      void act(async () =>
+                        view.setData(await ignorePrs([p.url])),
+                      )
+                    }
+                  >
+                    <EyeOffIcon /> Ignore
+                  </Button>
+                )}
+              />
+            )}
+            {d.ignored.length > 0 && (
+              <details className="group">
+                <summary className="flex cursor-pointer list-none items-center gap-1 text-xs text-muted-foreground select-none">
+                  <ChevronRightIcon className="size-3.5 transition-transform group-open:rotate-90" />{" "}
+                  Ignored ({d.ignored.length})
+                </summary>
+                <ReviewPrTable
+                  prs={d.ignored}
+                  action={(p) => (
+                    <Button
+                      variant="ghost"
+                      size="xs"
+                      disabled={busy}
+                      onClick={() =>
+                        void act(async () =>
+                          view.setData(await ignorePrs([p.url], false)),
+                        )
+                      }
+                    >
+                      <EyeIcon /> Restore
+                    </Button>
+                  )}
+                />
+              </details>
             )}
           </div>
         )}
       </CardContent>
     </Card>
+  );
+}
+
+function ReviewPrTable({
+  prs,
+  action,
+}: {
+  prs: ReviewPr[];
+  action: (p: ReviewPr) => ReactNode;
+}) {
+  return (
+    <Table>
+      <TableHeader>
+        <TableRow>
+          <TableHead>Pull request</TableHead>
+          <TableHead>Author</TableHead>
+          <TableHead>Team</TableHead>
+          <TableHead>Opened</TableHead>
+          <TableHead />
+        </TableRow>
+      </TableHeader>
+      <TableBody>
+        {prs.map((p) => (
+          <TableRow key={p.url}>
+            <TableCell>
+              <a
+                href={p.url}
+                target="_blank"
+                rel="noreferrer"
+                className="inline-flex items-center gap-1"
+              >
+                <span className="font-mono text-xs text-muted-foreground">
+                  {p.repo}
+                </span>{" "}
+                #{p.number} {p.title} <ExternalLinkIcon className="size-3" />
+              </a>
+              {p.draft && (
+                <Badge variant="secondary" className="ml-2">
+                  draft
+                </Badge>
+              )}
+            </TableCell>
+            <TableCell className="font-mono text-xs">{p.author}</TableCell>
+            <TableCell className="font-mono text-xs">
+              {p.teams.join(", ")}
+            </TableCell>
+            <TableCell className="text-xs text-muted-foreground">
+              {timeAgo(Date.parse(p.createdAt))}
+            </TableCell>
+            <TableCell className="text-right">{action(p)}</TableCell>
+          </TableRow>
+        ))}
+      </TableBody>
+    </Table>
   );
 }
 

@@ -20,6 +20,11 @@ export function registerReviewRoutes(app: FastifyInstance): void {
     return reviews.view();
   });
 
+  app.post('/api/reviews/ignore', async (req) => {
+    const body = (req.body ?? {}) as { urls?: unknown; ignored?: unknown };
+    return wrap(400, () => reviews.ignore(body.urls, body.ignored !== false));
+  });
+
   app.get('/api/reviews/teams', async () => wrap(502, () => myTeams()));
 
   app.get('/api/reviews/members', async (req) => wrap(502, () => teamMembers(String((req.query as { teams?: string }).teams ?? '').split(','))));

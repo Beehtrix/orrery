@@ -224,7 +224,7 @@ function Shell() {
       page = <AuditPage />;
       break;
     case "settings":
-      page = <SettingsPage />;
+      page = <SettingsPage section={id} />;
       break;
     case "setup":
       page = (

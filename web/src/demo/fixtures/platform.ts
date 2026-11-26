@@ -436,7 +436,7 @@ const TEAM_MEMBERS: Record<string, string[]> = {
 };
 
 const reviews: ReviewWatchView = {
-  config: { enabled: true, teams: [`${GITHUB_ORG}/payments-squad`], authors: [], includeDrafts: false, notify: true, panel: true },
+  config: { enabled: true, teams: [`${GITHUB_ORG}/payments-squad`], authors: [], repos: [], includeDrafts: false, notify: true, panel: true },
   lastCheckAt: ago(40_000),
   me: ME_LOGIN,
   prs: [
@@ -461,6 +461,7 @@ const reviews: ReviewWatchView = {
       draft: false,
     },
   ],
+  ignored: [],
 };
 
 const LOGIN_RE = /^[A-Za-z0-9](?:[A-Za-z0-9-]{0,38})$/;
@@ -476,20 +477,34 @@ route('PUT', '/api/reviews/config', (req) => {
   const b = req.body as Partial<ReviewWatchView['config']>;
   const teams = (b.teams ?? []).map((t) => t.trim()).filter(Boolean);
   const authors = (b.authors ?? []).map((a) => a.trim()).filter(Boolean);
+  const repos = (b.repos ?? []).map((r) => r.trim()).filter(Boolean);
   const badTeam = teams.find((t) => !TEAM_RE.test(t));
   if (badTeam) {
     throw new DemoHttpError(400, `Invalid team (org/team-slug): ${badTeam}`);
+  }
+  const badRepo = repos.find((r) => !TEAM_RE.test(r));
+  if (badRepo) {
+    throw new DemoHttpError(400, `Invalid repository (owner/repo): ${badRepo}`);
   }
   const badLogin = authors.find((a) => !LOGIN_RE.test(a));
   if (badLogin) {
     throw new DemoHttpError(400, `Invalid GitHub login: ${badLogin}`);
   }
-  reviews.config = { enabled: b.enabled === true, teams, authors, includeDrafts: b.includeDrafts === true, notify: b.notify !== false, panel: b.panel !== false };
+  reviews.config = { enabled: b.enabled === true, teams, authors, repos, includeDrafts: b.includeDrafts === true, notify: b.notify !== false, panel: b.panel !== false };
   emit('reviews', {});
   return reviews;
 });
 route('POST', '/api/reviews/check', () => {
   reviews.lastCheckAt = Date.now();
+  emit('reviews', {});
+  return reviews;
+});
+route('POST', '/api/reviews/ignore', (req) => {
+  const b = req.body as { urls?: string[]; ignored?: boolean };
+  const urls = new Set(b.urls ?? []);
+  const all = [...reviews.prs, ...reviews.ignored];
+  reviews.ignored = all.filter((p) => (urls.has(p.url) ? b.ignored !== false : reviews.ignored.includes(p)));
+  reviews.prs = all.filter((p) => !reviews.ignored.includes(p));
   emit('reviews', {});
   return reviews;
 });
