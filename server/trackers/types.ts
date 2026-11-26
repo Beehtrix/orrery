@@ -80,6 +80,8 @@ export interface Tracker {
   teamMembers(): Promise<TeamMember[]>;
   /** People of the organization whose name or e-mail starts with the text; trackers without a directory search their team. */
   searchPeople?(text: string): Promise<TeamMember[]>;
+  /** Items of the board by id or words of the title, most recently changed first. */
+  findItems?(text: string, limit?: number): Promise<WorkItem[]>;
   me(): Promise<TeamMember | undefined>;
   burndown?(iteration: Iteration): Promise<{ date: string; remaining: number }[]>;
 }

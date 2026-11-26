@@ -2,7 +2,7 @@ import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs';
 import path from 'node:path';
 import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
 import { taskActions, withTaskActions } from './trackers/taskActions.js';
-import { TRACKER_LABELS, jiraEmail, normalizeArea, searchPeople, trackerFor, trackerTokenKey } from './trackers/index.js';
+import { TRACKER_LABELS, jiraEmail, normalizeArea, searchPeople, searchWorkItems, trackerFor, trackerTokenKey } from './trackers/index.js';
 import { TRACKER_KINDS, type TrackerKind } from './trackers/types.js';
 import { AdoRestClient } from './trackers/azure-devops/rest.js';
 import { createSession, destroySession, isAuthenticated, passphraseSet, setPassphrase, verifyPassphrase } from './auth.js';
@@ -844,6 +844,19 @@ export function registerRoutes(app: FastifyInstance): void {
   });
 
   app.get('/api/workitems/members', async (req) => runs.teamMembers(area(query(req).area)));
+
+  app.get('/api/workitems/search', async (req) => {
+    const text = (query(req).q ?? '').trim().slice(0, 200);
+    if (!text) {
+      return { items: [] };
+    }
+    try {
+      const found = await searchWorkItems(area(query(req).area), text);
+      return { items: found.map((w) => ({ id: w.id, key: w.key, title: w.title, type: w.type, state: w.state, parentId: w.parentId })) };
+    } catch (e) {
+      throw new HttpError(502, errorMessage(e));
+    }
+  });
 
   // Choices for the area settings, read with the user's Azure DevOps sign-in.
   const adoOptions = async <T>(req: FastifyRequest, need: ('organization' | 'project' | 'team')[], read: (c: AdoRestClient) => Promise<T>): Promise<T> => {

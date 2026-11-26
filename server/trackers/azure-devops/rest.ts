@@ -139,6 +139,28 @@ export class AdoRestClient {
     return ids.length ? ids : this.wiqlIds(buildBacklogWiql(this.area.areaPath, this.area.workItemTypes));
   }
 
+  /** Tasks, stories and bugs of the area by id or words of the title, most recently changed first. */
+  async searchWorkItems(text: string, limit = 20): Promise<WorkItem[]> {
+    const id = /^(?:ab#)?(\d+)$/i.exec(text.trim())?.[1];
+    if (id) {
+      return this.getBatch([Number(id)], 'backlog');
+    }
+    const esc = (s: string): string => s.replace(/'/g, "''");
+    const types = [...new Set(['Task', ...this.area.workItemTypes])].map((t) => `'${esc(t)}'`).join(', ');
+    const words = text
+      .trim()
+      .split(/\s+/)
+      .filter(Boolean)
+      .slice(0, 8)
+      .map((w) => `[System.Title] CONTAINS '${esc(w)}'`)
+      .join(' AND ');
+    const area = this.area.areaPath ? `[System.AreaPath] UNDER '${esc(this.area.areaPath)}' AND ` : '';
+    const ids = await this.wiqlIds(
+      `SELECT [System.Id] FROM WorkItems WHERE [System.TeamProject] = @project AND ${area}[System.WorkItemType] IN (${types}) AND [System.State] <> 'Removed' AND ${words} ORDER BY [System.ChangedDate] DESC`,
+    );
+    return this.getBatch(ids.slice(0, limit), 'backlog');
+  }
+
   async wiqlIds(query: string): Promise<number[]> {
     const r = await this.request<{ workItems?: { id: number }[] }>(`${this.org}/${this.project}/${this.team}/_apis/wit/wiql?${API}&$top=1000`, { method: 'POST', body: { query } });
     return (r.workItems ?? []).map((w) => w.id);

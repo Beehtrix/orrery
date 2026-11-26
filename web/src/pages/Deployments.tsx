@@ -9,6 +9,7 @@ import {
   ExternalLinkIcon,
   GitMergeIcon,
   GitPullRequestIcon,
+  PlusIcon,
   RefreshCwIcon,
   RocketIcon,
   SendIcon,
@@ -38,6 +39,7 @@ import { Textarea } from "@/components/ui/textarea";
 import { cn, itemRef } from "@/lib/utils";
 import { get, post, put, timeAgo, useEvents, useLoad } from "../api";
 import { PeoplePicker } from "../components/PeoplePicker";
+import { type WorkItemHit, WorkItemPicker } from "../components/WorkItemPicker";
 import type { PersonRef, SettingsView } from "../types";
 
 export type DeployEnv = "stg" | "prd";
@@ -230,18 +232,25 @@ function releaseWarnings(
 }
 
 export function DeployDialog({
-  workItem,
-  env,
+  workItem: givenItem,
+  env: givenEnv,
   area,
+  picking = false,
   onClose,
   navigate,
 }: {
   workItem?: { id: number; key?: string; title: string };
   env: DeployEnv;
   area?: string;
+  /** Opened from the Deployments page: the user picks the work item (required, for tracking) and the environment here. */
+  picking?: boolean;
   onClose: () => void;
   navigate: (p: string) => void;
 }) {
+  const [pickedItem, setPickedItem] = useState<WorkItemHit>();
+  const [pickedEnv, setPickedEnv] = useState<DeployEnv>(givenEnv);
+  const workItem = picking ? pickedItem : givenItem;
+  const env = picking ? pickedEnv : givenEnv;
   const [analysis, setAnalysis] = useState<Analysis>();
   const [error, setError] = useState<string>();
   const [component, setComponent] = useState("");
@@ -263,23 +272,30 @@ export function DeployDialog({
     env === "prd" && !!areaConfig && !areaConfig.signOff?.length;
 
   useEffect(() => {
-    if (!workItem) {
-      return;
-    }
     setAnalysis(undefined);
     setError(undefined);
     setComponent("");
     setState(undefined);
     setSignOff([]);
+    if (!workItem) {
+      return;
+    }
+    let stale = false;
     get<Analysis>(`/api/deploy/analyze?workItemId=${workItem.id}&env=${env}`)
       .then((a) => {
+        if (stale) {
+          return;
+        }
         setAnalysis(a);
         if (a.suggested.length === 1) {
           setComponent(a.suggested[0]);
           setState(a.states[0]);
         }
       })
-      .catch((e: Error) => setError(e.message));
+      .catch((e: Error) => !stale && setError(e.message));
+    return () => {
+      stale = true;
+    };
   }, [workItem, env]);
 
   const pick = (c: string): void => {
@@ -345,23 +361,79 @@ export function DeployDialog({
   };
 
   return (
-    <Dialog open={!!workItem} onOpenChange={(open) => !open && onClose()}>
+    <Dialog
+      open={picking || !!workItem}
+      onOpenChange={(open) => !open && onClose()}
+    >
       <DialogContent>
         <DialogHeader>
           <DialogTitle className="flex items-center gap-2">
-            <RocketIcon className="size-5 text-primary" /> Deploy to{" "}
-            {ENV_NAME[env].toLowerCase()}
+            <RocketIcon className="size-5 text-primary" />{" "}
+            {picking
+              ? "New deployment"
+              : `Deploy to ${ENV_NAME[env].toLowerCase()}`}
           </DialogTitle>
           <DialogDescription>
-            {workItem && itemRef(workItem)} {workItem?.title}
+            {picking
+              ? "Choose the task or user story this release ships, so the deployment is tracked on it."
+              : `${workItem ? itemRef(workItem) : ""} ${workItem?.title}`}
           </DialogDescription>
         </DialogHeader>
+        {picking && (
+          <>
+            <section className="flex flex-col gap-2">
+              <h3 className="text-sm font-medium">Environment</h3>
+              <div
+                role="radiogroup"
+                aria-label="Environment"
+                className="grid grid-cols-2 gap-2"
+              >
+                {(["stg", "prd"] as const).map((e) => (
+                  <Button
+                    key={e}
+                    role="radio"
+                    aria-checked={pickedEnv === e}
+                    variant="outline"
+                    className={cn(
+                      "h-auto flex-col items-start gap-0.5 px-3 py-2 text-left",
+                      pickedEnv === e &&
+                        (e === "prd"
+                          ? "border-rose-500/70 bg-rose-500/10 dark:bg-rose-500/10"
+                          : "border-primary/70 bg-primary/10 dark:bg-primary/10"),
+                    )}
+                    onClick={() => setPickedEnv(e)}
+                  >
+                    <span className="font-medium">{ENV_NAME[e]}</span>
+                    <span className="text-xs font-normal text-muted-foreground">
+                      {e === "stg"
+                        ? "Releases the dev tag"
+                        : "Releases the stg tag, customer facing"}
+                    </span>
+                  </Button>
+                ))}
+              </div>
+            </section>
+            <section className="flex flex-col gap-2">
+              <h3 className="text-sm font-medium">
+                Work item{" "}
+                <span className="font-normal text-muted-foreground">
+                  (required)
+                </span>
+              </h3>
+              <WorkItemPicker
+                area={area}
+                value={pickedItem}
+                onChange={setPickedItem}
+              />
+            </section>
+          </>
+        )}
         {error && (
           <Alert variant="destructive">
             <AlertDescription>{error}</AlertDescription>
           </Alert>
         )}
-        {!analysis && !error && (
+        {workItem && !analysis && !error && (
           <div className="flex items-center gap-2 py-6 text-sm text-muted-foreground">
             <Spinner /> Reading the linked pull requests and the GitOps
             repository tags...
@@ -1194,25 +1266,44 @@ export function DeploymentsPage({
   const canNotify =
     typeof Notification !== "undefined" &&
     Notification.permission === "default";
+  const [creating, setCreating] = useState(false);
+  const newButton = (
+    <Button onClick={() => setCreating(true)}>
+      <PlusIcon /> New deployment
+    </Button>
+  );
   return (
     <div className="page">
       <PageHeader
         title="Deployments"
-        description="Releases of GitOps components to staging and production, from the release pipeline to the rollout. Start one from a task on the Work items page."
+        description="Releases of GitOps components to staging and production, from the release pipeline to the rollout. Every deployment is tied to a task or user story."
         actions={
-          canNotify && (
-            <Button
-              variant="outline"
-              size="sm"
-              onClick={() =>
-                void Notification.requestPermission().then(() => list.reload())
-              }
-            >
-              <BellIcon /> Enable notifications
-            </Button>
-          )
+          <>
+            {canNotify && (
+              <Button
+                variant="outline"
+                size="sm"
+                onClick={() =>
+                  void Notification.requestPermission().then(() =>
+                    list.reload(),
+                  )
+                }
+              >
+                <BellIcon /> Enable notifications
+              </Button>
+            )}
+            {newButton}
+          </>
         }
       />
+      {creating && (
+        <DeployDialog
+          picking
+          env="stg"
+          onClose={() => setCreating(false)}
+          navigate={navigate}
+        />
+      )}
       {list.error && (
         <Alert variant="destructive">
           <AlertDescription>{list.error}</AlertDescription>
@@ -1223,12 +1314,8 @@ export function DeploymentsPage({
         <EmptyState
           icon={<RocketIcon />}
           title="No deployments yet"
-          description="Open Work items, pick a task and choose Deploy."
-          action={
-            <Button onClick={() => navigate("/workitems")}>
-              Go to work items
-            </Button>
-          }
+          description="Start one here and pick the task or user story it ships, or use Deploy on a task in Work items."
+          action={newButton}
         />
       )}
       {items.length > 0 && (
