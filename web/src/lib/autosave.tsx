@@ -67,6 +67,11 @@ export function useAutoSave<T>(value: T | undefined, save: (v: T) => Promise<voi
       return;
     }
     if (key === baseline.current) {
+      // Changed back (undo) before the save ran: nothing left to save.
+      if (dirty.current) {
+        dirty.current = false;
+        setState('saved');
+      }
       return;
     }
     dirty.current = true;

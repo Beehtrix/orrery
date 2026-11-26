@@ -4,6 +4,7 @@ import {
   CalendarClockIcon,
   ClipboardListIcon,
   CloudIcon,
+  FlaskConicalIcon,
   GitPullRequestIcon,
   LockIcon,
   MessageSquareTextIcon,
@@ -53,6 +54,7 @@ import {
   DeploymentsPage,
 } from "./pages/Deployments";
 import { DependabotPage, type DependabotView } from "./pages/Dependabot";
+import { E2ePage } from "./pages/E2e";
 import { type Flow, FlowsPage } from "./pages/Flows";
 import { InvestigatePage, RunsPage } from "./pages/Investigate";
 import { McpServersPage } from "./pages/McpServers";
@@ -108,6 +110,7 @@ const NAV: { group: string; items: NavItem[] }[] = [
     items: [
       { path: "/workitems", label: "Work items", icon: <ClipboardListIcon /> },
       { path: "/flows", label: "Flows", icon: <RouteIcon /> },
+      { path: "/e2e", label: "E2E tests", icon: <FlaskConicalIcon /> },
       { path: "/deployments", label: "Deployments", icon: <RocketIcon /> },
     ],
   },
@@ -212,6 +215,8 @@ function Shell() {
   useEvents("flow", () => flowList.reload());
   const dependabot = useLoad<DependabotView>("/api/dependabot");
   useEvents("dependabot", () => dependabot.reload());
+  const e2eRuns = useLoad<{ status: string }[]>("/api/e2e/runs?limit=50");
+  useEvents("e2e.run", () => e2eRuns.reload());
   useBrowserNotifications(navigate);
   const [sessions, updateSessions] = useSessionsPrefs();
   const sessionsTree = useSessionsTree(sessions.showArchived);
@@ -254,6 +259,9 @@ function Shell() {
       break;
     case "flows":
       page = <FlowsPage flowId={id} navigate={navigate} />;
+      break;
+    case "e2e":
+      page = <E2ePage path={path} navigate={navigate} />;
       break;
     case "deployments":
       page = <DeploymentsPage deploymentId={id} navigate={navigate} />;
@@ -322,6 +330,12 @@ function Shell() {
       d.status === "merged",
   ).length;
   const pending = dependabot.data?.pending ?? 0;
+  const e2eWaiting = (e2eRuns.data ?? []).filter(
+    (r) => r.status === "waiting",
+  ).length;
+  const e2eRunning = (e2eRuns.data ?? []).filter(
+    (r) => r.status === "running",
+  ).length;
   const signalOf = (p: string): NavSignal | undefined => {
     switch (p) {
       case "sessions":
@@ -380,6 +394,24 @@ function Shell() {
               tone: "active",
               count: flowsRunning,
               tooltip: `${plural(flowsRunning, "flow")} running`,
+            }
+          : undefined;
+      case "/e2e":
+        if (e2eWaiting) {
+          return {
+            tone: "attention",
+            count: e2eWaiting,
+            tooltip: tooltipOf(
+              `${plural(e2eWaiting, "test run")} ${e2eWaiting === 1 ? "waits" : "wait"} for your check`,
+              e2eRunning > 0 && `${e2eRunning} running`,
+            ),
+          };
+        }
+        return e2eRunning
+          ? {
+              tone: "active",
+              count: e2eRunning,
+              tooltip: `${plural(e2eRunning, "test run")} running`,
             }
           : undefined;
       case "/deployments":

@@ -74,6 +74,7 @@ import {
 } from "../components/ModelSelect";
 import { DeployDialog, type DeployEnv } from "./Deployments";
 import { StartFlowDialog, type StoryForFlow } from "./Flows";
+import { WORK_ITEM_HANDOFF } from "./E2e";
 import type {
   Iteration,
   ReleaseStatus,
@@ -635,6 +636,8 @@ interface RowContext {
   onFlow: (story: WorkItem) => void;
   flowFor: (storyId: number) => StoryFlow | undefined;
   releaseFor: (id: number) => ReleaseStatus | undefined;
+  e2eFor: (id: number) => { count: number; status?: string } | undefined;
+  onE2e: (item: WorkItem) => void;
 }
 
 /** The flow of a story, as listed by /api/flows/stories. */
@@ -1082,6 +1085,43 @@ function SubtaskDialog({
   );
 }
 
+const E2E_TONE: Record<string, BadgeVariant> = {
+  passed: "success",
+  failed: "destructive",
+  error: "destructive",
+  running: "info",
+  waiting: "warning",
+  cancelled: "secondary",
+};
+
+function E2eButton({ item, ctx }: { item: WorkItem; ctx: RowContext }) {
+  const e2e = ctx.e2eFor(item.id);
+
+  return (
+    <Button
+      variant="outline"
+      size="xs"
+      data-slot="open-e2e"
+      onClick={() => ctx.onE2e(item)}
+      title={
+        e2e
+          ? `${e2e.count} end-to-end test${e2e.count > 1 ? "s" : ""} for AB#${item.id}${e2e.status ? `, last run ${e2e.status}` : ""}`
+          : `Design and run an end-to-end test for AB#${item.id}`
+      }
+    >
+      <FlaskConicalIcon /> E2E
+      {e2e && (
+        <Badge
+          variant={(e2e.status && E2E_TONE[e2e.status]) || "secondary"}
+          className="px-1.5 py-0 text-[10px]"
+        >
+          {e2e.count}
+        </Badge>
+      )}
+    </Button>
+  );
+}
+
 function TreeRow({
   node,
   depth,
@@ -1225,7 +1265,8 @@ function TreeRow({
           }
           onError={ctx.onError}
         />
-        <div className="flex w-[290px] shrink-0 items-center justify-end gap-1">
+        <div className="flex w-[350px] shrink-0 items-center justify-end gap-1">
+          {!item.context && <E2eButton item={item} ctx={ctx} />}
           {!isTask && !item.context && (
             <>
               <Button
@@ -1343,6 +1384,11 @@ export function WorkItemsPage({ navigate }: { navigate: (p: string) => void }) {
   useEvents("run", () => runs.reload());
   const storyFlows = useLoad<StoryFlow[]>("/api/flows/stories");
   useEvents("flow", (e) => e.topic === "flow" && storyFlows.reload());
+  const e2eTests =
+    useLoad<
+      { workItem?: { id: number }; lastRun?: { status: string; at: number } }[]
+    >("/api/e2e/tests");
+  useEvents("e2e.run", () => e2eTests.reload());
   const repos = settings.data?.repos.map((r) => r.name) ?? [];
   const d = snapshot.data;
   // Release status is read for stories and other parents only, not their tasks.
@@ -1555,6 +1601,23 @@ export function WorkItemsPage({ navigate }: { navigate: (p: string) => void }) {
       }),
     flowFor: (storyId) => storyFlows.data?.find((x) => x.storyId === storyId),
     releaseFor: (id) => releases[id],
+    e2eFor: (id) => {
+      const linked = (e2eTests.data ?? []).filter((t) => t.workItem?.id === id);
+      const last = linked
+        .filter((t) => t.lastRun)
+        .sort((x, y) => y.lastRun!.at - x.lastRun!.at)[0];
+
+      return linked.length
+        ? { count: linked.length, status: last?.lastRun?.status }
+        : undefined;
+    },
+    onE2e: (item) => {
+      sessionStorage.setItem(
+        WORK_ITEM_HANDOFF,
+        JSON.stringify({ id: item.id, title: item.title, url: item.url }),
+      );
+      navigate(`/e2e/workitem/${item.id}`);
+    },
   };
   const iterations = d?.iterations ?? [];
   const groups: [string, Iteration[]][] = [

@@ -28,6 +28,12 @@ CREATE INDEX IF NOT EXISTS deployments_created ON deployments(created_at DESC);
 CREATE TABLE IF NOT EXISTS flows (
   id TEXT PRIMARY KEY, created_at INTEGER NOT NULL, updated_at INTEGER NOT NULL, status TEXT NOT NULL, data TEXT NOT NULL);
 CREATE INDEX IF NOT EXISTS flows_created ON flows(created_at DESC);
+CREATE TABLE IF NOT EXISTS e2e_tests (
+  id TEXT PRIMARY KEY, created_at INTEGER NOT NULL, updated_at INTEGER NOT NULL, work_item_id INTEGER, data TEXT NOT NULL);
+CREATE TABLE IF NOT EXISTS e2e_runs (
+  id TEXT PRIMARY KEY, test_id TEXT NOT NULL, created_at INTEGER NOT NULL, updated_at INTEGER NOT NULL, status TEXT NOT NULL, data TEXT NOT NULL);
+CREATE INDEX IF NOT EXISTS e2e_runs_test ON e2e_runs(test_id, created_at DESC);
+CREATE INDEX IF NOT EXISTS e2e_runs_created ON e2e_runs(created_at DESC);
 `;
 
 let db: DatabaseSync | undefined;

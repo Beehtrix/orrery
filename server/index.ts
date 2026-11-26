@@ -13,6 +13,8 @@ import { registerDependabotRoutes } from './dependabot/routes.js';
 import { dependabot } from './dependabot/service.js';
 import { registerDeployRoutes } from './deploy/routes.js';
 import { deployments } from './deploy/service.js';
+import { registerE2eRoutes } from './e2e/routes.js';
+import { e2eRunner } from './e2e/runner.js';
 import { registerFlowRoutes } from './flows/routes.js';
 import { flows } from './flows/service.js';
 import { registerGateway } from './mcp/gateway.js';
@@ -74,6 +76,7 @@ async function main(): Promise<void> {
   registerDependabotRoutes(app);
   registerReviewRoutes(app);
   registerRabbitRoutes(app);
+  registerE2eRoutes(app);
   registerUpdateRoutes(app);
   registerConfigShareRoutes(app);
   registerGateway(app);
@@ -100,6 +103,7 @@ async function main(): Promise<void> {
   monitoring.init();
   deployments.init();
   flows.init();
+  e2eRunner.init();
   dependabot.init();
   reviews.init();
   updates.init();
@@ -139,6 +143,7 @@ async function main(): Promise<void> {
     monitoring.shutdown();
     deployments.shutdown();
     flows.shutdown();
+    e2eRunner.shutdown();
     dependabot.shutdown();
     reviews.shutdown();
     updates.shutdown();

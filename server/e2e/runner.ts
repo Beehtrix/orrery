@@ -1,0 +1,471 @@
+import { writeFileSync } from 'node:fs';
+import path from 'node:path';
+import { config } from '../config.js';
+import { bus, notify } from '../events.js';
+import { rabbitmq } from '../rabbitmq/service.js';
+import { errorMessage } from '../util.js';
+import { BrowserSession } from './browser.js';
+import { type StepOutcome, runCommand, runHttp, runMcp, runRabbitExpect, runRabbitPublish, runSet, sleep, type TapWatch, watchQueue } from './steps.js';
+import { E2eError, ensureRunDir, environmentValues, getRun, getTest, newId, pruneRuns, saveRun, closeInterrupted } from './store.js';
+import { clipDeep, coerce, evaluate, extractValue, maskSecrets, render } from './template.js';
+import type { Artifact, BrowserConfig, CommandConfig, E2eRun, HttpConfig, ManualConfig, McpConfig, RabbitExpectConfig, RabbitPublishConfig, SetConfig, Step, StepResult, WaitConfig } from './types.js';
+
+export interface StartOptions {
+  envId: string;
+  inputs?: Record<string, string>;
+  /** Run only these steps (designer "run this step"). */
+  only?: string[];
+  /** Skip the steps before this one. */
+  fromStepId?: string;
+  /** Partial runs: variables the earlier steps produced in this run are reused. */
+  seedFromRunId?: string;
+}
+
+interface ManualDecision {
+  passed: boolean;
+  note?: string;
+  images?: { mimeType: string; data: string }[];
+}
+
+interface Active {
+  run: E2eRun;
+  abort: AbortController;
+  manual?: { stepId: string; resolve: (d: ManualDecision) => void };
+}
+
+const IMAGE_EXT: Record<string, string> = { 'image/png': 'png', 'image/jpeg': 'jpg', 'image/gif': 'gif', 'image/webp': 'webp' };
+
+const fileSlug = (s: string): string =>
+  s
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, '-')
+    .replace(/^-+|-+$/g, '')
+    .slice(0, 40) || 'step';
+
+class E2eRunner {
+  private readonly active = new Map<string, Active>();
+
+  init(): void {
+    closeInterrupted();
+  }
+
+  shutdown(): void {
+    for (const a of this.active.values()) {
+      a.abort.abort();
+    }
+  }
+
+  activeIds(): string[] {
+    return [...this.active.keys()];
+  }
+
+  start(testId: string, options: StartOptions): E2eRun {
+    const test = getTest(testId);
+    const { env, vars: envVars } = environmentValues(options.envId);
+    const plan = test.steps;
+    if (options.only?.length && !plan.some((s) => options.only!.includes(s.id))) {
+      throw new E2eError(400, 'None of the chosen steps is in the test');
+    }
+    if (options.fromStepId && !plan.some((s) => s.id === options.fromStepId)) {
+      throw new E2eError(400, 'The start step is not in the test');
+    }
+    const fromIndex = options.fromStepId ? plan.findIndex((s) => s.id === options.fromStepId) : 0;
+    const now = Date.now();
+    const inputs = Object.fromEntries(Object.entries(options.inputs ?? {}).filter(([k, v]) => typeof v === 'string' && test.vars.some((tv) => tv.key === k)));
+    const run: E2eRun = {
+      id: newId(),
+      testId: test.id,
+      testName: test.name,
+      env: { id: env.id, name: env.name, vars: env.vars.map((v) => ({ key: v.key, value: v.secret ? '' : v.value, secret: v.secret })) },
+      status: 'running',
+      trigger: options.only?.length || fromIndex > 0 ? 'partial' : 'manual',
+      workItem: test.workItem,
+      inputs,
+      test,
+      steps: plan.map((s, i) => {
+        const excluded = s.disabled ? 'Disabled in the test' : options.only?.length ? (!options.only.includes(s.id) ? 'Not part of this run' : undefined) : i < fromIndex ? 'Before the start step of this run' : undefined;
+
+        return {
+          stepId: s.id,
+          title: s.title,
+          type: s.type,
+          status: excluded ? 'skipped' : 'pending',
+          attempts: 0,
+          assertions: [],
+          extracted: {},
+          artifacts: [],
+          logs: excluded ? [excluded] : [],
+          manual: s.type === 'manual' ? { instructions: (s.config as ManualConfig).instructions } : undefined,
+        } satisfies StepResult;
+      }),
+      vars: {},
+      createdAt: now,
+      startedAt: now,
+      appVersion: config.version,
+    };
+    saveRun(run);
+    const active: Active = { run, abort: new AbortController() };
+    this.active.set(run.id, active);
+    this.publish(run);
+    let seed: Record<string, unknown> = {};
+    if (options.seedFromRunId && run.trigger === 'partial') {
+      try {
+        const previous = getRun(options.seedFromRunId);
+        if (previous.testId === test.id) {
+          seed = previous.vars;
+          run.seededFrom = previous.id;
+        }
+      } catch {
+        // The previous run was deleted: the steps run without its values.
+      }
+    }
+    void this.execute(active, envVars, seed).finally(() => {
+      this.active.delete(run.id);
+      pruneRuns(test.id);
+    });
+
+    return run;
+  }
+
+  cancel(runId: string): E2eRun {
+    const a = this.active.get(runId);
+    if (!a) {
+      return getRun(runId);
+    }
+    a.abort.abort();
+
+    return a.run;
+  }
+
+  decide(runId: string, stepId: string, decision: ManualDecision): E2eRun {
+    const a = this.active.get(runId);
+    if (!a?.manual || a.manual.stepId !== stepId) {
+      throw new E2eError(409, 'This step is not waiting for a decision');
+    }
+    a.manual.resolve(decision);
+
+    return a.run;
+  }
+
+  private publish(run: E2eRun): void {
+    bus.publish('e2e.run', { id: run.id, testId: run.testId, status: run.status });
+  }
+
+  private save(run: E2eRun): void {
+    saveRun(run);
+    this.publish(run);
+  }
+
+  private async execute(a: Active, envVars: Record<string, string>, seed: Record<string, unknown>): Promise<void> {
+    const { run } = a;
+    const test = run.test;
+    const { secretValues } = environmentValues(run.env.id);
+    const secure = <T>(v: T): T => clipDeep(maskSecrets(v, secretValues));
+    const vars: Record<string, unknown> = { envName: run.env.name, ...envVars };
+    const browser = new BrowserSession(test.settings.browser);
+    const watches = new Map<string, TapWatch>();
+    const usedMessages = new Set<string>();
+    const dir = ensureRunDir(run.id);
+    try {
+      for (const v of test.vars) {
+        vars[v.key] = coerce(render(run.inputs[v.key] ?? v.value, vars));
+      }
+      // Only values the earlier steps produced: environment and inputs (and masked secrets) are never taken from the old run.
+      for (const [k, v] of Object.entries(seed)) {
+        if (!(k in vars) && !(typeof v === 'string' && v.includes('••••••'))) {
+          vars[k] = v;
+        }
+      }
+      // Queues are watched from the start, so a message caused by an earlier step is not missed.
+      for (const [i, step] of test.steps.entries()) {
+        if (step.type !== 'rabbit-expect' || run.steps[i].status === 'skipped') {
+          continue;
+        }
+        const c = step.config as RabbitExpectConfig;
+        try {
+          const target = { connectionId: c.connectionId, vhost: render(c.vhost, vars), queue: render(c.queue, vars) };
+          const key = `${target.connectionId}|${target.vhost}|${target.queue}`;
+          if (!watches.has(key)) {
+            watches.set(key, await watchQueue(target, a.abort.signal));
+            run.steps[i].logs.push(`Listening on ${target.queue} since the start of the run`);
+          }
+        } catch (e) {
+          run.steps[i].logs.push(`Could not listen on the queue at the start: ${errorMessage(e)}`);
+        }
+      }
+
+      let failed = false;
+      for (const [i, step] of test.steps.entries()) {
+        const result = run.steps[i];
+        if (result.status === 'skipped') {
+          continue;
+        }
+        if (a.abort.signal.aborted) {
+          result.status = 'skipped';
+          result.logs.push('Run cancelled');
+          continue;
+        }
+        if (failed && test.settings.stopOnFailure && !step.alwaysRun) {
+          result.status = 'skipped';
+          result.logs.push('Skipped after an earlier failure');
+          continue;
+        }
+        await this.runStep(a, step, result, i, vars, { browser, watches, usedMessages, dir, secure });
+        run.vars = secure({ ...vars });
+        this.save(run);
+        if (result.status === 'failed' && !step.continueOnFail) {
+          failed = true;
+        }
+      }
+      run.status = a.abort.signal.aborted ? 'cancelled' : run.steps.some((s) => s.status === 'failed') ? 'failed' : 'passed';
+    } catch (e) {
+      run.status = a.abort.signal.aborted ? 'cancelled' : 'error';
+      run.error = secure(errorMessage(e));
+      run.steps.forEach((s) => {
+        if (s.status === 'pending' || s.status === 'running' || s.status === 'waiting') {
+          s.status = 'skipped';
+        }
+      });
+    } finally {
+      await browser.close();
+      for (const w of watches.values()) {
+        if (w.startedByRun) {
+          const [connId, vhost, queue] = w.key.split('|');
+          await rabbitmq.stopTap(connId, vhost, queue).catch(() => undefined);
+        }
+      }
+      run.endedAt = Date.now();
+      run.vars = secure({ ...vars });
+      this.save(run);
+      if (run.trigger === 'manual') {
+        const passed = run.steps.filter((s) => s.status === 'passed').length;
+        notify({
+          kind: 'e2e',
+          title: `${run.testName}: ${run.status}`,
+          body: `${passed}/${run.steps.length} steps passed on ${run.env.name}`,
+          link: `/e2e/runs/${run.id}`,
+          tag: `e2e-${run.id}`,
+        });
+      }
+    }
+  }
+
+  private async runStep(
+    a: Active,
+    step: Step,
+    result: StepResult,
+    index: number,
+    vars: Record<string, unknown>,
+    ctx: { browser: BrowserSession; watches: Map<string, TapWatch>; usedMessages: Set<string>; dir: string; secure: <T>(v: T) => T },
+  ): Promise<void> {
+    const { run } = a;
+    const test = run.test;
+    const signal = a.abort.signal;
+    const timeoutMs = (step.timeoutSec ?? test.settings.defaultTimeoutSec) * 1000;
+    const attempts = step.retry?.attempts ?? 1;
+    result.status = 'running';
+    result.startedAt = Date.now();
+    this.save(run);
+
+    const addImage = (data: Buffer, mimeType: string, caption: string): void => {
+      const file = `${String(index + 1).padStart(2, '0')}-${fileSlug(step.title)}-${result.artifacts.length + 1}.${IMAGE_EXT[mimeType] ?? 'png'}`;
+      writeFileSync(path.join(ctx.dir, file), data);
+      result.artifacts.push({ file, kind: mimeType.startsWith('image/') ? 'screenshot' : 'attachment', mimeType, caption, at: Date.now() } satisfies Artifact);
+    };
+    const screenshot = async (caption: string, fullPage = false, selector?: string): Promise<void> => {
+      const file = `${String(index + 1).padStart(2, '0')}-${fileSlug(step.title)}-${result.artifacts.length + 1}.png`;
+      if (await ctx.browser.screenshot(path.join(ctx.dir, file), { fullPage, selector })) {
+        result.artifacts.push({ file, kind: 'screenshot', mimeType: 'image/png', caption, at: Date.now() });
+      }
+    };
+
+    if (step.type === 'manual') {
+      await this.manualStep(a, step, result, vars, (img, i) => addImage(Buffer.from(img.data, 'base64'), img.mimeType, `Evidence ${i + 1}`));
+      result.endedAt = Date.now();
+      result.durationMs = result.endedAt - result.startedAt;
+
+      return;
+    }
+
+    for (let attempt = 1; attempt <= attempts; attempt++) {
+      result.attempts = attempt;
+      result.error = undefined;
+      let outcome: StepOutcome | undefined;
+      try {
+        outcome = await this.execStep(step, vars, ctx, signal, timeoutMs, run.id);
+        // Checking an element waits like Playwright's expect(): the page may still be rendering after the previous action.
+        if (step.type === 'browser' && (step.config as BrowserConfig).action === 'read' && step.assertions.length) {
+          const until = Date.now() + (step.timeoutSec ? timeoutMs : Math.min(timeoutMs, 10_000));
+          while (!step.assertions.every((x) => evaluate(x, outcome!.output, vars).passed) && Date.now() < until && !signal.aborted) {
+            await sleep(250, signal).catch(() => undefined);
+            outcome = await this.execStep(step, vars, ctx, signal, timeoutMs, run.id);
+          }
+        }
+        result.input = ctx.secure(outcome.input);
+        result.output = ctx.secure(outcome.output);
+        outcome.logs?.forEach((l) => result.logs.push(ctx.secure(l)));
+        outcome.images?.forEach((img) => addImage(Buffer.from(img.data, 'base64'), img.mimeType, img.caption ?? 'Image'));
+        if (step.type === 'browser') {
+          ctx.browser.takeLogs().forEach((l) => result.logs.push(ctx.secure(l)));
+        }
+        result.assertions = step.assertions.map((x) => ctx.secure(evaluate(x, outcome!.output, vars)));
+        const extracted: Record<string, unknown> = {};
+        const missing: string[] = [];
+        if (!outcome.error && result.assertions.every((x) => x.passed)) {
+          for (const x of step.extract.filter((e) => e.name)) {
+            try {
+              const value = extractValue(x, outcome.output);
+              if (value === undefined) {
+                missing.push(`${x.name} (nothing at "${x.path}"${x.regex ? ` matching /${x.regex}/` : ''})`);
+              } else {
+                extracted[x.name] = value;
+              }
+            } catch (e) {
+              missing.push(`${x.name} (${errorMessage(e)})`);
+            }
+          }
+        }
+        const failedAssertions = result.assertions.filter((x) => !x.passed);
+        result.error = outcome.error
+          ? ctx.secure(outcome.error)
+          : failedAssertions.length
+            ? `${failedAssertions.length} of ${result.assertions.length} assertion(s) failed`
+            : missing.length
+              ? `Could not extract ${missing.join(', ')}`
+              : undefined;
+        if (!result.error) {
+          Object.assign(vars, extracted);
+          result.extracted = ctx.secure(extracted);
+        }
+      } catch (e) {
+        result.error = ctx.secure(errorMessage(e));
+        if (step.type === 'browser') {
+          ctx.browser.takeLogs().forEach((l) => result.logs.push(ctx.secure(l)));
+        }
+      }
+      if (step.type === 'browser') {
+        const c = step.config as BrowserConfig;
+        if (c.action === 'screenshot') {
+          await screenshot(step.title, c.fullPage, c.selector);
+        } else if (test.settings.screenshots === 'browser-steps' || (result.error && attempt === attempts)) {
+          await screenshot(result.error ? `Failure (attempt ${attempt})` : `After ${c.action}`);
+        }
+      }
+      if (!result.error || signal.aborted) {
+        break;
+      }
+      if (attempt < attempts) {
+        result.logs.push(`Attempt ${attempt} of ${attempts} failed: ${result.error}. Retrying in ${step.retry!.intervalSec}s.`);
+        this.save(run);
+        try {
+          await sleep(step.retry!.intervalSec * 1000, signal);
+        } catch {
+          break;
+        }
+      }
+    }
+    result.status = result.error ? 'failed' : 'passed';
+    if (signal.aborted && result.error) {
+      result.error = 'Cancelled';
+    }
+    result.endedAt = Date.now();
+    result.durationMs = result.endedAt - result.startedAt!;
+  }
+
+  private async execStep(
+    step: Step,
+    vars: Record<string, unknown>,
+    ctx: { browser: BrowserSession; watches: Map<string, TapWatch>; usedMessages: Set<string> },
+    signal: AbortSignal,
+    timeoutMs: number,
+    runId: string,
+  ): Promise<StepOutcome> {
+    switch (step.type) {
+      case 'http':
+        return runHttp(step.config as HttpConfig, vars, signal, timeoutMs);
+      case 'browser': {
+        const c = step.config as BrowserConfig;
+        const resolved: BrowserConfig = {
+          ...c,
+          url: c.url !== undefined ? render(c.url, vars) : undefined,
+          selector: c.selector !== undefined ? render(c.selector, vars) : undefined,
+          value: c.value !== undefined ? render(c.value, vars) : undefined,
+          key: c.key !== undefined ? render(c.key, vars) : undefined,
+          script: c.script !== undefined ? render(c.script, vars) : undefined,
+        };
+        const started = Date.now();
+        const output = await ctx.browser.run(resolved, timeoutMs);
+        const { script, ...shown } = resolved;
+
+        return { input: c.action === 'evaluate' ? resolved : shown, output: { ...output, durationMs: Date.now() - started } };
+      }
+      case 'mcp':
+        return runMcp(step.config as McpConfig, vars, `e2e:${runId}`, timeoutMs);
+      case 'rabbit-publish':
+        return runRabbitPublish(step.config as RabbitPublishConfig, vars, signal);
+      case 'rabbit-expect': {
+        const c = step.config as RabbitExpectConfig;
+        const target = { connectionId: c.connectionId, vhost: render(c.vhost, vars), queue: render(c.queue, vars) };
+        const key = `${target.connectionId}|${target.vhost}|${target.queue}`;
+        let watch = ctx.watches.get(key);
+        if (!watch) {
+          // Not watched from the start (queue name from an extracted value): existing messages count too.
+          watch = { ...(await watchQueue(target, signal)), baseline: 0 };
+          ctx.watches.set(key, watch);
+        }
+
+        return runRabbitExpect(c, vars, watch, ctx.usedMessages, signal, timeoutMs);
+      }
+      case 'command': {
+        const assertsExit = step.assertions.some((x) => x.path.trim() === 'exitCode');
+
+        return runCommand(step.config as CommandConfig, vars, signal, timeoutMs, assertsExit);
+      }
+      case 'wait': {
+        const seconds = (step.config as WaitConfig).seconds;
+        await sleep(seconds * 1000, signal);
+
+        return { input: { seconds }, output: { waitedMs: seconds * 1000 } };
+      }
+      case 'set':
+        return runSet(step.config as SetConfig, vars);
+      case 'manual':
+        throw new Error('Manual steps are handled separately');
+    }
+  }
+
+  private async manualStep(a: Active, step: Step, result: StepResult, vars: Record<string, unknown>, addImage: (img: { mimeType: string; data: string }, i: number) => void): Promise<void> {
+    const { run } = a;
+    result.status = 'waiting';
+    run.status = 'waiting';
+    const instructions = (step.config as ManualConfig).instructions;
+    let shown = instructions;
+    try {
+      shown = render(instructions, vars);
+    } catch (e) {
+      result.logs.push(`Instructions shown as written: ${errorMessage(e)}`);
+    }
+    const { secretValues } = environmentValues(run.env.id);
+    result.manual = { instructions: maskSecrets(shown, secretValues) };
+    this.save(run);
+    notify({ kind: 'e2e', title: `${run.testName} needs you`, body: `Manual check: ${step.title}`, link: `/e2e/runs/${run.id}`, tag: `e2e-${run.id}-${step.id}` });
+    try {
+      const decision = await new Promise<ManualDecision>((resolve, reject) => {
+        a.manual = { stepId: step.id, resolve };
+        a.abort.signal.addEventListener('abort', () => reject(new Error('Cancelled')), { once: true });
+      });
+      decision.images?.forEach(addImage);
+      result.manual = { ...result.manual, passed: decision.passed, note: decision.note, at: Date.now() };
+      result.status = decision.passed ? 'passed' : 'failed';
+      result.error = decision.passed ? undefined : `Marked as failed${decision.note ? `: ${decision.note}` : ''}`;
+    } catch {
+      result.status = 'failed';
+      result.error = 'Cancelled';
+    } finally {
+      a.manual = undefined;
+      run.status = 'running';
+    }
+  }
+}
+
+export const e2eRunner = new E2eRunner();
