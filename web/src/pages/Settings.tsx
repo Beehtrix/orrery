@@ -61,6 +61,7 @@ import { cn } from "@/lib/utils";
 import { del, get, post, put, timeAgo, useEvents, useLoad } from "../api";
 import type { ReviewWatchView } from "../components/ReviewRequests";
 import { GithubRepoPicker } from "../components/GithubRepoPicker";
+import { PeoplePicker } from "../components/PeoplePicker";
 import type {
   AcpAgentId,
   AcpAgentSettings,
@@ -858,8 +859,7 @@ function EngineSection({
               onChange={(e) =>
                 setEngine({
                   coder: (e.target.value || undefined) as
-                    | AcpAgentId
-                    | undefined,
+                    AcpAgentId | undefined,
                 })
               }
             >
@@ -1171,6 +1171,16 @@ function TrackerSection({
                         .map((t) => t.trim()),
                     })
                   }
+                />
+              </Field>
+              <Field
+                label="Production sign-off (PO/FA)"
+                hint="Tagged in every production release announcement of this board so they can approve it."
+              >
+                <PeoplePicker
+                  area={a.name}
+                  value={a.signOff ?? []}
+                  onChange={(signOff) => setArea(i, { signOff })}
                 />
               </Field>
               <div className="flex items-center justify-between gap-2">

@@ -1025,8 +1025,8 @@ function SubtaskDialog({
         >
           <DialogHeader>
             <DialogTitle className="flex items-center gap-2">
-              <ListTreeIcon className="size-5 text-primary" /> Task {itemRef(item)}{" "}
-              with an agent
+              <ListTreeIcon className="size-5 text-primary" /> Task{" "}
+              {itemRef(item)} with an agent
             </DialogTitle>
             <DialogDescription>{item.title}</DialogDescription>
           </DialogHeader>
@@ -1569,6 +1569,7 @@ export function WorkItemsPage({ navigate }: { navigate: (p: string) => void }) {
       <DeployDialog
         workItem={deploy?.item}
         env={deploy?.env ?? "stg"}
+        area={chosen}
         onClose={() => setDeploy(undefined)}
         navigate={navigate}
       />

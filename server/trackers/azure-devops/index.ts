@@ -139,6 +139,10 @@ export class AzureDevOpsTracker implements Tracker {
     return this.rest.teamMembers();
   }
 
+  searchPeople(text: string): Promise<TeamMember[]> {
+    return this.rest.searchPeople(text);
+  }
+
   me(): Promise<TeamMember | undefined> {
     return this.rest.me();
   }

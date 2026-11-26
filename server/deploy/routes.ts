@@ -82,6 +82,7 @@ export function registerDeployRoutes(app: FastifyInstance): void {
           taskTag: typeof b.taskTag === 'string' ? b.taskTag : undefined,
           repo: typeof b.repo === 'string' ? b.repo : undefined,
           remember: b.remember === true,
+          area: typeof b.area === 'string' ? b.area : undefined,
         }),
       ),
     );

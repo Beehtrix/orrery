@@ -3,7 +3,7 @@ import { GitHubTracker } from './github.js';
 import { GitLabTracker } from './gitlab.js';
 import { JiraTracker } from './jira.js';
 import { LinearTracker } from './linear.js';
-import type { Tracker, TrackerArea, TrackerKind } from './types.js';
+import type { TeamMember, Tracker, TrackerArea, TrackerKind } from './types.js';
 
 export { jiraEmail, trackerToken, trackerTokenKey } from './credentials.js';
 
@@ -44,6 +44,16 @@ export function trackerContext(area: TrackerArea): string {
     default:
       return `Azure DevOps organization ${a.organization}, project ${a.project}${a.team ? `, team ${a.team}` : ''}`;
   }
+}
+
+/** People matching the text: the tracker's directory when it has one, else its team members. */
+export async function searchPeople(area: TrackerArea, text: string): Promise<TeamMember[]> {
+  const tracker = trackerFor(area);
+  if (tracker.searchPeople) {
+    return tracker.searchPeople(text);
+  }
+  const q = text.toLowerCase();
+  return (await tracker.teamMembers()).filter((m) => m.name.toLowerCase().includes(q) || m.email.toLowerCase().includes(q));
 }
 
 export function trackerFor(area: TrackerArea): Tracker {

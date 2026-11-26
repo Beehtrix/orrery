@@ -14,6 +14,7 @@ import {
   SendIcon,
   TimerIcon,
   TriangleAlertIcon,
+  UsersIcon,
 } from "lucide-react";
 import { type ReactNode, useEffect, useState } from "react";
 import { EmptyState, PageHeader } from "@/components/layout";
@@ -36,6 +37,8 @@ import { Spinner } from "@/components/ui/spinner";
 import { Textarea } from "@/components/ui/textarea";
 import { cn, itemRef } from "@/lib/utils";
 import { get, post, put, timeAgo, useEvents, useLoad } from "../api";
+import { PeoplePicker } from "../components/PeoplePicker";
+import type { PersonRef, SettingsView } from "../types";
 
 export type DeployEnv = "stg" | "prd";
 type DeployStatus =
@@ -229,11 +232,13 @@ function releaseWarnings(
 export function DeployDialog({
   workItem,
   env,
+  area,
   onClose,
   navigate,
 }: {
   workItem?: { id: number; key?: string; title: string };
   env: DeployEnv;
+  area?: string;
   onClose: () => void;
   navigate: (p: string) => void;
 }) {
@@ -244,6 +249,18 @@ export function DeployDialog({
   const [loadingState, setLoadingState] = useState(false);
   const [remember, setRemember] = useState(true);
   const [starting, setStarting] = useState(false);
+  const [signOff, setSignOff] = useState<PersonRef[]>([]);
+  const settings = useLoad<SettingsView>(
+    workItem && env === "prd" ? "/api/settings" : undefined,
+    [workItem, env],
+  );
+  const areaConfig =
+    settings.data &&
+    (settings.data.areas.find((a) => a.name === area) ??
+      settings.data.areas.find((a) => a.name === settings.data?.activeArea) ??
+      settings.data.areas[0]);
+  const askSignOff =
+    env === "prd" && !!areaConfig && !areaConfig.signOff?.length;
 
   useEffect(() => {
     if (!workItem) {
@@ -253,6 +270,7 @@ export function DeployDialog({
     setError(undefined);
     setComponent("");
     setState(undefined);
+    setSignOff([]);
     get<Analysis>(`/api/deploy/analyze?workItemId=${workItem.id}&env=${env}`)
       .then((a) => {
         setAnalysis(a);
@@ -301,6 +319,12 @@ export function DeployDialog({
     }
     setStarting(true);
     try {
+      if (askSignOff && areaConfig && signOff.length) {
+        await put(
+          `/api/areas/${encodeURIComponent(areaConfig.name)}/sign-off`,
+          { signOff },
+        );
+      }
       const d = await post<Deployment>("/api/deploy", {
         env,
         component,
@@ -309,6 +333,7 @@ export function DeployDialog({
         taskTag,
         repo,
         remember: canRemember && remember,
+        area: areaConfig?.name,
       });
       onClose();
       navigate(`/deployments/${d.id}`);
@@ -454,6 +479,40 @@ export function DeployDialog({
                   <AlertDescription>{w}</AlertDescription>
                 </Alert>
               ))}
+            {env === "prd" && areaConfig && !askSignOff && (
+              <section className="flex flex-col gap-1.5">
+                <h3 className="text-sm font-medium">Sign-off</h3>
+                <p className="text-xs text-muted-foreground">
+                  Tagged in the release announcement to approve it:{" "}
+                  {areaConfig.signOff?.map((p) => p.name).join(", ")}. Change
+                  them in Settings, {areaConfig.name} area.
+                </p>
+              </section>
+            )}
+            {askSignOff && areaConfig && (
+              <section className="flex flex-col gap-2 rounded-md border border-amber-500/40 bg-amber-500/5 p-3">
+                <div className="flex items-start gap-2">
+                  <UsersIcon className="mt-0.5 size-4 shrink-0 text-amber-600 dark:text-amber-300" />
+                  <div className="flex flex-col gap-0.5">
+                    <h3 className="text-sm font-medium">
+                      Who signs off production releases?
+                    </h3>
+                    <p className="text-xs text-muted-foreground">
+                      The {areaConfig.name} area has no sign-off members yet.
+                      Pick the PO/FA who approve production releases: they are
+                      tagged in the release announcement and saved for the area
+                      when you start. Optional, you can deploy without them.
+                    </p>
+                  </div>
+                </div>
+                <PeoplePicker
+                  area={areaConfig.name}
+                  value={signOff}
+                  onChange={setSignOff}
+                  placeholder="Search the PO/FA by name"
+                />
+              </section>
+            )}
           </>
         )}
         <DialogFooter>

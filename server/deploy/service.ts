@@ -2,7 +2,7 @@ import { all, one, run as dbRun } from '../db.js';
 import { bus, type NotificationKind, notify } from '../events.js';
 import { upstream } from '../mcp/upstream.js';
 import { monitoring, parseTsv } from '../monitoring/service.js';
-import { secrets, settings } from '../settings.js';
+import { secrets, settings, type TrackerArea } from '../settings.js';
 import { errorMessage, execText, newId } from '../util.js';
 import {
   BRANCHES,
@@ -71,6 +71,8 @@ export interface Deployment {
   rollout?: Rollout;
   /** When the release PR was first found by this deployment. */
   prFoundAt?: number;
+  /** Production only: the area's sign-off members (PO/FA) when the deployment started. */
+  signOff?: Person[];
   announcement?: Announcement;
   error?: string;
   events: DeployEvent[];
@@ -175,6 +177,13 @@ const CONTRIBUTORS_WAIT_MS = 5 * 60_000;
 const ENV_LABEL: Record<DeployEnv, string> = { stg: 'stg', prd: 'prd' };
 const envName = (env: DeployEnv): string => (env === 'stg' ? 'staging' : 'production');
 
+/** Sign-off members of the area (the default one when not given). */
+function signOffOf(areaName?: string): Person[] | undefined {
+  const areas = settings.get<TrackerArea[]>('tracker.areas', []);
+  const area = areas.find((a) => a.name === areaName) ?? areas.find((a) => a.name === settings.get<string>('ado.activeArea', '')) ?? areas[0];
+  return area?.signOff?.length ? area.signOff.map((p) => ({ name: p.name, email: p.email })) : undefined;
+}
+
 /** Contributors of the release PR, or its reviewers when the changelog lists none. */
 export function announcementPeople(pr: PrInfo | undefined): Person[] {
   if (!pr) {
@@ -184,20 +193,26 @@ export function announcementPeople(pr: PrInfo | undefined): Person[] {
   return pr.contributors?.length ? pr.contributors.map((c) => ({ name: c.name, email: byName(c.name) })) : pr.reviewers.map((r) => ({ name: r.name, email: r.email }));
 }
 
-/** Title (app - env - version) and editable text of the announcement; `@Name` tags the person. */
-export function teamsMessage(d: Pick<Deployment, 'env' | 'component' | 'releaseTag' | 'previousTag' | 'workItemId' | 'workItemTitle' | 'pr'>, people = announcementPeople(d.pr)): {
+/** Title (app - env - version) and editable text of the announcement; `@Name` tags the person. Production also tags the sign-off members. */
+export function teamsMessage(
+  d: Pick<Deployment, 'env' | 'component' | 'releaseTag' | 'previousTag' | 'workItemId' | 'workItemTitle' | 'pr' | 'signOff'>,
+  people = announcementPeople(d.pr),
+): {
   title: string;
   text: string;
   people: Person[];
 } {
+  const signOff = d.env === 'prd' ? (d.signOff ?? []) : [];
   const lines = [
     d.pr ? `Release PR: ${d.pr.url}` : '',
     people.length ? `Contributors: ${people.map((p) => `@${p.name}`).join(', ')}` : '',
+    signOff.length ? `Sign-off: ${signOff.map((p) => `@${p.name}`).join(', ')}` : '',
     d.workItemId ? `Work item: #${d.workItemId}${d.workItemTitle ? ` ${d.workItemTitle}` : ''}` : '',
     d.previousTag ? `Currently on ${ENV_LABEL[d.env]}: ${d.previousTag}` : '',
-    people.length ? 'Please review and approve the PR.' : '',
+    people.length || signOff.length ? 'Please review and approve the PR.' : '',
   ].filter(Boolean);
-  return { title: `${d.component} - ${ENV_LABEL[d.env]} - ${d.releaseTag}`, text: lines.join('\n'), people };
+  const tagged = [...people, ...signOff.filter((s) => !people.some((p) => p.name.toLowerCase() === s.name.toLowerCase()))];
+  return { title: `${d.component} - ${ENV_LABEL[d.env]} - ${d.releaseTag}`, text: lines.join('\n'), people: tagged };
 }
 
 /** Adaptive card for a Teams workflow: `@Name` of a known person becomes a mention, URLs become links. */
@@ -476,7 +491,16 @@ export class DeployService {
     d.events.push({ at: Date.now(), text, level });
   }
 
-  async start(input: { env: DeployEnv; component: string; workItemId?: number; workItemTitle?: string; taskTag?: string; repo?: string; remember?: boolean }): Promise<Deployment> {
+  async start(input: {
+    env: DeployEnv;
+    component: string;
+    workItemId?: number;
+    workItemTitle?: string;
+    taskTag?: string;
+    repo?: string;
+    remember?: boolean;
+    area?: string;
+  }): Promise<Deployment> {
     const { env, component } = input;
     const client = this.client();
     const components = await client.components(env);
@@ -511,6 +535,7 @@ export class DeployService {
       runId: queued.id,
       runUrl: queued.url,
       approved: false,
+      signOff: env === 'prd' ? signOffOf(input.area) : undefined,
       events: [],
     };
     this.log(d, `Queued the ${env === 'stg' ? 'dev-to-stg' : 'stg-to-prd'} release pipeline for ${component} ${releaseTag} (run ${queued.id}).`);

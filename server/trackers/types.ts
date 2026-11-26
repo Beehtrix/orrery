@@ -22,6 +22,8 @@ export interface TrackerArea {
   areaPath: string;
   workItemTypes: string[];
   stateAfterPullRequest: string;
+  /** People who approve production releases (PO/FA); tagged in the production announcement. */
+  signOff?: { name: string; email: string }[];
 }
 
 /** State categories shared by every provider (Azure DevOps names). */
@@ -76,6 +78,8 @@ export interface Tracker {
   /** Attaches the URL unless it is already there; returns whether it was added. */
   addLink(id: number, url: string, comment: string): Promise<boolean>;
   teamMembers(): Promise<TeamMember[]>;
+  /** People of the organization whose name or e-mail starts with the text; trackers without a directory search their team. */
+  searchPeople?(text: string): Promise<TeamMember[]>;
   me(): Promise<TeamMember | undefined>;
   burndown?(iteration: Iteration): Promise<{ date: string; remaining: number }[]>;
 }

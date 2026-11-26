@@ -1438,7 +1438,7 @@ export class FlowService {
           waiting.push(`${t.component}: ${decision.detail}`);
           continue;
         }
-        const d = await deployments.start({ env, component: t.component, workItemId, workItemTitle, taskTag: t.taskTag, repo: t.repo });
+        const d = await deployments.start({ env, component: t.component, workItemId, workItemTitle, taskTag: t.taskTag, repo: t.repo, area: f.area });
         ids.push(d.id);
         this.log(f, `Started the ${env} deployment of ${t.component} ${d.releaseTag}${t.taskTag ? ` (task tag ${t.taskTag})` : ''}.`);
       }

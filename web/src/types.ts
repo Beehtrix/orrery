@@ -203,6 +203,13 @@ export interface TrackerArea {
   areaPath: string;
   workItemTypes: string[];
   stateAfterPullRequest: string;
+  /** People who approve production releases (PO/FA). */
+  signOff?: PersonRef[];
+}
+
+export interface PersonRef {
+  name: string;
+  email: string;
 }
 
 export interface RepoConfig {

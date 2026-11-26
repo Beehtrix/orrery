@@ -238,6 +238,20 @@ export class AdoRestClient {
       .sort((a, b) => a.name.localeCompare(b.name));
   }
 
+  /** Active users of the organization whose name or e-mail starts with the text, like the Azure DevOps people picker. */
+  async searchPeople(text: string): Promise<TeamMember[]> {
+    const r = await this.request<{ results?: { identities?: { displayName?: string; mail?: string; signInAddress?: string; active?: boolean; localId?: string }[] }[] }>(
+      `${this.org}/_apis/IdentityPicker/Identities?${PREVIEW}`,
+      {
+        method: 'POST',
+        body: { query: text, identityTypes: ['user'], operationScopes: ['ims', 'source'], options: { MinResults: 10, MaxResults: 20 }, properties: ['DisplayName', 'Mail', 'SignInAddress', 'Active'] },
+      },
+    );
+    return (r.results?.[0]?.identities ?? [])
+      .filter((i) => i.active !== false && i.displayName && (i.mail || i.signInAddress))
+      .map((i) => ({ name: i.displayName!, email: (i.mail || i.signInAddress)!, id: i.localId }));
+  }
+
   async me(): Promise<TeamMember | undefined> {
     const r = await this.request<{ authenticatedUser?: { providerDisplayName?: string; id?: string; properties?: { Account?: { $value?: string } } } }>(`${this.org}/_apis/connectionData`);
     const u = r.authenticatedUser;

@@ -2,7 +2,7 @@ import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs';
 import path from 'node:path';
 import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
 import { taskActions, withTaskActions } from './trackers/taskActions.js';
-import { TRACKER_LABELS, jiraEmail, normalizeArea, trackerFor, trackerTokenKey } from './trackers/index.js';
+import { TRACKER_LABELS, jiraEmail, normalizeArea, searchPeople, trackerFor, trackerTokenKey } from './trackers/index.js';
 import { TRACKER_KINDS, type TrackerKind } from './trackers/types.js';
 import { createSession, destroySession, isAuthenticated, passphraseSet, setPassphrase, verifyPassphrase } from './auth.js';
 import { AUTOMATION_TEMPLATES, type Automation, scheduler } from './automations.js';
@@ -71,6 +71,18 @@ function str(value: unknown, name: string, max = 10_000): string {
     throw new HttpError(400, `${name} is too long`);
   }
   return value;
+}
+
+const MAX_SIGN_OFF = 20;
+
+function signOffList(value: unknown): { name: string; email: string }[] {
+  if (!Array.isArray(value)) {
+    return [];
+  }
+  const people = value
+    .filter((p): p is { name: string; email: string } => typeof p?.name === 'string' && typeof p?.email === 'string' && !!p.name.trim() && /^[^\s@]+@[^\s@]+$/.test(p.email.trim()))
+    .map((p) => ({ name: p.name.trim().slice(0, 200), email: p.email.trim().slice(0, 320) }));
+  return people.filter((p, i) => people.findIndex((q) => q.email.toLowerCase() === p.email.toLowerCase()) === i).slice(0, MAX_SIGN_OFF);
 }
 
 const MAX_IMAGES = 5;
@@ -832,6 +844,32 @@ export function registerRoutes(app: FastifyInstance): void {
 
   app.get('/api/workitems/members', async (req) => runs.teamMembers(area(query(req).area)));
 
+  app.get('/api/people', async (req) => {
+    const text = (query(req).q ?? '').trim();
+    if (text.length < 2) {
+      return { people: [] };
+    }
+    try {
+      return { people: await searchPeople(area(query(req).area), text.slice(0, 100)) };
+    } catch (e) {
+      throw new HttpError(502, errorMessage(e));
+    }
+  });
+
+  app.put('/api/areas/:name/sign-off', async (req) => {
+    const name = param(req, 'name');
+    const areas = settings.get<TrackerArea[]>('tracker.areas', defaults.areas);
+    if (!areas.some((a) => a.name === name)) {
+      throw new HttpError(404, `Area ${name} not found`);
+    }
+    const signOff = signOffList(body<{ signOff?: unknown }>(req).signOff);
+    settings.set(
+      'tracker.areas',
+      areas.map((a) => (a.name === name ? { ...a, signOff } : a)),
+    );
+    return { signOff };
+  });
+
   app.post('/api/workitems/:id/implement', async (req) => {
     const b = body<{ area?: string; repo: string; mode?: ImplementMode; model?: string }>(req);
     const repo = settings.get<RepoConfig[]>('repos', defaults.repos).find((r) => r.name === b.repo);
@@ -1044,6 +1082,7 @@ export function registerRoutes(app: FastifyInstance): void {
             areaPath: a.areaPath ?? '',
             workItemTypes: (a.workItemTypes ?? []).map(String).filter(Boolean),
             stateAfterPullRequest: a.stateAfterPullRequest || (provider === 'azure-devops' ? 'Resolved' : ''),
+            signOff: signOffList(a.signOff),
           };
         }),
       );

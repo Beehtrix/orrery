@@ -168,4 +168,16 @@ describe('deploy helpers', () => {
     expect(card).not.toContain('bob@x');
     expect(card).toContain('@Cy');
   });
+
+  it('tags the sign-off members on production only', () => {
+    const d = { env: 'prd', component: 'pi-hub', releaseTag: 'v1', signOff: [{ name: 'Po', email: 'po@x' }, { name: 'Ann', email: 'ann@x' }] } as Deployment;
+    const { text, people } = teamsMessage(d, [{ name: 'Ann', email: 'ann@x' }]);
+    expect(text).toContain('Sign-off: @Po, @Ann');
+    expect(text).toContain('Please review and approve the PR.');
+    expect(people).toEqual([
+      { name: 'Ann', email: 'ann@x' },
+      { name: 'Po', email: 'po@x' },
+    ]);
+    expect(teamsMessage({ ...d, env: 'stg' }, []).text).not.toContain('Sign-off');
+  });
 });
