@@ -5,11 +5,12 @@ import { taskActions, withTaskActions } from './trackers/taskActions.js';
 import { TRACKER_LABELS, jiraEmail, normalizeArea, searchPeople, searchWorkItems, trackerFor, trackerTokenKey } from './trackers/index.js';
 import { TRACKER_KINDS, type TrackerKind } from './trackers/types.js';
 import { AdoRestClient } from './trackers/azure-devops/rest.js';
+import { isOpenState } from './trackers/common.js';
 import { createSession, destroySession, isAuthenticated, passphraseSet, setPassphrase, verifyPassphrase } from './auth.js';
 import { AUTOMATION_TEMPLATES, type Automation, scheduler } from './automations.js';
 import { config } from './config.js';
 import { all } from './db.js';
-import { releases } from './deploy/releases.js';
+import { deployTaskEnv, releases } from './deploy/releases.js';
 import { chooseModel, engineModels, lastModels } from './engine/models.js';
 import { ACP_AGENTS, acpApiKeySecret } from './engine/agents.js';
 import { API_PRESETS, apiKeySecret } from './engine/openai.js';
@@ -844,6 +845,25 @@ export function registerRoutes(app: FastifyInstance): void {
   });
 
   app.get('/api/workitems/members', async (req) => runs.teamMembers(area(query(req).area)));
+
+  // Open "Deploy to <env>" tasks of the current sprint: the work items waiting for this release.
+  app.get('/api/workitems/deploy-suggestions', async (req) => {
+    const env = query(req).env;
+    if (env !== 'stg' && env !== 'prd') {
+      throw new HttpError(400, 'env must be stg or prd');
+    }
+    try {
+      const { items } = await runs.loadWorkItems(area(query(req).area), 'sprint');
+      const byId = new Map(items.map((w) => [w.id, w]));
+      return {
+        items: items
+          .filter((w) => w.type.toLowerCase() === 'task' && isOpenState(w.state) && deployTaskEnv(w.title) === env)
+          .map((w) => ({ id: w.id, key: w.key, title: w.title, type: w.type, state: w.state, parentId: w.parentId, parentTitle: w.parentId ? byId.get(w.parentId)?.title : undefined })),
+      };
+    } catch (e) {
+      throw new HttpError(502, errorMessage(e));
+    }
+  });
 
   app.get('/api/workitems/search', async (req) => {
     const text = (query(req).q ?? '').trim().slice(0, 200);

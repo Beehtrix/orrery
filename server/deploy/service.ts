@@ -422,6 +422,11 @@ export class DeployService {
     return this.verifyDatadog({ services, releaseTag }, ddEnv, trustGit);
   }
 
+  /** Components of the environment's release pipeline. */
+  components(env: DeployEnv): Promise<string[]> {
+    return this.client().components(env);
+  }
+
   async analyze(workItemId: number, env: DeployEnv): Promise<Analysis> {
     const client = this.client();
     const githubOrgs = this.githubOrgs();

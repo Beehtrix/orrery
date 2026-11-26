@@ -55,6 +55,8 @@ export function registerDeployRoutes(app: FastifyInstance): void {
     return releases.peek(ids, q.refresh === '1');
   });
 
+  app.get('/api/deploy/components', async (req) => wrap(502, () => deployments.components(toEnv((req.query as Record<string, string>).env))));
+
   app.get('/api/deploy/components/:name', async (req) => wrap(502, () => deployments.componentState(param(req, 'name'))));
 
   app.get('/api/deploy', async () => ({ items: await Promise.all(deployments.list().map(view)) }));

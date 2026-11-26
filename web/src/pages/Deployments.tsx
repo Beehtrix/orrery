@@ -17,7 +17,7 @@ import {
   TriangleAlertIcon,
   UsersIcon,
 } from "lucide-react";
-import { type ReactNode, useEffect, useState } from "react";
+import { type ReactNode, useEffect, useRef, useState } from "react";
 import { EmptyState, PageHeader } from "@/components/layout";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Badge } from "@/components/ui/badge";
@@ -38,8 +38,16 @@ import { Spinner } from "@/components/ui/spinner";
 import { Textarea } from "@/components/ui/textarea";
 import { cn, itemRef } from "@/lib/utils";
 import { get, post, put, timeAgo, useEvents, useLoad } from "../api";
+import {
+  type ComponentGroup,
+  ComponentPicker,
+} from "../components/ComponentPicker";
 import { PeoplePicker } from "../components/PeoplePicker";
-import { type WorkItemHit, WorkItemPicker } from "../components/WorkItemPicker";
+import {
+  type WorkItemGroup,
+  type WorkItemHit,
+  WorkItemPicker,
+} from "../components/WorkItemPicker";
 import type { PersonRef, SettingsView } from "../types";
 
 export type DeployEnv = "stg" | "prd";
@@ -251,6 +259,20 @@ export function DeployDialog({
   const [pickedEnv, setPickedEnv] = useState<DeployEnv>(givenEnv);
   const workItem = picking ? pickedItem : givenItem;
   const env = picking ? pickedEnv : givenEnv;
+  const history = useLoad<{ items: Deployment[] }>(
+    picking ? "/api/deploy" : undefined,
+  );
+  const pipeline = useLoad<string[]>(
+    picking ? `/api/deploy/components?env=${env}` : undefined,
+    [env],
+  );
+  const waiting = useLoad<{ items: WorkItemHit[] }>(
+    picking
+      ? `/api/workitems/deploy-suggestions?env=${env}${area ? `&area=${encodeURIComponent(area)}` : ""}`
+      : undefined,
+    [env, area],
+  );
+  const stateCache = useRef(new Map<string, ComponentState>());
   const [analysis, setAnalysis] = useState<Analysis>();
   const [error, setError] = useState<string>();
   const [component, setComponent] = useState("");
@@ -274,9 +296,11 @@ export function DeployDialog({
   useEffect(() => {
     setAnalysis(undefined);
     setError(undefined);
-    setComponent("");
-    setState(undefined);
     setSignOff([]);
+    // From the Deployments page the user may pick the component before the work item; keep it.
+    if (!picking) {
+      setComponent("");
+    }
     if (!workItem) {
       return;
     }
@@ -286,29 +310,43 @@ export function DeployDialog({
         if (stale) {
           return;
         }
+        a.states.forEach((s) => stateCache.current.set(s.component, s));
         setAnalysis(a);
         if (a.suggested.length === 1) {
-          setComponent(a.suggested[0]);
-          setState(a.states[0]);
+          setComponent((cur) => cur || a.suggested[0]);
         }
       })
       .catch((e: Error) => !stale && setError(e.message));
     return () => {
       stale = true;
     };
-  }, [workItem, env]);
+  }, [workItem, env, picking]);
 
-  const pick = (c: string): void => {
-    setComponent(c);
-    setState(analysis?.states.find((s) => s.component === c));
-    if (c && !analysis?.states.some((s) => s.component === c)) {
-      setLoadingState(true);
-      get<ComponentState>(`/api/deploy/components/${encodeURIComponent(c)}`)
-        .then(setState)
-        .catch((e: Error) => setError(e.message))
-        .finally(() => setLoadingState(false));
+  useEffect(() => {
+    const known = component ? stateCache.current.get(component) : undefined;
+    setState(known);
+    if (!component || known) {
+      return;
     }
-  };
+    let stale = false;
+    setLoadingState(true);
+    get<ComponentState>(
+      `/api/deploy/components/${encodeURIComponent(component)}`,
+    )
+      .then((s) => {
+        stateCache.current.set(component, s);
+        if (!stale) {
+          setState(s);
+        }
+      })
+      .catch((e: Error) => !stale && setError(e.message))
+      .finally(() => !stale && setLoadingState(false));
+    return () => {
+      stale = true;
+    };
+  }, [component]);
+
+  const pick = (c: string): void => setComponent(c);
 
   const release = env === "stg" ? state?.dev : state?.stg;
   const taskTag =
@@ -321,6 +359,77 @@ export function DeployDialog({
   const repo = analysis?.repos.length === 1 ? analysis.repos[0] : undefined;
   const canRemember =
     !!repo && !!component && !analysis?.suggested.includes(component);
+  const past = history.data?.items ?? [];
+  const componentGroups: ComponentGroup[] = [
+    ...(analysis?.suggested.length
+      ? [
+          {
+            label: "Matches the work item's pull requests",
+            items: analysis.suggested,
+          },
+        ]
+      : []),
+    {
+      label: `Recently deployed to ${ENV_NAME[env].toLowerCase()}`,
+      items: [
+        ...new Set(past.filter((d) => d.env === env).map((d) => d.component)),
+      ]
+        .filter((c) => !analysis?.suggested.includes(c))
+        .slice(0, 5),
+    },
+  ];
+  const deployedWith: WorkItemHit[] = [];
+  for (const d of past.filter(
+    (x) => x.component === component && x.workItemId,
+  )) {
+    if (
+      deployedWith.length < 5 &&
+      !deployedWith.some((h) => h.id === d.workItemId)
+    ) {
+      deployedWith.push({
+        id: d.workItemId!,
+        title: d.workItemTitle ?? `#${d.workItemId}`,
+        type: "",
+        hint: `${d.env} ${timeAgo(d.createdAt)}`,
+      });
+    }
+  }
+  const workItemGroups: WorkItemGroup[] = [
+    {
+      label: `Waiting for deploy to ${ENV_NAME[env].toLowerCase()} this sprint`,
+      items: waiting.data?.items ?? [],
+    },
+    ...(component
+      ? [{ label: `Deployed with ${component} before`, items: deployedWith }]
+      : []),
+  ];
+  const tags = state && (
+    <section className="grid grid-cols-3 gap-2 text-sm">
+      {(["dev", "stg", "prd"] as const).map((b) => (
+        <div
+          key={b}
+          className={cn(
+            "rounded-md border px-3 py-2",
+            ((env === "stg" && b === "dev") ||
+              (env === "prd" && b === "stg")) &&
+              "border-primary/60 bg-primary/5",
+          )}
+        >
+          <div className="text-xs text-muted-foreground uppercase">{b}</div>
+          <div className="font-mono">{state[b] ?? "-"}</div>
+        </div>
+      ))}
+      <div className="col-span-3 text-xs text-muted-foreground">
+        Services: {state.services.join(", ") || "none found"}
+        {taskTag && ` · Task tag: ${taskTag}`}
+      </div>
+    </section>
+  );
+  const readingTags = loadingState && (
+    <div className="flex items-center gap-2 text-sm text-muted-foreground">
+      <Spinner className="size-3.5" /> Reading tags...
+    </div>
+  );
 
   const start = async (): Promise<void> => {
     if (!workItem || !analysis) {
@@ -375,7 +484,7 @@ export function DeployDialog({
           </DialogTitle>
           <DialogDescription>
             {picking
-              ? "Choose the task or user story this release ships, so the deployment is tracked on it."
+              ? "Pick the component and the task or user story it ships; suggestions come from this sprint and past deployments."
               : `${workItem ? itemRef(workItem) : ""} ${workItem?.title}`}
           </DialogDescription>
         </DialogHeader>
@@ -414,17 +523,46 @@ export function DeployDialog({
               </div>
             </section>
             <section className="flex flex-col gap-2">
+              <h3 className="text-sm font-medium">Component</h3>
+              <ComponentPicker
+                value={component}
+                components={pipeline.data}
+                groups={componentGroups}
+                loading={pipeline.loading}
+                error={pipeline.error}
+                onChange={pick}
+              />
+              {canRemember && (
+                <label className="flex items-center gap-2 text-xs text-muted-foreground">
+                  <Checkbox
+                    checked={remember}
+                    onCheckedChange={(v) => setRemember(v === true)}
+                  />{" "}
+                  Remember {component} for {repo}
+                </label>
+              )}
+              {readingTags}
+              {tags}
+            </section>
+            <section className="flex flex-col gap-2">
               <h3 className="text-sm font-medium">
-                Work item{" "}
+                Task or user story{" "}
                 <span className="font-normal text-muted-foreground">
-                  (required)
+                  (required, to track the release)
                 </span>
               </h3>
               <WorkItemPicker
                 area={area}
                 value={pickedItem}
+                suggestions={workItemGroups}
+                loadingSuggestions={waiting.loading}
                 onChange={setPickedItem}
               />
+              {waiting.error && (
+                <p className="text-xs text-muted-foreground">
+                  Sprint suggestions unavailable: {waiting.error}
+                </p>
+              )}
             </section>
           </>
         )}
@@ -471,7 +609,7 @@ export function DeployDialog({
                 </div>
               ))}
             </section>
-            <section className="flex flex-col gap-2">
+            <section className={cn("flex flex-col gap-2", picking && "hidden")}>
               <h3 className="text-sm font-medium">Component</h3>
               <NativeSelect
                 value={component}
@@ -515,35 +653,8 @@ export function DeployDialog({
                 </label>
               )}
             </section>
-            {loadingState && (
-              <div className="flex items-center gap-2 text-sm text-muted-foreground">
-                <Spinner className="size-3.5" /> Reading tags...
-              </div>
-            )}
-            {state && (
-              <section className="grid grid-cols-3 gap-2 text-sm">
-                {(["dev", "stg", "prd"] as const).map((b) => (
-                  <div
-                    key={b}
-                    className={cn(
-                      "rounded-md border px-3 py-2",
-                      ((env === "stg" && b === "dev") ||
-                        (env === "prd" && b === "stg")) &&
-                        "border-primary/60 bg-primary/5",
-                    )}
-                  >
-                    <div className="text-xs text-muted-foreground uppercase">
-                      {b}
-                    </div>
-                    <div className="font-mono">{state[b] ?? "-"}</div>
-                  </div>
-                ))}
-                <div className="col-span-3 text-xs text-muted-foreground">
-                  Services: {state.services.join(", ") || "none found"}
-                  {taskTag && ` · Task tag: ${taskTag}`}
-                </div>
-              </section>
-            )}
+            {!picking && readingTags}
+            {!picking && tags}
             {component &&
               warnings.map((w) => (
                 <Alert key={w} variant="warning">
