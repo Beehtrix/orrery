@@ -61,8 +61,9 @@ import { cn } from "@/lib/utils";
 import { del, get, post, put, timeAgo, useEvents, useLoad } from "../api";
 import type { ReviewWatchView } from "../components/ReviewRequests";
 import { GithubRepoPicker } from "../components/GithubRepoPicker";
-import { SaveStatus, useAutoSave } from "@/lib/autosave";
+import { AzureDevOpsAreaFields } from "../components/AreaEditor";
 import { PeoplePicker } from "../components/PeoplePicker";
+import { SaveStatus, useAutoSave } from "@/lib/autosave";
 import type {
   AcpAgentId,
   AcpAgentSettings,
@@ -301,7 +302,10 @@ export function SettingsForm({
       setApiKeys((cur) => cur.map((k, i) => masked(k, sent.apiKeys[i])));
       setAcpKeys((cur) =>
         Object.fromEntries(
-          Object.entries(cur).map(([id, k]) => [id, masked(k, sent.acpKeys[id])]),
+          Object.entries(cur).map(([id, k]) => [
+            id,
+            masked(k, sent.acpKeys[id]),
+          ]),
         ),
       );
       setTrackerTokens((cur) =>
@@ -1150,78 +1154,93 @@ function TrackerSection({
                     ))}
                   </NativeSelect>
                 </Field>
-                {spec.organization && (
-                  <Field label={spec.organization.label}>
-                    <Input
-                      value={a.organization}
-                      placeholder={spec.organization.placeholder}
-                      onChange={(e) =>
-                        setArea(i, { organization: e.target.value })
-                      }
-                    />
-                  </Field>
-                )}
-                <Field label={spec.project.label}>
-                  <Input
-                    value={a.project}
-                    placeholder={spec.project.placeholder}
-                    onChange={(e) => setArea(i, { project: e.target.value })}
-                  />
-                </Field>
-                {spec.team && (
-                  <Field label={spec.team.label}>
-                    <Input
-                      value={a.team}
-                      placeholder={spec.team.placeholder}
-                      onChange={(e) => setArea(i, { team: e.target.value })}
-                    />
-                  </Field>
-                )}
-                {spec.areaPath && (
-                  <Field label={spec.areaPath.label}>
-                    <Input
-                      value={a.areaPath}
-                      placeholder={spec.areaPath.placeholder}
-                      onChange={(e) => setArea(i, { areaPath: e.target.value })}
-                    />
-                  </Field>
-                )}
-                {spec.stateAfterPullRequest && (
-                  <Field label="State after pull request">
-                    <Input
-                      value={a.stateAfterPullRequest}
-                      placeholder={
-                        a.provider === "azure-devops" ? "Resolved" : "In Review"
-                      }
-                      onChange={(e) =>
-                        setArea(i, { stateAfterPullRequest: e.target.value })
-                      }
-                    />
-                  </Field>
+                {a.provider !== "azure-devops" && (
+                  <>
+                    {spec.organization && (
+                      <Field label={spec.organization.label}>
+                        <Input
+                          value={a.organization}
+                          placeholder={spec.organization.placeholder}
+                          onChange={(e) =>
+                            setArea(i, { organization: e.target.value })
+                          }
+                        />
+                      </Field>
+                    )}
+                    <Field label={spec.project.label}>
+                      <Input
+                        value={a.project}
+                        placeholder={spec.project.placeholder}
+                        onChange={(e) =>
+                          setArea(i, { project: e.target.value })
+                        }
+                      />
+                    </Field>
+                    {spec.team && (
+                      <Field label={spec.team.label}>
+                        <Input
+                          value={a.team}
+                          placeholder={spec.team.placeholder}
+                          onChange={(e) => setArea(i, { team: e.target.value })}
+                        />
+                      </Field>
+                    )}
+                    {spec.areaPath && (
+                      <Field label={spec.areaPath.label}>
+                        <Input
+                          value={a.areaPath}
+                          placeholder={spec.areaPath.placeholder}
+                          onChange={(e) =>
+                            setArea(i, { areaPath: e.target.value })
+                          }
+                        />
+                      </Field>
+                    )}
+                    {spec.stateAfterPullRequest && (
+                      <Field label="State after pull request">
+                        <Input
+                          value={a.stateAfterPullRequest}
+                          placeholder="In Review"
+                          onChange={(e) =>
+                            setArea(i, {
+                              stateAfterPullRequest: e.target.value,
+                            })
+                          }
+                        />
+                      </Field>
+                    )}
+                  </>
                 )}
               </div>
-              <Field
-                label="Work item types"
-                hint="Comma-separated; filters the backlog. Empty keeps every type."
-              >
-                <Input
-                  value={a.workItemTypes.join(", ")}
-                  placeholder={spec.types}
-                  onChange={(e) =>
-                    setArea(i, {
-                      workItemTypes: e.target.value
-                        .split(",")
-                        .map((t) => t.trim()),
-                    })
-                  }
+              {a.provider === "azure-devops" ? (
+                <AzureDevOpsAreaFields
+                  area={a}
+                  onChange={(patch) => setArea(i, patch)}
                 />
-              </Field>
+              ) : (
+                <Field
+                  label="Work item types"
+                  hint="Comma-separated; filters the backlog. Empty keeps every type."
+                >
+                  <Input
+                    value={a.workItemTypes.join(", ")}
+                    placeholder={spec.types}
+                    onChange={(e) =>
+                      setArea(i, {
+                        workItemTypes: e.target.value
+                          .split(",")
+                          .map((t) => t.trim()),
+                      })
+                    }
+                  />
+                </Field>
+              )}
               <Field
                 label="Production sign-off (PO/FA)"
                 hint="Tagged in every production release announcement of this board so they can approve it."
               >
                 <PeoplePicker
-                  area={a.name}
+                  board={a}
                   value={a.signOff ?? []}
                   onChange={(signOff) => setArea(i, { signOff })}
                 />

@@ -4,6 +4,7 @@ import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
 import { taskActions, withTaskActions } from './trackers/taskActions.js';
 import { TRACKER_LABELS, jiraEmail, normalizeArea, searchPeople, trackerFor, trackerTokenKey } from './trackers/index.js';
 import { TRACKER_KINDS, type TrackerKind } from './trackers/types.js';
+import { AdoRestClient } from './trackers/azure-devops/rest.js';
 import { createSession, destroySession, isAuthenticated, passphraseSet, setPassphrase, verifyPassphrase } from './auth.js';
 import { AUTOMATION_TEMPLATES, type Automation, scheduler } from './automations.js';
 import { config } from './config.js';
@@ -844,13 +845,36 @@ export function registerRoutes(app: FastifyInstance): void {
 
   app.get('/api/workitems/members', async (req) => runs.teamMembers(area(query(req).area)));
 
+  // Choices for the area settings, read with the user's Azure DevOps sign-in.
+  const adoOptions = async <T>(req: FastifyRequest, need: ('organization' | 'project' | 'team')[], read: (c: AdoRestClient) => Promise<T>): Promise<T> => {
+    const q = query(req);
+    const scope = { organization: '', project: '', team: '' };
+    for (const key of need) {
+      scope[key] = str(q[key], key, 200);
+    }
+    try {
+      return await read(new AdoRestClient({ ...scope, name: '', provider: 'azure-devops', areaPath: '', workItemTypes: [], stateAfterPullRequest: '' }));
+    } catch (e) {
+      throw new HttpError(502, errorMessage(e));
+    }
+  };
+  app.get('/api/ado/organizations', async (req) => adoOptions(req, [], (c) => c.organizations()));
+  app.get('/api/ado/projects', async (req) => adoOptions(req, ['organization'], (c) => c.projects()));
+  app.get('/api/ado/teams', async (req) => adoOptions(req, ['organization', 'project'], (c) => c.teams()));
+  app.get('/api/ado/team-options', async (req) => adoOptions(req, ['organization', 'project', 'team'], (c) => c.teamOptions()));
+
   app.get('/api/people', async (req) => {
     const text = (query(req).q ?? '').trim();
     if (text.length < 2) {
       return { people: [] };
     }
     try {
-      return { people: await searchPeople(area(query(req).area), text.slice(0, 100)) };
+      const { organization, provider } = query(req);
+      // Boards not saved yet are searched by their organization.
+      const target = organization
+        ? normalizeArea({ name: '', provider: (provider as TrackerKind) ?? 'azure-devops', organization: str(organization, 'organization', 200), project: query(req).project ?? '', team: '', areaPath: '', workItemTypes: [], stateAfterPullRequest: '' })
+        : area(query(req).area);
+      return { people: await searchPeople(target, text.slice(0, 100)) };
     } catch (e) {
       throw new HttpError(502, errorMessage(e));
     }

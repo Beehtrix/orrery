@@ -238,6 +238,41 @@ export class AdoRestClient {
       .sort((a, b) => a.name.localeCompare(b.name));
   }
 
+  /** Organizations the signed-in user belongs to. */
+  async organizations(): Promise<string[]> {
+    const me = await this.request<{ id: string }>(`https://app.vssps.visualstudio.com/_apis/profile/profiles/me?${API}`);
+    const r = await this.request<{ value: { accountName: string }[] }>(`https://app.vssps.visualstudio.com/_apis/accounts?memberId=${encodeURIComponent(me.id)}&${API}`);
+    return r.value.map((a) => a.accountName).sort((a, b) => a.localeCompare(b));
+  }
+
+  async projects(): Promise<string[]> {
+    const r = await this.request<{ value: { name: string }[] }>(`${this.org}/_apis/projects?${API}&$top=1000`);
+    return r.value.map((p) => p.name).sort((a, b) => a.localeCompare(b));
+  }
+
+  async teams(): Promise<string[]> {
+    const r = await this.request<{ value: { name: string }[] }>(`${this.org}/_apis/projects/${this.project}/teams?${API}&$top=1000`);
+    return r.value.map((t) => t.name).sort((a, b) => a.localeCompare(b));
+  }
+
+  /** The team's area paths (its default first), the work item types of its backlogs and the Task states. */
+  async teamOptions(): Promise<{ project: string; team: string; areaPaths: string[]; defaultAreaPath?: string; workItemTypes: string[]; taskStates: string[] }> {
+    const [fields, backlogs, taskStates] = await Promise.all([
+      this.request<{ defaultValue?: string; values?: { value: string }[] }>(`${this.org}/${this.project}/${this.team}/_apis/work/teamsettings/teamfieldvalues?${API}`),
+      this.request<{ value: { type?: string; workItemTypes?: { name: string }[] }[] }>(`${this.org}/${this.project}/${this.team}/_apis/work/backlogs?${PREVIEW}`),
+      this.states('Task').catch(() => []),
+    ]);
+    const areaPaths = (fields.values ?? []).map((v) => v.value);
+    return {
+      project: this.area.project,
+      team: this.area.team,
+      areaPaths: fields.defaultValue ? [fields.defaultValue, ...areaPaths.filter((p) => p !== fields.defaultValue)] : areaPaths,
+      defaultAreaPath: fields.defaultValue,
+      workItemTypes: [...new Set(backlogs.value.filter((b) => b.type !== 'portfolio').flatMap((b) => (b.workItemTypes ?? []).map((t) => t.name)))],
+      taskStates: taskStates.map((s) => s.name),
+    };
+  }
+
   /** Active users of the organization whose name or e-mail starts with the text, like the Azure DevOps people picker. */
   async searchPeople(text: string): Promise<TeamMember[]> {
     const r = await this.request<{ results?: { identities?: { displayName?: string; mail?: string; signInAddress?: string; active?: boolean; localId?: string }[] }[] }>(
