@@ -1,4 +1,6 @@
+import { readFile } from 'node:fs/promises';
 import { hostname } from 'node:os';
+import path from 'node:path';
 import { config } from '../config.js';
 import { githubSlug } from '../dependabot/service.js';
 import { bus, notify } from '../events.js';
@@ -273,10 +275,11 @@ export class UpdateService {
     return githubSlug(override ? `https://github.com/${override}` : await git(dir, 'remote', 'get-url', 'origin').catch(() => ''));
   }
 
-  /** Commit the running code was built from; images built without GIT_SHA fall back to the clone's HEAD. */
+  /** Commit the running code was built from (stamped from .git at build time); builds without one fall back to the clone's HEAD. */
   private async current(dir?: string): Promise<{ sha?: string; source: 'image' | 'clone' }> {
-    if (process.env.ORRERY_COMMIT) {
-      return { sha: process.env.ORRERY_COMMIT, source: 'image' };
+    const stamped = (await readFile(path.join(config.appRoot, 'revision'), 'utf8').catch(() => process.env.ORRERY_COMMIT ?? '')).trim();
+    if (stamped) {
+      return { sha: stamped, source: 'image' };
     }
     return { sha: dir ? await git(dir, 'rev-parse', 'HEAD').catch(() => undefined) : undefined, source: 'clone' };
   }

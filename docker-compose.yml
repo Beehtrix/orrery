@@ -3,7 +3,7 @@ services:
     build:
       context: .
       args:
-        # Set by the in-app "Update & rebuild"; by hand: $env:GIT_SHA = git rev-parse HEAD
+        # Fallback when the build context has no .git folder; otherwise the commit is read from .git
         GIT_SHA: ${GIT_SHA:-}
     image: orrery:latest
     container_name: orrery

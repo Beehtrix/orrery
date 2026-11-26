@@ -2,6 +2,9 @@ node_modules
 dist
 .data
 .git
+!.git/HEAD
+!.git/packed-refs
+!.git/refs
 *.log
 
 .env

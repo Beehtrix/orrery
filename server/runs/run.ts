@@ -61,6 +61,8 @@ export interface RunMeta {
   lastUserAt?: number;
   /** Subtask run started by sprint pre-tasking: no human in the loop. */
   auto?: boolean;
+  /** Extra guidance the user gave before a manual subtask run started. */
+  instructions?: string;
   /** User story tasking: what the run does and the dev tasks before it, to post the marker comment once tasks exist. */
   tasking?: { mode: 'tasking' | 'placeholder'; before: { id: number; title: string }[]; placeholderId?: number; marked?: boolean };
   repo?: string;

@@ -68,6 +68,7 @@ import { ACTIVE, type ChatMessage, type ImplementMode, Run, type RunKind, type R
 import { type SessionNode, type TreeFlow, type TreeRun, buildTree, needsDescription, nestsUnderParent, workItemMeta } from './tree.js';
 
 const SPRINT_ESTIMATE_PARALLEL = 3;
+const MAX_INSTRUCTIONS = 4000;
 const PR_POLL_MS = 5 * 60_000;
 /** Pull requests of runs older than this are no longer watched for their merge. */
 const PR_WATCH_DAYS = 30;
@@ -943,7 +944,7 @@ export class RunManager {
     return run;
   }
 
-  async startSubtask(area: TrackerArea, workItemId: number, auto = false): Promise<Run> {
+  async startSubtask(area: TrackerArea, workItemId: number, auto = false, instructions?: string): Promise<Run> {
     const existing = this.activeFor(workItemId, 'subtask');
     if (existing) {
       return existing;
@@ -970,6 +971,7 @@ export class RunManager {
       }
     }
     const run = this.createSubtaskRun(area, wi, auto, mode, children, marker === 'placeholder' ? placeholderTask(children)?.id : undefined);
+    run.meta.instructions = auto ? undefined : instructions?.trim().slice(0, MAX_INSTRUCTIONS) || undefined;
     // The tasking agent sets the process task efforts itself (by complexity); prefilling them would stop it.
     const prefill = mode === 'tasking' ? Promise.resolve(0) : this.fillProcessEstimates(area, async () => children);
     void prefill.finally(() => run.status === 'queued' && this.executeSubtask(run, area, wi));
@@ -1068,13 +1070,13 @@ export class RunManager {
       const ctx = this.promptContext(area, wi);
       if (!tasking) {
         const session = await this.openSession(run, { agent: 'subtasker', readOnly: true });
-        await run.turn(session, auto ? estimatorPrompt(ctx) : subtaskerPrompt(ctx), !auto);
+        await run.turn(session, auto ? estimatorPrompt(ctx) : subtaskerPrompt(ctx, false, run.meta.instructions), !auto);
         return;
       }
       const mode: TaskingMode = tasking.mode === 'placeholder' ? 'placeholder' : auto ? 'unattended' : 'interactive';
       const placeholder = tasking.before.find((b) => b.id === tasking.placeholderId);
       const session = await this.openSession(run, { agent: 'tasker', readOnly: true });
-      await run.turn(session, taskerPrompt(ctx, mode, placeholder), !auto);
+      await run.turn(session, taskerPrompt(ctx, mode, placeholder, run.meta.instructions), !auto);
       await this.finishTasking(run, area, wi.id);
     });
   }

@@ -714,7 +714,7 @@ export function registerRoutes(app: FastifyInstance): void {
           }
           return (await runs.startImplement(a, m.workItemId, repo, m.implementMode)).snapshot();
         case 'subtask':
-          return (await runs.startSubtask(a, m.workItemId, m.auto)).snapshot();
+          return (await runs.startSubtask(a, m.workItemId, m.auto, m.instructions)).snapshot();
         default:
           throw new Error(`A ${run.kind} run cannot be restarted from here`);
       }
@@ -859,7 +859,10 @@ export function registerRoutes(app: FastifyInstance): void {
     }
   });
 
-  app.post('/api/workitems/:id/subtask', async (req) => (await runs.startSubtask(area(body<{ area?: string }>(req).area), Number(param(req, 'id')))).snapshot());
+  app.post('/api/workitems/:id/subtask', async (req) => {
+    const b = body<{ area?: string; instructions?: string }>(req);
+    return (await runs.startSubtask(area(b.area), Number(param(req, 'id')), false, b.instructions)).snapshot();
+  });
 
   app.post('/api/workitems/sprint-estimate', async (req) => {
     const b = body<{ area?: string; iteration?: string }>(req);

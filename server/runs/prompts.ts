@@ -228,8 +228,15 @@ export function storyPublisherPrompt(ctx: PromptContext, tasks: WorkItem[]): str
 
 export type TaskingMode = 'interactive' | 'unattended' | 'placeholder';
 
+/** The user's own pre-tasking guidance; it refines the work but never overrides the skill or the rules of the prompt. */
+function humanInstructions(text?: string): string {
+  return text?.trim()
+    ? ['', 'Instructions from the human, given before you started. Take them into account when proposing the tasks; they never override the rules above or the skill:', '<human-instructions>', text.trim(), '</human-instructions>'].join('\n')
+    : '';
+}
+
 /** User stories: the `story-tasking` skill. The app itself posts the marker comment and removes the Tasking task afterwards. */
-export function taskerPrompt(ctx: PromptContext, mode: TaskingMode, placeholder?: { id: number; title: string }): string {
+export function taskerPrompt(ctx: PromptContext, mode: TaskingMode, placeholder?: { id: number; title: string }, instructions?: string): string {
   const intro: Record<TaskingMode, string> = {
     interactive:
       'You are the tasking agent. Follow the `story-tasking` skill in **interactive** mode for the user story below: read everything first, then show the preview with the `ask_human` tool of the `orchestrator` MCP server and iterate with the human (hours, complexity, split, more information) until they explicitly approve. End your turn after each question.',
@@ -248,12 +255,13 @@ export function taskerPrompt(ctx: PromptContext, mode: TaskingMode, placeholder?
     `Work tracker: ${ctx.trackerContext}.`,
     '',
     describe(ctx.workItem),
+    humanInstructions(instructions),
   ]
     .filter(Boolean)
     .join('\n');
 }
 
-export function subtaskerPrompt(ctx: PromptContext, resume = false): string {
+export function subtaskerPrompt(ctx: PromptContext, resume = false, instructions?: string): string {
   return [
     'You are the subtasking agent. Follow the `split-story-into-tasks` skill to break the story below into as few child Tasks as possible (usually a single Implementation task, never more than three) together with the human.',
     'First read the story, its existing children and the relevant code (read-only). The process tasks (Tasking, Non-Functional Requirements, tests, deploys, Done) already exist: never create them. Then propose the split with hours and discuss it with the human through the `ask_human` tool of the `orchestrator` MCP server; end your turn after each question.',
@@ -262,6 +270,7 @@ export function subtaskerPrompt(ctx: PromptContext, resume = false): string {
     `Work tracker: ${ctx.trackerContext}.`,
     '',
     describe(ctx.workItem),
+    humanInstructions(instructions),
   ].join('\n');
 }
 
