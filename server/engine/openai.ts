@@ -1,4 +1,5 @@
 import type { CallToolResult } from '@modelcontextprotocol/sdk/types.js';
+import { type AppToolName, appToolSchemas, runAppTool } from '../app-api/tools.js';
 import { upstream } from '../mcp/upstream.js';
 import { type ApiConnection, type ApiPreset, secrets } from '../settings.js';
 import { errorMessage } from '../util.js';
@@ -52,7 +53,7 @@ function toolName(server: string, tool: string): string {
 class OpenAiSession implements EngineSession {
   private readonly messages: ChatMessage[] = [];
   private abort?: AbortController;
-  private readonly toolMap = new Map<string, { server: string; tool: string } | { bridge: string }>();
+  private readonly toolMap = new Map<string, { server: string; tool: string } | { bridge: string } | { app: AppToolName }>();
   private tools: ToolDef[] = [];
 
   constructor(
@@ -72,6 +73,12 @@ class OpenAiSession implements EngineSession {
     for (const name of ['ask_human', 'report_status', 'report_progress']) {
       this.toolMap.set(name, { bridge: name });
       this.tools.push({ type: 'function', function: { name, description: BRIDGE_TOOLS[name as keyof typeof BRIDGE_TOOLS], parameters: BRIDGE_SCHEMAS[name] } });
+    }
+    if (this.o.bridge.app) {
+      for (const t of appToolSchemas()) {
+        this.toolMap.set(t.name, { app: t.name });
+        this.tools.push({ type: 'function', function: { name: t.name, description: t.description, parameters: t.parameters } });
+      }
     }
     for (const server of this.o.servers) {
       if (upstream.status(server)?.state !== 'connected') {
@@ -145,6 +152,11 @@ class OpenAiSession implements EngineSession {
       }
       this.o.onEvent({ kind: 'tool', id, status: 'completed', rawOutput: 'ok' });
       return { text: target.bridge === 'ask_human' ? 'Question delivered; wait for the answer.' : 'Recorded.', stop: target.bridge === 'ask_human' };
+    }
+    if ('app' in target) {
+      const result = await runAppTool(target.app, args, this.o.runId, this.o.bridge.app!);
+      this.o.onEvent({ kind: 'tool', id, status: result.isError ? 'failed' : 'completed', content: [{ type: 'content', content: { type: 'text', text: result.text } }] });
+      return { text: result.text, stop: false };
     }
     const allowed = await this.o.onPermission({ kind: 'other', title: name, rawInput: args, paths: [] });
     if (!allowed) {

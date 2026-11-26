@@ -2,28 +2,26 @@ import { existsSync, mkdirSync } from 'node:fs';
 import fastifyStatic from '@fastify/static';
 import Fastify from 'fastify';
 import { authHook } from './auth.js';
+import { registerApi } from './api.js';
 import { scheduler } from './automations.js';
 import { config, paths } from './config.js';
 import { openDb } from './db.js';
 import { registerBridge } from './engine/bridge.js';
 import { configureGit } from './git.js';
 import { seedAssets } from './library.js';
-import { registerDependabotRoutes } from './dependabot/routes.js';
 import { dependabot } from './dependabot/service.js';
-import { registerDeployRoutes } from './deploy/routes.js';
 import { deployments } from './deploy/service.js';
-import { registerFlowRoutes } from './flows/routes.js';
+import { e2eRunner } from './e2e/runner.js';
+import { recorder } from './e2e/recorder.js';
 import { flows } from './flows/service.js';
 import { registerGateway } from './mcp/gateway.js';
-import { registerMonitoringRoutes } from './monitoring/routes.js';
 import { importNugetConfig } from './nuget.js';
 import { monitoring } from './monitoring/service.js';
-import { registerRabbitRoutes } from './rabbitmq/routes.js';
 import { rabbitmq } from './rabbitmq/service.js';
-import { registerReviewRoutes } from './reviews/routes.js';
 import { reviews } from './reviews/service.js';
 import { upstream } from './mcp/upstream.js';
-import { autoImport, registerRoutes } from './routes.js';
+import { updates } from './update/service.js';
+import { autoImport } from './routes.js';
 import { runs } from './runs/manager.js';
 import { installLiveTool } from './runs/live.js';
 import { settings } from './settings.js';
@@ -64,13 +62,7 @@ async function main(): Promise<void> {
     }
   });
   app.addHook('preHandler', authHook);
-  registerRoutes(app);
-  registerMonitoringRoutes(app);
-  registerDeployRoutes(app);
-  registerFlowRoutes(app);
-  registerDependabotRoutes(app);
-  registerReviewRoutes(app);
-  registerRabbitRoutes(app);
+  registerApi(app);
   registerGateway(app);
   registerBridge(app);
 
@@ -95,8 +87,10 @@ async function main(): Promise<void> {
   monitoring.init();
   deployments.init();
   flows.init();
+  e2eRunner.init();
   dependabot.init();
   reviews.init();
+  updates.init();
   await autoImport();
 
   if (windowsIdentity()?.password) {
@@ -121,6 +115,7 @@ async function main(): Promise<void> {
     flows.shutdown();
     dependabot.shutdown();
     reviews.shutdown();
+    updates.shutdown();
     void rabbitmq.shutdown();
     runs.reportActive(true);
   });
@@ -132,8 +127,11 @@ async function main(): Promise<void> {
     monitoring.shutdown();
     deployments.shutdown();
     flows.shutdown();
+    e2eRunner.shutdown();
+    await recorder.shutdown();
     dependabot.shutdown();
     reviews.shutdown();
+    updates.shutdown();
     await rabbitmq.shutdown();
     await runs.shutdown();
     await upstream.shutdown();

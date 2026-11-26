@@ -116,6 +116,19 @@ RUN apt-get update \
  && chmod 0440 /etc/sudoers.d/node
 USER node
 
+# ---------- revision: the commit checked out in the build context, read from .git (a stale GIT_SHA variable cannot lie) ----------
+FROM node:24-bookworm-slim AS revision
+ARG GIT_SHA=
+COPY .git /git
+RUN head="$(cat /git/HEAD 2>/dev/null || true)"; \
+    case "$head" in \
+      "ref: "*) ref="${head#ref: }"; \
+        if [ -f "/git/$ref" ]; then sha="$(cat "/git/$ref")"; \
+        else sha="$(grep " $ref\$" /git/packed-refs 2>/dev/null | cut -d' ' -f1 || true)"; fi ;; \
+      *) sha="$head" ;; \
+    esac; \
+    printf '%s' "${sha:-$GIT_SHA}" > /revision
+
 # ---------- runtime ----------
 FROM tools
 WORKDIR /app
@@ -123,6 +136,9 @@ COPY --from=build /src/package.json ./
 COPY --from=build /src/node_modules ./node_modules
 COPY --from=build /src/dist ./dist
 COPY assets ./assets
+
+# Commit the image was built from; the update check compares it with origin/main. Last, so it never busts the cache above.
+COPY --from=revision /revision ./revision
 
 USER node
 VOLUME ["/data"]

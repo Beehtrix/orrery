@@ -55,6 +55,8 @@ export function registerDeployRoutes(app: FastifyInstance): void {
     return releases.peek(ids, q.refresh === '1');
   });
 
+  app.get('/api/deploy/components', async (req) => wrap(502, () => deployments.components(toEnv((req.query as Record<string, string>).env))));
+
   app.get('/api/deploy/components/:name', async (req) => wrap(502, () => deployments.componentState(param(req, 'name'))));
 
   app.get('/api/deploy', async () => ({ items: await Promise.all(deployments.list().map(view)) }));
@@ -82,12 +84,38 @@ export function registerDeployRoutes(app: FastifyInstance): void {
           taskTag: typeof b.taskTag === 'string' ? b.taskTag : undefined,
           repo: typeof b.repo === 'string' ? b.repo : undefined,
           remember: b.remember === true,
+          area: typeof b.area === 'string' ? b.area : undefined,
         }),
       ),
     );
   });
 
   app.post('/api/deploy/:id/refresh', async (req) => wrap(502, async () => view(await deployments.refresh(param(req, 'id')))));
+
+  // A release started outside the app: preview it from its link, then track it.
+  app.get('/api/deploy/inspect', async (req) => {
+    const url = String((req.query as Record<string, string>).url ?? '').trim();
+    if (!url) {
+      throw fail(400, 'url is required');
+    }
+    return wrap(400, () => deployments.inspect(url.slice(0, 2000)));
+  });
+
+  app.post('/api/deploy/watch', async (req) => {
+    const b = (req.body ?? {}) as Record<string, unknown>;
+    if (typeof b.url !== 'string' || !b.url.trim()) {
+      throw fail(400, 'url is required');
+    }
+    return wrap(400, async () => {
+      const r = await deployments.watch({
+        url: b.url as string,
+        workItemId: typeof b.workItemId === 'number' ? b.workItemId : undefined,
+        workItemTitle: typeof b.workItemTitle === 'string' ? b.workItemTitle : undefined,
+        area: typeof b.area === 'string' ? b.area : undefined,
+      });
+      return { existing: r.existing, deployment: await view(r.deployment) };
+    });
+  });
 
   app.post('/api/deploy/:id/merge', async (req) => {
     const bypass = ((req.body ?? {}) as { bypass?: boolean }).bypass === true;

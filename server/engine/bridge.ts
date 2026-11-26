@@ -2,6 +2,7 @@ import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import { StreamableHTTPServerTransport } from '@modelcontextprotocol/sdk/server/streamableHttp.js';
 import type { FastifyInstance } from 'fastify';
 import { z } from 'zod';
+import { APP_TOOLS, type AppToolName, runAppTool } from '../app-api/tools.js';
 import { config } from '../config.js';
 import { verifyToken } from '../mcp/tokens.js';
 import { upstream } from '../mcp/upstream.js';
@@ -36,7 +37,7 @@ export const BRIDGE_TOOLS = {
     'Tell the human what you are doing right now in one short sentence and how far you are (done of total). It does not end your turn.',
 };
 
-function createServer(h: BridgeHandlers): McpServer {
+function createServer(runId: string, h: BridgeHandlers): McpServer {
   const server = new McpServer({ name: 'orchestrator', version: config.version });
   const text = (t: string) => ({ content: [{ type: 'text' as const, text: t }] });
   server.registerTool('ask_human', { description: BRIDGE_TOOLS.ask_human, inputSchema: { question: z.string() } }, ({ question }) => {
@@ -144,6 +145,15 @@ function createServer(h: BridgeHandlers): McpServer {
       },
     );
   }
+  if (h.app) {
+    const host = h.app;
+    for (const name of Object.keys(APP_TOOLS) as AppToolName[]) {
+      server.registerTool(name, { description: APP_TOOLS[name].description, inputSchema: APP_TOOLS[name].shape }, async (args: Record<string, unknown>) => {
+        const result = await runAppTool(name, args, runId, host);
+        return { ...text(result.text), isError: result.isError };
+      });
+    }
+  }
   return server;
 }
 
@@ -157,7 +167,7 @@ export function registerBridge(app: FastifyInstance): void {
       return reply.code(401).send({ error: 'invalid token' });
     }
     reply.hijack();
-    const server = createServer(h);
+    const server = createServer(runId, h);
     const transport = new StreamableHTTPServerTransport({ sessionIdGenerator: undefined, enableJsonResponse: true });
     reply.raw.on('close', () => {
       void transport.close();

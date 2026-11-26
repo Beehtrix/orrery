@@ -7,15 +7,18 @@ import {
   ClockIcon,
   CopyIcon,
   ExternalLinkIcon,
+  EyeIcon,
   GitMergeIcon,
   GitPullRequestIcon,
+  PlusIcon,
   RefreshCwIcon,
   RocketIcon,
   SendIcon,
   TimerIcon,
   TriangleAlertIcon,
+  UsersIcon,
 } from "lucide-react";
-import { type ReactNode, useEffect, useState } from "react";
+import { type ReactNode, useEffect, useRef, useState } from "react";
 import { EmptyState, PageHeader } from "@/components/layout";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Badge } from "@/components/ui/badge";
@@ -36,8 +39,27 @@ import { Spinner } from "@/components/ui/spinner";
 import { Textarea } from "@/components/ui/textarea";
 import { cn, itemRef } from "@/lib/utils";
 import { get, post, put, timeAgo, useEvents, useLoad } from "../api";
+import {
+  type ComponentGroup,
+  ComponentPicker,
+} from "../components/ComponentPicker";
+import {
+  CreatedTaskNote,
+  DeployTaskOffer,
+  isTask,
+  NewTaskForm,
+} from "../components/DeployTask";
+import { PeoplePicker } from "../components/PeoplePicker";
+import { RELEASE_LINK, WatchReleaseForm } from "../components/WatchRelease";
+import {
+  type WorkItemGroup,
+  type WorkItemHit,
+  WorkItemPicker,
+} from "../components/WorkItemPicker";
+import type { PersonRef, SettingsView } from "../types";
 
 export type DeployEnv = "stg" | "prd";
+export type DeployMode = "start" | "watch";
 type DeployStatus =
   | "queued"
   | "awaiting-approval"
@@ -58,7 +80,7 @@ interface LinkedPr {
   fromParent?: boolean;
 }
 
-interface ComponentState {
+export interface ComponentState {
   component: string;
   services: string[];
   dev?: string;
@@ -66,7 +88,7 @@ interface ComponentState {
   prd?: string;
 }
 
-interface Analysis {
+export interface Analysis {
   workItem: { id: number; title: string; type: string; parentId?: number };
   prs: LinkedPr[];
   taskTag?: string;
@@ -126,6 +148,8 @@ export interface Deployment {
   };
   error?: string;
   events: { at: number; text: string; level?: string }[];
+  /** Started outside Orrery and tracked from a link. */
+  watched?: { from: "run" | "pr"; url: string; startedAt: number };
   warning?: string;
   announcement?: Announcement;
   /** The announcement, or a draft built from the deployment when none was prepared. */
@@ -227,16 +251,49 @@ function releaseWarnings(
 }
 
 export function DeployDialog({
-  workItem,
-  env,
+  workItem: givenItem,
+  env: givenEnv,
+  area,
+  picking = false,
+  mode = "start",
+  onModeChange,
+  watchUrl,
   onClose,
   navigate,
 }: {
   workItem?: { id: number; key?: string; title: string };
   env: DeployEnv;
+  area?: string;
+  /** Opened from the Deployments page: the user picks the work item (required, for tracking) and the environment here. */
+  picking?: boolean;
+  /** From the Deployments page: start a release, or watch one started elsewhere. */
+  mode?: DeployMode;
+  onModeChange?: (mode: DeployMode) => void;
+  /** Link the watch mode opens with (pasted on the page). */
+  watchUrl?: string;
   onClose: () => void;
   navigate: (p: string) => void;
 }) {
+  const [pickedItem, setPickedItem] = useState<WorkItemHit>();
+  const [pickedEnv, setPickedEnv] = useState<DeployEnv>(givenEnv);
+  const [newTask, setNewTask] = useState<{ parent?: WorkItemHit }>();
+  const [createdTask, setCreatedTask] = useState<WorkItemHit>();
+  const workItem = picking ? pickedItem : givenItem;
+  const env = picking ? pickedEnv : givenEnv;
+  const history = useLoad<{ items: Deployment[] }>(
+    picking ? "/api/deploy" : undefined,
+  );
+  const pipeline = useLoad<string[]>(
+    picking ? `/api/deploy/components?env=${env}` : undefined,
+    [env],
+  );
+  const waiting = useLoad<{ items: WorkItemHit[] }>(
+    picking
+      ? `/api/workitems/deploy-suggestions?env=${env}${area ? `&area=${encodeURIComponent(area)}` : ""}`
+      : undefined,
+    [env, area],
+  );
+  const stateCache = useRef(new Map<string, ComponentState>());
   const [analysis, setAnalysis] = useState<Analysis>();
   const [error, setError] = useState<string>();
   const [component, setComponent] = useState("");
@@ -244,35 +301,81 @@ export function DeployDialog({
   const [loadingState, setLoadingState] = useState(false);
   const [remember, setRemember] = useState(true);
   const [starting, setStarting] = useState(false);
+  const [signOff, setSignOff] = useState<PersonRef[]>([]);
+  const settings = useLoad<SettingsView>(
+    workItem && env === "prd" ? "/api/settings" : undefined,
+    [workItem, env],
+  );
+  const areaConfig =
+    settings.data &&
+    (settings.data.areas.find((a) => a.name === area) ??
+      settings.data.areas.find((a) => a.name === settings.data?.activeArea) ??
+      settings.data.areas[0]);
+  const askSignOff =
+    env === "prd" && !!areaConfig && !areaConfig.signOff?.length;
 
   useEffect(() => {
+    setAnalysis(undefined);
+    setError(undefined);
+    setSignOff([]);
+    // From the Deployments page the user may pick the component before the work item; keep it.
+    if (!picking) {
+      setComponent("");
+    }
     if (!workItem) {
       return;
     }
-    setAnalysis(undefined);
-    setError(undefined);
-    setComponent("");
-    setState(undefined);
+    let stale = false;
     get<Analysis>(`/api/deploy/analyze?workItemId=${workItem.id}&env=${env}`)
       .then((a) => {
+        if (stale) {
+          return;
+        }
+        a.states.forEach((s) => stateCache.current.set(s.component, s));
         setAnalysis(a);
         if (a.suggested.length === 1) {
-          setComponent(a.suggested[0]);
-          setState(a.states[0]);
+          setComponent((cur) => cur || a.suggested[0]);
         }
       })
-      .catch((e: Error) => setError(e.message));
-  }, [workItem, env]);
+      .catch((e: Error) => !stale && setError(e.message));
+    return () => {
+      stale = true;
+    };
+  }, [workItem, env, picking]);
 
-  const pick = (c: string): void => {
-    setComponent(c);
-    setState(analysis?.states.find((s) => s.component === c));
-    if (c && !analysis?.states.some((s) => s.component === c)) {
-      setLoadingState(true);
-      get<ComponentState>(`/api/deploy/components/${encodeURIComponent(c)}`)
-        .then(setState)
-        .catch((e: Error) => setError(e.message))
-        .finally(() => setLoadingState(false));
+  useEffect(() => {
+    const known = component ? stateCache.current.get(component) : undefined;
+    setState(known);
+    if (!component || known) {
+      return;
+    }
+    let stale = false;
+    setLoadingState(true);
+    get<ComponentState>(
+      `/api/deploy/components/${encodeURIComponent(component)}`,
+    )
+      .then((s) => {
+        stateCache.current.set(component, s);
+        if (!stale) {
+          setState(s);
+        }
+      })
+      .catch((e: Error) => !stale && setError(e.message))
+      .finally(() => !stale && setLoadingState(false));
+    return () => {
+      stale = true;
+    };
+  }, [component]);
+
+  const pick = (c: string): void => setComponent(c);
+
+  /** A task created or found from the dialog becomes the release's work item. */
+  const adoptTask = (task: WorkItemHit, created: boolean): void => {
+    setNewTask(undefined);
+    setCreatedTask(created ? task : undefined);
+    setPickedItem(task);
+    if (created) {
+      waiting.reload();
     }
   };
 
@@ -287,6 +390,77 @@ export function DeployDialog({
   const repo = analysis?.repos.length === 1 ? analysis.repos[0] : undefined;
   const canRemember =
     !!repo && !!component && !analysis?.suggested.includes(component);
+  const past = history.data?.items ?? [];
+  const componentGroups: ComponentGroup[] = [
+    ...(analysis?.suggested.length
+      ? [
+          {
+            label: "Matches the work item's pull requests",
+            items: analysis.suggested,
+          },
+        ]
+      : []),
+    {
+      label: `Recently deployed to ${ENV_NAME[env].toLowerCase()}`,
+      items: [
+        ...new Set(past.filter((d) => d.env === env).map((d) => d.component)),
+      ]
+        .filter((c) => !analysis?.suggested.includes(c))
+        .slice(0, 5),
+    },
+  ];
+  const deployedWith: WorkItemHit[] = [];
+  for (const d of past.filter(
+    (x) => x.component === component && x.workItemId,
+  )) {
+    if (
+      deployedWith.length < 5 &&
+      !deployedWith.some((h) => h.id === d.workItemId)
+    ) {
+      deployedWith.push({
+        id: d.workItemId!,
+        title: d.workItemTitle ?? `#${d.workItemId}`,
+        type: "",
+        hint: `${d.env} ${timeAgo(d.createdAt)}`,
+      });
+    }
+  }
+  const workItemGroups: WorkItemGroup[] = [
+    {
+      label: `Waiting for deploy to ${ENV_NAME[env].toLowerCase()} this sprint`,
+      items: waiting.data?.items ?? [],
+    },
+    ...(component
+      ? [{ label: `Deployed with ${component} before`, items: deployedWith }]
+      : []),
+  ];
+  const tags = state && (
+    <section className="grid grid-cols-3 gap-2 text-sm">
+      {(["dev", "stg", "prd"] as const).map((b) => (
+        <div
+          key={b}
+          className={cn(
+            "rounded-md border px-3 py-2",
+            ((env === "stg" && b === "dev") ||
+              (env === "prd" && b === "stg")) &&
+              "border-primary/60 bg-primary/5",
+          )}
+        >
+          <div className="text-xs text-muted-foreground uppercase">{b}</div>
+          <div className="font-mono">{state[b] ?? "-"}</div>
+        </div>
+      ))}
+      <div className="col-span-3 text-xs text-muted-foreground">
+        Services: {state.services.join(", ") || "none found"}
+        {taskTag && ` · Task tag: ${taskTag}`}
+      </div>
+    </section>
+  );
+  const readingTags = loadingState && (
+    <div className="flex items-center gap-2 text-sm text-muted-foreground">
+      <Spinner className="size-3.5" /> Reading tags...
+    </div>
+  );
 
   const start = async (): Promise<void> => {
     if (!workItem || !analysis) {
@@ -301,6 +475,12 @@ export function DeployDialog({
     }
     setStarting(true);
     try {
+      if (askSignOff && areaConfig && signOff.length) {
+        await put(
+          `/api/areas/${encodeURIComponent(areaConfig.name)}/sign-off`,
+          { signOff },
+        );
+      }
       const d = await post<Deployment>("/api/deploy", {
         env,
         component,
@@ -309,6 +489,7 @@ export function DeployDialog({
         taskTag,
         repo,
         remember: canRemember && remember,
+        area: areaConfig?.name,
       });
       onClose();
       navigate(`/deployments/${d.id}`);
@@ -319,95 +500,109 @@ export function DeployDialog({
     }
   };
 
+  const watching = picking && mode === "watch";
   return (
-    <Dialog open={!!workItem} onOpenChange={(open) => !open && onClose()}>
+    <Dialog
+      open={picking || !!workItem}
+      onOpenChange={(open) => !open && onClose()}
+    >
       <DialogContent>
         <DialogHeader>
           <DialogTitle className="flex items-center gap-2">
-            <RocketIcon className="size-5 text-primary" /> Deploy to{" "}
-            {ENV_NAME[env].toLowerCase()}
+            <RocketIcon className="size-5 text-primary" />{" "}
+            {picking
+              ? "New deployment"
+              : `Deploy to ${ENV_NAME[env].toLowerCase()}`}
           </DialogTitle>
           <DialogDescription>
-            {workItem && itemRef(workItem)} {workItem?.title}
+            {!picking
+              ? `${workItem ? itemRef(workItem) : ""} ${workItem?.title}`
+              : watching
+                ? "Track a release someone else started, from where it is: approvals, merge and rollout continue here."
+                : "Pick the component and the task or user story it ships; suggestions come from this sprint and past deployments."}
           </DialogDescription>
         </DialogHeader>
-        {error && (
-          <Alert variant="destructive">
-            <AlertDescription>{error}</AlertDescription>
-          </Alert>
-        )}
-        {!analysis && !error && (
-          <div className="flex items-center gap-2 py-6 text-sm text-muted-foreground">
-            <Spinner /> Reading the linked pull requests and the GitOps
-            repository tags...
+        {picking && (
+          <div
+            role="tablist"
+            aria-label="Deployment mode"
+            className="grid grid-cols-2 gap-1 rounded-lg bg-muted p-1"
+          >
+            {(
+              [
+                ["start", <RocketIcon key="i" />, "Start a release"],
+                ["watch", <EyeIcon key="i" />, "Watch a release"],
+              ] as const
+            ).map(([m, icon, label]) => (
+              <button
+                key={m}
+                type="button"
+                role="tab"
+                data-slot="mode-tab"
+                aria-selected={mode === m}
+                onClick={() => onModeChange?.(m)}
+                className={cn(
+                  "flex h-8 cursor-pointer items-center justify-center gap-2 rounded-md text-sm font-medium text-muted-foreground transition-colors hover:text-foreground [&>svg]:size-4",
+                  mode === m && "bg-background text-foreground shadow-sm",
+                )}
+              >
+                {icon} {label}
+              </button>
+            ))}
           </div>
         )}
-        {analysis && (
+        {watching && (
+          <WatchReleaseForm
+            initialUrl={watchUrl}
+            area={area}
+            onClose={onClose}
+            navigate={navigate}
+          />
+        )}
+        {picking && !watching && (
           <>
             <section className="flex flex-col gap-2">
-              <h3 className="text-sm font-medium">Pull requests</h3>
-              {analysis.prs.length === 0 && (
-                <p className="text-sm text-muted-foreground">
-                  No pull request links this task or its parent.
-                </p>
-              )}
-              {analysis.prs.map((p) => (
-                <div
-                  key={`${p.repo}#${p.number}`}
-                  className="flex items-center gap-2 rounded-md border px-3 py-2 text-sm"
-                >
-                  <GitPullRequestIcon className="size-4 shrink-0 text-muted-foreground" />
-                  <a
-                    href={p.url}
-                    target="_blank"
-                    rel="noreferrer"
-                    className="min-w-0 flex-1 truncate"
-                    title={p.title}
+              <h3 className="text-sm font-medium">Environment</h3>
+              <div
+                role="radiogroup"
+                aria-label="Environment"
+                className="grid grid-cols-2 gap-2"
+              >
+                {(["stg", "prd"] as const).map((e) => (
+                  <Button
+                    key={e}
+                    role="radio"
+                    aria-checked={pickedEnv === e}
+                    variant="outline"
+                    className={cn(
+                      "h-auto flex-col items-start gap-0.5 px-3 py-2 text-left",
+                      pickedEnv === e &&
+                        (e === "prd"
+                          ? "border-rose-500/70 bg-rose-500/10 dark:bg-rose-500/10"
+                          : "border-primary/70 bg-primary/10 dark:bg-primary/10"),
+                    )}
+                    onClick={() => setPickedEnv(e)}
                   >
-                    {p.repo} #{p.number} {p.title}
-                  </a>
-                  {p.fromParent && <Badge variant="outline">parent</Badge>}
-                  <Badge variant={p.merged ? "success" : "secondary"}>
-                    {p.merged ? "merged" : "open"}
-                  </Badge>
-                  {p.tag && <Badge variant="info">{p.tag}</Badge>}
-                </div>
-              ))}
+                    <span className="font-medium">{ENV_NAME[e]}</span>
+                    <span className="text-xs font-normal text-muted-foreground">
+                      {e === "stg"
+                        ? "Releases the dev tag"
+                        : "Releases the stg tag, customer facing"}
+                    </span>
+                  </Button>
+                ))}
+              </div>
             </section>
             <section className="flex flex-col gap-2">
               <h3 className="text-sm font-medium">Component</h3>
-              <NativeSelect
+              <ComponentPicker
                 value={component}
-                onChange={(e) => pick(e.target.value)}
-                aria-label="Component"
-              >
-                <option value="">Select a component...</option>
-                {analysis.suggested.length > 0 && (
-                  <optgroup label="Matches the PR repository">
-                    {analysis.suggested.map((c) => (
-                      <option key={c} value={c}>
-                        {c}
-                      </option>
-                    ))}
-                  </optgroup>
-                )}
-                <optgroup label="All components of the release pipeline">
-                  {analysis.components
-                    .filter((c) => !analysis.suggested.includes(c))
-                    .map((c) => (
-                      <option key={c} value={c}>
-                        {c}
-                      </option>
-                    ))}
-                </optgroup>
-              </NativeSelect>
-              {analysis.suggested.length !== 1 && !component && (
-                <p className="text-xs text-muted-foreground">
-                  {analysis.suggested.length
-                    ? "Several components match; pick the one to deploy."
-                    : `The component of ${repo ?? "this task"} is not known yet; pick it once and it is remembered.`}
-                </p>
-              )}
+                components={pipeline.data}
+                groups={componentGroups}
+                loading={pipeline.loading}
+                error={pipeline.error}
+                onChange={pick}
+              />
               {canRemember && (
                 <label className="flex items-center gap-2 text-xs text-muted-foreground">
                   <Checkbox
@@ -417,57 +612,219 @@ export function DeployDialog({
                   Remember {component} for {repo}
                 </label>
               )}
+              {readingTags}
+              {tags}
             </section>
-            {loadingState && (
-              <div className="flex items-center gap-2 text-sm text-muted-foreground">
-                <Spinner className="size-3.5" /> Reading tags...
-              </div>
-            )}
-            {state && (
-              <section className="grid grid-cols-3 gap-2 text-sm">
-                {(["dev", "stg", "prd"] as const).map((b) => (
-                  <div
-                    key={b}
-                    className={cn(
-                      "rounded-md border px-3 py-2",
-                      ((env === "stg" && b === "dev") ||
-                        (env === "prd" && b === "stg")) &&
-                        "border-primary/60 bg-primary/5",
-                    )}
-                  >
-                    <div className="text-xs text-muted-foreground uppercase">
-                      {b}
-                    </div>
-                    <div className="font-mono">{state[b] ?? "-"}</div>
-                  </div>
-                ))}
-                <div className="col-span-3 text-xs text-muted-foreground">
-                  Services: {state.services.join(", ") || "none found"}
-                  {taskTag && ` · Task tag: ${taskTag}`}
-                </div>
-              </section>
-            )}
-            {component &&
-              warnings.map((w) => (
-                <Alert key={w} variant="warning">
-                  <TriangleAlertIcon />
-                  <AlertDescription>{w}</AlertDescription>
-                </Alert>
-              ))}
+            <section className="flex flex-col gap-2">
+              <h3 className="text-sm font-medium">
+                Task or user story{" "}
+                <span className="font-normal text-muted-foreground">
+                  (required, to track the release)
+                </span>
+              </h3>
+              {newTask ? (
+                <NewTaskForm
+                  env={env}
+                  area={area}
+                  parent={newTask.parent}
+                  onCancel={() => setNewTask(undefined)}
+                  onDone={adoptTask}
+                />
+              ) : (
+                <>
+                  <WorkItemPicker
+                    area={area}
+                    value={pickedItem}
+                    suggestions={workItemGroups}
+                    loadingSuggestions={waiting.loading}
+                    onChange={(hit) => {
+                      setCreatedTask(undefined);
+                      setPickedItem(hit);
+                    }}
+                  />
+                  {pickedItem && !isTask(pickedItem) && (
+                    <DeployTaskOffer
+                      item={pickedItem}
+                      env={env}
+                      area={area}
+                      onUse={adoptTask}
+                      onCustomize={(parent) => setNewTask({ parent })}
+                    />
+                  )}
+                  {pickedItem && createdTask?.id === pickedItem.id && (
+                    <CreatedTaskNote task={createdTask} />
+                  )}
+                  {!pickedItem && (
+                    <Button
+                      variant="ghost"
+                      size="sm"
+                      className="self-start text-muted-foreground"
+                      onClick={() => setNewTask({})}
+                    >
+                      <PlusIcon /> No task yet? Create it under its user story
+                    </Button>
+                  )}
+                </>
+              )}
+              {waiting.error && (
+                <p className="text-xs text-muted-foreground">
+                  Sprint suggestions unavailable: {waiting.error}
+                </p>
+              )}
+            </section>
           </>
         )}
-        <DialogFooter>
-          <Button variant="outline" onClick={onClose}>
-            Cancel
-          </Button>
-          <Button
-            disabled={!analysis || !component || !release || starting}
-            onClick={() => void start()}
-          >
-            {starting ? <Spinner /> : <RocketIcon />} Start{" "}
-            {release ? `${release} to ${env}` : ""}
-          </Button>
-        </DialogFooter>
+        {!watching && (
+          <>
+            {error && (
+              <Alert variant="destructive">
+                <AlertDescription>{error}</AlertDescription>
+              </Alert>
+            )}
+            {workItem && !analysis && !error && (
+              <div className="flex items-center gap-2 py-6 text-sm text-muted-foreground">
+                <Spinner /> Reading the linked pull requests and the GitOps
+                repository tags...
+              </div>
+            )}
+            {analysis && (
+              <>
+                <section className="flex flex-col gap-2">
+                  <h3 className="text-sm font-medium">Pull requests</h3>
+                  {analysis.prs.length === 0 && (
+                    <p className="text-sm text-muted-foreground">
+                      No pull request links this task or its parent.
+                    </p>
+                  )}
+                  {analysis.prs.map((p) => (
+                    <div
+                      key={`${p.repo}#${p.number}`}
+                      className="flex items-center gap-2 rounded-md border px-3 py-2 text-sm"
+                    >
+                      <GitPullRequestIcon className="size-4 shrink-0 text-muted-foreground" />
+                      <a
+                        href={p.url}
+                        target="_blank"
+                        rel="noreferrer"
+                        className="min-w-0 flex-1 truncate"
+                        title={p.title}
+                      >
+                        {p.repo} #{p.number} {p.title}
+                      </a>
+                      {p.fromParent && <Badge variant="outline">parent</Badge>}
+                      <Badge variant={p.merged ? "success" : "secondary"}>
+                        {p.merged ? "merged" : "open"}
+                      </Badge>
+                      {p.tag && <Badge variant="info">{p.tag}</Badge>}
+                    </div>
+                  ))}
+                </section>
+                <section
+                  className={cn("flex flex-col gap-2", picking && "hidden")}
+                >
+                  <h3 className="text-sm font-medium">Component</h3>
+                  <NativeSelect
+                    value={component}
+                    onChange={(e) => pick(e.target.value)}
+                    aria-label="Component"
+                  >
+                    <option value="">Select a component...</option>
+                    {analysis.suggested.length > 0 && (
+                      <optgroup label="Matches the PR repository">
+                        {analysis.suggested.map((c) => (
+                          <option key={c} value={c}>
+                            {c}
+                          </option>
+                        ))}
+                      </optgroup>
+                    )}
+                    <optgroup label="All components of the release pipeline">
+                      {analysis.components
+                        .filter((c) => !analysis.suggested.includes(c))
+                        .map((c) => (
+                          <option key={c} value={c}>
+                            {c}
+                          </option>
+                        ))}
+                    </optgroup>
+                  </NativeSelect>
+                  {analysis.suggested.length !== 1 && !component && (
+                    <p className="text-xs text-muted-foreground">
+                      {analysis.suggested.length
+                        ? "Several components match; pick the one to deploy."
+                        : `The component of ${repo ?? "this task"} is not known yet; pick it once and it is remembered.`}
+                    </p>
+                  )}
+                  {canRemember && (
+                    <label className="flex items-center gap-2 text-xs text-muted-foreground">
+                      <Checkbox
+                        checked={remember}
+                        onCheckedChange={(v) => setRemember(v === true)}
+                      />{" "}
+                      Remember {component} for {repo}
+                    </label>
+                  )}
+                </section>
+                {!picking && readingTags}
+                {!picking && tags}
+                {component &&
+                  warnings.map((w) => (
+                    <Alert key={w} variant="warning">
+                      <TriangleAlertIcon />
+                      <AlertDescription>{w}</AlertDescription>
+                    </Alert>
+                  ))}
+                {env === "prd" && areaConfig && !askSignOff && (
+                  <section className="flex flex-col gap-1.5">
+                    <h3 className="text-sm font-medium">Sign-off</h3>
+                    <p className="text-xs text-muted-foreground">
+                      Tagged in the release announcement to approve it:{" "}
+                      {areaConfig.signOff?.map((p) => p.name).join(", ")}.
+                      Change them in Settings, {areaConfig.name} area.
+                    </p>
+                  </section>
+                )}
+                {askSignOff && areaConfig && (
+                  <section className="flex flex-col gap-2 rounded-md border border-amber-500/40 bg-amber-500/5 p-3">
+                    <div className="flex items-start gap-2">
+                      <UsersIcon className="mt-0.5 size-4 shrink-0 text-amber-600 dark:text-amber-300" />
+                      <div className="flex flex-col gap-0.5">
+                        <h3 className="text-sm font-medium">
+                          Who signs off production releases?
+                        </h3>
+                        <p className="text-xs text-muted-foreground">
+                          The {areaConfig.name} area has no sign-off members
+                          yet. Pick the PO/FA who approve production releases:
+                          they are tagged in the release announcement and saved
+                          for the area when you start. Optional, you can deploy
+                          without them.
+                        </p>
+                      </div>
+                    </div>
+                    <PeoplePicker
+                      area={areaConfig.name}
+                      value={signOff}
+                      onChange={setSignOff}
+                      placeholder="Search the PO/FA by name"
+                    />
+                  </section>
+                )}
+              </>
+            )}
+            <DialogFooter>
+              <Button variant="outline" onClick={onClose}>
+                Cancel
+              </Button>
+              <Button
+                disabled={!analysis || !component || !release || starting}
+                onClick={() => void start()}
+              >
+                {starting ? <Spinner /> : <RocketIcon />} Start{" "}
+                {release ? `${release} to ${env}` : ""}
+              </Button>
+            </DialogFooter>
+          </>
+        )}
       </DialogContent>
     </Dialog>
   );
@@ -892,51 +1249,71 @@ function DeploymentDetail({
   };
   return (
     <Card>
-      <CardHeader className="flex flex-row flex-wrap items-center gap-3">
-        <CardTitle className="flex flex-1 items-center gap-2">
-          <RocketIcon className="size-5 text-primary" />
-          {d.component} {d.releaseTag} to {ENV_NAME[d.env].toLowerCase()}
+      <CardHeader className="flex flex-col gap-2">
+        <CardTitle className="flex min-w-0 items-center gap-2">
+          <RocketIcon className="size-5 shrink-0 text-primary" />
+          <span className="truncate">
+            {d.component} {d.releaseTag} to {ENV_NAME[d.env].toLowerCase()}
+          </span>
+        </CardTitle>
+        <div className="flex w-full flex-wrap items-center gap-2">
           <Badge variant={STATUS[d.status].variant}>
             {STATUS[d.status].label}
           </Badge>
+          {d.watched && (
+            <Badge
+              variant="outline"
+              title="Started outside Orrery; tracked from its link"
+            >
+              <EyeIcon /> Watched
+            </Badge>
+          )}
           {d.bypassed && <Badge variant="warning">approvals bypassed</Badge>}
-        </CardTitle>
-        <Button
-          variant="outline"
-          size="sm"
-          disabled={!!busy || finished}
-          onClick={() =>
-            void act("refresh", () =>
-              post<Deployment>(`/api/deploy/${d.id}/refresh`),
-            )
-          }
-        >
-          {busy === "refresh" ? <Spinner /> : <RefreshCwIcon />} Refresh
-        </Button>
-        {!finished && (
+          <span className="flex-1" />
           <Button
-            variant="ghost"
+            variant="outline"
             size="sm"
-            disabled={!!busy}
+            disabled={!!busy || finished}
             onClick={() =>
-              confirm(
-                "Stop tracking this deployment? The pipeline and PR are not changed.",
-              ) &&
-              void act("cancel", () =>
-                post<Deployment>(`/api/deploy/${d.id}/cancel`),
+              void act("refresh", () =>
+                post<Deployment>(`/api/deploy/${d.id}/refresh`),
               )
             }
           >
-            Stop tracking
+            {busy === "refresh" ? <Spinner /> : <RefreshCwIcon />} Refresh
           </Button>
-        )}
+          {!finished && (
+            <Button
+              variant="ghost"
+              size="sm"
+              disabled={!!busy}
+              onClick={() =>
+                confirm(
+                  "Stop tracking this deployment? The pipeline and PR are not changed.",
+                ) &&
+                void act("cancel", () =>
+                  post<Deployment>(`/api/deploy/${d.id}/cancel`),
+                )
+              }
+            >
+              Stop tracking
+            </Button>
+          )}
+        </div>
       </CardHeader>
       <CardContent className="flex flex-col gap-4">
         <div className="text-sm text-muted-foreground">
           {d.workItemId ? `#${d.workItemId} ${d.workItemTitle ?? ""} · ` : ""}
           {d.previousTag ? `${ENV_NAME[d.env]} was ${d.previousTag} · ` : ""}
-          {d.taskTag ? `task tag ${d.taskTag} · ` : ""}started{" "}
-          {timeAgo(d.createdAt)}
+          {d.taskTag ? `task tag ${d.taskTag} · ` : ""}
+          {d.watched ? (
+            <>
+              started outside Orrery {timeAgo(d.watched.startedAt)}, watched
+              since {timeAgo(d.createdAt)}
+            </>
+          ) : (
+            <>started {timeAgo(d.createdAt)}</>
+          )}
         </div>
         {error && (
           <Alert variant="destructive">
@@ -965,6 +1342,11 @@ function DeploymentDetail({
                 Pipeline run {d.runId}{" "}
                 <ExternalLinkIcon className="inline size-3" />
               </a>
+            )}
+            {d.watched?.from === "pr" && (
+              <span className="text-xs text-muted-foreground">
+                Started outside Orrery; watched from its pull request.
+              </span>
             )}
           </Step>
           <Step
@@ -1092,6 +1474,12 @@ function DeploymentDetail({
         </ol>
         <section className="flex flex-col gap-2">
           <h3 className="text-sm font-medium">Teams announcement</h3>
+          {d.watched && !d.announcement && (
+            <p className="text-xs text-muted-foreground">
+              Not sent automatically: whoever started this release may have
+              announced it already. Send it from here if they did not.
+            </p>
+          )}
           <AnnouncementEditor d={d} onChanged={onChanged} />
         </section>
         <section className="flex flex-col gap-1">
@@ -1135,25 +1523,70 @@ export function DeploymentsPage({
   const canNotify =
     typeof Notification !== "undefined" &&
     Notification.permission === "default";
+  const [dialog, setDialog] = useState<{ mode: DeployMode; url?: string }>();
+  const open = (mode: DeployMode, url?: string): void =>
+    setDialog({ mode, url });
+
+  // Pasting a release link anywhere on the page (outside a field) opens it in watch mode.
+  useEffect(() => {
+    if (dialog) {
+      return;
+    }
+    const onPaste = (e: ClipboardEvent): void => {
+      const target = e.target as HTMLElement | null;
+      if (target?.closest('input, textarea, [contenteditable="true"]')) {
+        return;
+      }
+      const text = e.clipboardData?.getData("text")?.trim() ?? "";
+      if (RELEASE_LINK.test(text)) {
+        e.preventDefault();
+        open("watch", text);
+      }
+    };
+    window.addEventListener("paste", onPaste);
+    return () => window.removeEventListener("paste", onPaste);
+  }, [dialog]);
+
+  const newButton = (
+    <Button onClick={() => open("start")}>
+      <PlusIcon /> New deployment
+    </Button>
+  );
   return (
     <div className="page">
       <PageHeader
         title="Deployments"
-        description="Releases of GitOps components to staging and production, from the release pipeline to the rollout. Start one from a task on the Work items page."
+        description="Releases of GitOps components to staging and production, from the release pipeline to the rollout: started here, or watched from their link."
         actions={
-          canNotify && (
-            <Button
-              variant="outline"
-              size="sm"
-              onClick={() =>
-                void Notification.requestPermission().then(() => list.reload())
-              }
-            >
-              <BellIcon /> Enable notifications
-            </Button>
-          )
+          <>
+            {canNotify && (
+              <Button
+                variant="ghost"
+                size="sm"
+                onClick={() =>
+                  void Notification.requestPermission().then(() =>
+                    list.reload(),
+                  )
+                }
+              >
+                <BellIcon /> Enable notifications
+              </Button>
+            )}
+            {newButton}
+          </>
         }
       />
+      {dialog && (
+        <DeployDialog
+          picking
+          env="stg"
+          mode={dialog.mode}
+          watchUrl={dialog.url}
+          onModeChange={(mode) => setDialog({ ...dialog, mode })}
+          onClose={() => setDialog(undefined)}
+          navigate={navigate}
+        />
+      )}
       {list.error && (
         <Alert variant="destructive">
           <AlertDescription>{list.error}</AlertDescription>
@@ -1164,12 +1597,8 @@ export function DeploymentsPage({
         <EmptyState
           icon={<RocketIcon />}
           title="No deployments yet"
-          description="Open Work items, pick a task and choose Deploy."
-          action={
-            <Button onClick={() => navigate("/workitems")}>
-              Go to work items
-            </Button>
-          }
+          description="Start a release and pick the task or user story it ships, or watch one someone else started from its pipeline run or pull request link (New deployment, Watch a release, or paste the link on this page)."
+          action={newButton}
         />
       )}
       {items.length > 0 && (
@@ -1196,6 +1625,12 @@ export function DeploymentsPage({
                   <Badge variant={STATUS[d.status].variant}>
                     {STATUS[d.status].label}
                   </Badge>
+                  {d.watched && (
+                    <EyeIcon
+                      className="size-3.5 shrink-0"
+                      aria-label="Watched: started outside Orrery"
+                    />
+                  )}
                   <span className="truncate">
                     {d.workItemId ? `#${d.workItemId}` : ""}
                   </span>

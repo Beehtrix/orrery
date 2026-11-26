@@ -1,4 +1,4 @@
-import { ArchiveIcon, ArchiveRestoreIcon, CircleAlertIcon, CodeIcon, ExternalLinkIcon, InfoIcon, RotateCcwIcon, SendIcon, ShieldQuestionIcon, SquareIcon } from 'lucide-react';
+import { ArchiveIcon, ArchiveRestoreIcon, CircleAlertIcon, CodeIcon, ExternalLinkIcon, GitForkIcon, InfoIcon, RotateCcwIcon, ShieldQuestionIcon, SquareIcon } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
 import { Alert, AlertDescription } from '@/components/ui/alert';
 import { Badge, type BadgeVariant } from '@/components/ui/badge';
@@ -6,15 +6,22 @@ import { Button } from '@/components/ui/button';
 import { Checkbox } from '@/components/ui/checkbox';
 import { Label } from '@/components/ui/label';
 import { Spinner } from '@/components/ui/spinner';
-import { Textarea } from '@/components/ui/textarea';
-import { get, post, timeAgo, useEvents } from '../api';
-import type { ChatMessage, RunSnapshot } from '../types';
+import { get, post, timeAgo, useEvents, useLoad } from '../api';
+import type { ChatMessage, McpStatus, RunMeta, RunSnapshot } from '../types';
+import { Composer } from './Composer';
 import { LivePanel } from './LivePanel';
 import { Markdown } from './Markdown';
-import { PastedImageStrip, usePastedImages } from './PastedImages';
+import { EffortSelect, type ModelChoice, ModelSelect, effortLabel, useModelName, useModels } from './ModelSelect';
+import { usePastedImages } from './PastedImages';
+import { ServersMenu } from './ServersMenu';
 
 const ACTIVE = ['queued', 'running', 'coding', 'reviewing', 'fixing', 'publishing', 'testing', 'subtasking', 'needsInput'];
 const BUSY = ['running', 'coding', 'reviewing', 'fixing', 'publishing', 'testing', 'subtasking'];
+
+/** What the message box of each chat holds while another one is shown; a fork starts with the message it was forked at. */
+const drafts = new Map<string, { text: string; images: string[] }>();
+
+const imageUrl = (runId: string, name: string): string => `/api/runs/${runId}/images/${encodeURIComponent(name)}`;
 
 /** Stored runs may predate `windowId=_blank`; without it VS Code reuses the focused window. */
 function inNewWindow(url: string): string {
@@ -71,7 +78,39 @@ function ToolRow({ m }: { m: ChatMessage }) {
   );
 }
 
-export function Transcript({ runId, messages, showThoughts }: { runId: string; messages: ChatMessage[]; showThoughts: boolean }) {
+export interface Checkpoints {
+  /** Restoring needs the chat to be between turns. */
+  canRestore: boolean;
+  restore: (m: ChatMessage) => void;
+  fork: (m: ChatMessage) => void;
+}
+
+const CHECKPOINT_ACTION = 'flex cursor-pointer items-center rounded px-1.5 py-0.5 hover:bg-accent hover:text-foreground disabled:cursor-not-allowed disabled:opacity-50 disabled:hover:bg-transparent';
+
+function CheckpointBar({ m, checkpoints }: { m: ChatMessage; checkpoints: Checkpoints }) {
+  return (
+    <div className="flex items-center gap-1 text-xs text-muted-foreground opacity-0 transition-opacity group-hover/cp:opacity-100 focus-within:opacity-100">
+      <span className="h-px flex-1 bg-border" />
+      <button
+        type="button"
+        data-slot="checkpoint-action"
+        className={CHECKPOINT_ACTION}
+        disabled={!checkpoints.canRestore}
+        title={checkpoints.canRestore ? 'Remove this message and everything after it, and put it back in the message box' : 'Stop the chat to restore a checkpoint'}
+        onClick={() => checkpoints.restore(m)}
+      >
+        Restore checkpoint
+      </button>
+      <span aria-hidden>·</span>
+      <button type="button" data-slot="checkpoint-action" className={CHECKPOINT_ACTION} title="Fork: a new chat with the conversation before this message" aria-label="Fork from here" onClick={() => checkpoints.fork(m)}>
+        <GitForkIcon className="size-3.5" />
+      </button>
+      <span className="h-px flex-1 bg-border" />
+    </div>
+  );
+}
+
+export function Transcript({ runId, messages, showThoughts, checkpoints }: { runId: string; messages: ChatMessage[]; showThoughts: boolean; checkpoints?: Checkpoints }) {
   return (
     <div className="transcript">
       {messages.map((m, i) => {
@@ -92,13 +131,13 @@ export function Transcript({ runId, messages, showThoughts }: { runId: string; m
             </div>
           );
         }
-        return (
+        const bubble = (
           <div key={i} className={`bubble ${m.role}`}>
             {m.role === 'agent' ? <Markdown text={m.text} /> : m.text && <div className="whitespace-pre-wrap">{m.text}</div>}
             {m.images?.length ? (
               <div className="mt-2 flex flex-wrap gap-2">
                 {m.images.map((name) => {
-                  const src = `/api/runs/${runId}/images/${encodeURIComponent(name)}`;
+                  const src = imageUrl(runId, name);
                   return (
                     <a key={name} href={src} target="_blank" rel="noreferrer">
                       <img src={src} alt="attached image" className="max-h-48 max-w-full rounded border" />
@@ -108,6 +147,14 @@ export function Transcript({ runId, messages, showThoughts }: { runId: string; m
               </div>
             ) : null}
           </div>
+        );
+        return m.role === 'user' && checkpoints ? (
+          <div key={i} className="group/cp flex flex-col gap-1">
+            <CheckpointBar m={m} checkpoints={checkpoints} />
+            {bubble}
+          </div>
+        ) : (
+          bubble
         );
       })}
     </div>
@@ -124,21 +171,50 @@ export function RunPanel({ id, compact, onOpenRun }: { id: string; compact?: boo
   const [showThoughts, setShowThoughts] = useState(false);
   const bottom = useRef<HTMLDivElement>(null);
   const stick = useRef(true);
+  /** Chat whose draft is in the message box; each chat keeps its own. */
+  const shown = useRef<string>(undefined);
+  const typed = useRef({ text, images: pasted.images });
+  typed.current = { text, images: pasted.images };
 
   useEffect(() => {
     setSnapshot(undefined);
     setMessages([]);
+    load();
+    if (shown.current === id) {
+      return;
+    }
+    if (shown.current) {
+      const { text: left, images } = typed.current;
+      if (left.trim() || images.length) {
+        drafts.set(shown.current, { text: left, images: images.map((i) => i.url) });
+      }
+    }
+    shown.current = id;
+    const draft = drafts.get(id);
+    drafts.delete(id);
+    setText(draft?.text ?? '');
+    pasted.clear();
+    if (draft?.images.length) {
+      pasted.load(draft.images);
+    }
+  }, [id]);
+
+  function load(): void {
     get<{ snapshot: RunSnapshot; transcript: ChatMessage[] }>(`/api/runs/${id}`)
       .then((d) => {
         setSnapshot(d.snapshot);
         setMessages(d.transcript);
       })
       .catch((e: Error) => setError(e.message));
-  }, [id]);
+  }
 
   useEvents('run', (e) => {
-    const d = e.data as { snapshot?: RunSnapshot; messages?: { i: number; m: ChatMessage }[]; id?: string };
+    const d = e.data as { snapshot?: RunSnapshot; messages?: { i: number; m: ChatMessage }[]; id?: string; reset?: boolean };
     if (d.snapshot?.id !== id) {
+      return;
+    }
+    if (d.reset) {
+      load();
       return;
     }
     setSnapshot(d.snapshot);
@@ -182,6 +258,47 @@ export function RunPanel({ id, compact, onOpenRun }: { id: string; compact?: boo
     } catch (e) {
       setError((e as Error).message);
     }
+  };
+
+  const updateSettings = (patch: ChatSettings): void => {
+    setError(undefined);
+    setSnapshot((s) => s && { ...s, meta: { ...s.meta, ...patch } });
+    post<RunSnapshot>(`/api/runs/${id}/settings`, patch)
+      .then(setSnapshot)
+      .catch((e: Error) => {
+        setError(e.message);
+        load();
+      });
+  };
+
+  const checkpoints: Checkpoints = {
+    canRestore: !!snapshot && !ACTIVE.includes(snapshot.status),
+    restore: (m) => {
+      if (!confirm('Restore this checkpoint? This message and everything after it leave the chat; the message goes back in the box so you can edit it.')) {
+        return;
+      }
+      setError(undefined);
+      post<{ snapshot: RunSnapshot; transcript: ChatMessage[] }>(`/api/runs/${id}/restore`, { ts: m.ts })
+        .then((d) => {
+          setSnapshot(d.snapshot);
+          setMessages(d.transcript);
+          setText(m.text);
+          pasted.clear();
+          if (m.images?.length) {
+            pasted.load(m.images.map((name) => imageUrl(id, name)));
+          }
+        })
+        .catch((e: Error) => setError(e.message));
+    },
+    fork: (m) => {
+      setError(undefined);
+      post<RunSnapshot>(`/api/runs/${id}/fork`, { ts: m.ts })
+        .then((next) => {
+          drafts.set(next.id, { text: m.text, images: (m.images ?? []).map((name) => imageUrl(next.id, name)) });
+          onOpenRun?.(next.id);
+        })
+        .catch((e: Error) => setError(e.message));
+    },
   };
 
   if (error && !snapshot) {
@@ -297,7 +414,7 @@ export function RunPanel({ id, compact, onOpenRun }: { id: string; compact?: boo
           stick.current = el.scrollHeight - el.scrollTop - el.clientHeight < 80;
         }}
       >
-        <Transcript runId={id} messages={messages} showThoughts={showThoughts} />
+        <Transcript runId={id} messages={messages} showThoughts={showThoughts} checkpoints={snapshot.kind === 'chat' && onOpenRun ? checkpoints : undefined} />
         {active && snapshot.status !== 'needsInput' && (
           <div className="now mx-auto flex w-full max-w-4xl items-center gap-2 text-muted-foreground">
             <Spinner className="size-3.5" /> {snapshot.activity ? `Now: ${snapshot.activity}` : 'Working...'}
@@ -306,7 +423,7 @@ export function RunPanel({ id, compact, onOpenRun }: { id: string; compact?: boo
         <div ref={bottom} />
       </div>
       {snapshot.permission && (
-        <div className="px-5 pt-3">
+        <div className="px-5 pt-3 *:mx-auto *:max-w-4xl">
           <Alert variant="warning">
             <ShieldQuestionIcon />
             <AlertDescription className="gap-3">
@@ -324,7 +441,7 @@ export function RunPanel({ id, compact, onOpenRun }: { id: string; compact?: boo
         </div>
       )}
       {snapshot.question && !snapshot.permission && (
-        <div className="px-5 pt-3">
+        <div className="px-5 pt-3 *:mx-auto *:max-w-4xl">
           <Alert variant="info">
             <InfoIcon />
             <AlertDescription>The agent is waiting for your answer below.</AlertDescription>
@@ -332,38 +449,79 @@ export function RunPanel({ id, compact, onOpenRun }: { id: string; compact?: boo
         </div>
       )}
       {error && (
-        <div className="px-5 pt-3">
+        <div className="px-5 pt-3 *:mx-auto *:max-w-4xl">
           <Alert variant="destructive">
             <CircleAlertIcon />
             <AlertDescription>{error}</AlertDescription>
           </Alert>
         </div>
       )}
-      {(pasted.images.length > 0 || pasted.error) && (
-        <div className="flex flex-col gap-2 border-t px-5 pt-3">
-          <PastedImageStrip images={pasted.images} onRemove={pasted.remove} />
-          {pasted.error && <span className="text-xs text-destructive">{pasted.error}</span>}
-        </div>
-      )}
       <div className="composer">
-        <Textarea
-          className="min-h-0 flex-1 resize-none"
+        <Composer
           value={text}
+          onChange={setText}
+          pasted={pasted}
           placeholder={snapshot.kind === 'chat' ? 'Ask a follow-up question... (Enter to send, Shift+Enter for a new line, paste images)' : active ? 'Answer or give instructions to the agent...' : 'Continue the conversation: the agent picks up from this transcript...'}
-          onChange={(e) => setText(e.target.value)}
-          onPaste={pasted.onPaste}
-          onKeyDown={(e) => {
-            if (e.key === 'Enter' && !e.shiftKey) {
-              e.preventDefault();
-              void send();
-            }
-          }}
-          rows={2}
+          onSend={() => void send()}
+          onStop={active ? () => void post(`/api/runs/${id}/stop`).catch((e: Error) => setError(e.message)) : undefined}
+          controls={snapshot.kind === 'chat' && <ChatServers meta={m} update={updateSettings} />}
+          info={snapshot.kind === 'chat' && !m.engine?.startsWith('api:') ? <ChatModel meta={m} update={updateSettings} /> : <RunModel model={m.model} effort={m.effort} engine={m.engine} />}
         />
-        <Button onClick={() => void send()} disabled={!text.trim() && !pasted.images.length}>
-          <SendIcon /> Send
-        </Button>
       </div>
     </div>
+  );
+}
+
+type ChatSettings = Partial<Pick<RunMeta, 'model' | 'effort' | 'servers' | 'environment'>>;
+
+const NEXT_MESSAGE = 'Changes apply from your next message';
+
+function ChatServers({ meta, update }: { meta: RunMeta; update: (patch: ChatSettings) => void }) {
+  const servers = useLoad<McpStatus[]>('/api/mcp');
+  const listed = (servers.data ?? []).filter((s) => s.enabled || meta.servers.includes(s.name));
+  return (
+    <ServersMenu
+      servers={listed}
+      chosen={meta.servers.filter((n) => listed.some((s) => s.name === n))}
+      environment={meta.environment ?? ''}
+      title={`MCP servers of this chat. ${NEXT_MESSAGE}.`}
+      onChange={(names, environment) => update({ servers: names, environment })}
+    />
+  );
+}
+
+function ChatModel({ meta, update }: { meta: RunMeta; update: (patch: ChatSettings) => void }) {
+  const view = useModels(meta.engine ?? '');
+  const info = view?.models.find((x) => x.id === meta.model);
+  const choice: ModelChoice = {
+    model: meta.model ?? '',
+    setModel: (model) => update({ model }),
+    models: view?.models,
+    defaultId: view?.defaultId,
+    error: view?.error,
+    unavailable: !view,
+    effort: meta.effort ?? '',
+    setEffort: (effort) => update({ effort }),
+    efforts: info?.efforts,
+    defaultEffort: info?.defaultEffort,
+  };
+  return (
+    <span className="flex items-center gap-1" title={NEXT_MESSAGE}>
+      <ModelSelect variant="ghost" choice={choice} />
+      <EffortSelect variant="ghost" choice={choice} />
+    </span>
+  );
+}
+
+function RunModel({ model, effort, engine }: { model?: string; effort?: string; engine?: string }) {
+  const name = useModelName(model, engine ?? '');
+  if (!name) {
+    return null;
+  }
+  return (
+    <span className="px-1.5 text-xs text-muted-foreground" title="Model and reasoning effort of this conversation">
+      {name}
+      {effort && ` · ${effortLabel(effort)}`}
+    </span>
   );
 }

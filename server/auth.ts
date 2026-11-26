@@ -11,6 +11,18 @@ const PUBLIC_PATHS = ['/api/health', '/api/auth/state', '/api/auth/login', '/api
 
 const hashToken = (t: string): string => createHash('sha256').update(t).digest('hex');
 
+// Requests the app makes to itself with app.inject (chat tools); the token never leaves the process.
+const IN_PROCESS_HEADER = 'x-orrery-in-process';
+const inProcessToken = randomBytes(32).toString('hex');
+
+export function inProcessHeaders(): Record<string, string> {
+  return { [IN_PROCESS_HEADER]: inProcessToken };
+}
+
+function isInProcessCall(header: string | string[] | undefined): boolean {
+  return typeof header === 'string' && header.length === inProcessToken.length && timingSafeEqual(Buffer.from(header), Buffer.from(inProcessToken));
+}
+
 export function passphraseSet(): boolean {
   return settings.get<string | null>('auth.passphrase', null) !== null;
 }
@@ -70,7 +82,7 @@ export function isAuthenticated(req: FastifyRequest): boolean {
 /** Guards /api routes; the MCP gateway and bridge use their own bearer tokens. */
 export async function authHook(req: FastifyRequest, reply: FastifyReply): Promise<void> {
   const url = req.url.split('?')[0];
-  if (!url.startsWith('/api/') || PUBLIC_PATHS.includes(url) || isInternalCall(req.headers['x-internal-token'])) {
+  if (!url.startsWith('/api/') || PUBLIC_PATHS.includes(url) || isInternalCall(req.headers['x-internal-token']) || isInProcessCall(req.headers[IN_PROCESS_HEADER])) {
     return;
   }
   if (!isAuthenticated(req)) {

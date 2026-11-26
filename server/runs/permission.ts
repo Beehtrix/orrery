@@ -109,8 +109,11 @@ export function decide(ctx: PolicyContext, call: PermissionCall): { decision: De
   if (kind === 'execute') {
     const command = commandOf(call);
     if (/\bgit\s+push\b/i.test(command)) {
-      if (ctx.noPush || !ctx.branch) {
+      if (ctx.noPush) {
         return { decision: 'deny', reason: 'this session never pushes code' };
+      }
+      if (!ctx.branch) {
+        return critical(level, 'git push');
       }
       return FORCE_PUSH.test(command) || !command.includes(ctx.branch)
         ? critical(level, 'git push outside the work item branch or forced')

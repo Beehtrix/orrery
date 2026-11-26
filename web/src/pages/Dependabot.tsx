@@ -52,7 +52,8 @@ export interface DependabotView {
   areas: string[];
   lastCheckAt?: number;
   lastError?: string;
-  lastRun?: { id: string; status: string; summary?: string };
+  lastLinkAt?: number;
+  lastLinks: { repo: string; number: number; task: string; created: boolean }[];
   prs: DependabotPr[];
   nextRunAt?: number;
   running: boolean;
@@ -61,21 +62,9 @@ export interface DependabotView {
   attention: boolean;
 }
 
-export function DependabotPage({
-  navigate,
-}: {
-  navigate: (p: string) => void;
-}) {
+export function DependabotPage() {
   const view = useLoad<DependabotView>("/api/dependabot");
   useEvents("dependabot", () => view.reload());
-  useEvents("run", (e) => {
-    if (
-      (e.data as { snapshot?: { id: string } }).snapshot?.id ===
-      view.data?.lastRun?.id
-    ) {
-      view.reload();
-    }
-  });
   const [config, setConfig] = useState<DependabotConfig>();
   const [error, setError] = useState<string>();
   const [busy, setBusy] = useState(false);
@@ -85,20 +74,16 @@ export function DependabotPage({
     }
   }, [view.data, config]);
 
-  const act = async (
-    fn: () => Promise<DependabotView & { startedRunId?: string }>,
-  ): Promise<void> => {
+  const act = async (fn: () => Promise<DependabotView>): Promise<void> => {
     setBusy(true);
     setError(undefined);
     try {
       const v = await fn();
       view.setData(v);
       setConfig(v.config);
-      if (v.startedRunId) {
-        navigate(`/runs/${v.startedRunId}`);
-      }
     } catch (e) {
       setError((e as Error).message);
+      view.reload();
     } finally {
       setBusy(false);
     }
@@ -118,7 +103,7 @@ export function DependabotPage({
     <div className="page flex flex-col gap-6">
       <PageHeader
         title="Dependabot"
-        description="Every day, finds the open Dependabot pull requests of the selected repositories and starts a run that creates, for each one, a task titled like the pull request under the Monitoring item of the active sprint, then prefixes the pull request title with AB#<task>."
+        description="Every day, finds the open Dependabot pull requests of the selected repositories and creates one task per pull request, titled like it, under the Monitoring item of the active sprint (the sprint of Work items), then prefixes the pull request title with the task reference."
         actions={
           <div className="mt-10 flex gap-2">
             <Button
@@ -162,7 +147,8 @@ export function DependabotPage({
             {d.repos.length === 0 ? (
               <p className="text-sm text-muted-foreground">
                 No repository yet. Add them in{" "}
-                <a href="#/settings">Settings &gt; Repositories</a>.
+                <a href="#/settings/repositories">Settings &gt; Repositories</a>
+                .
               </p>
             ) : (
               <div className="flex flex-col gap-2">
@@ -242,24 +228,23 @@ export function DependabotPage({
           </CardFooter>
         </Card>
       )}
-      {d?.lastRun && (
+      {d?.lastLinkAt && (
         <div className="flex flex-wrap items-center gap-2 text-sm">
-          <span className="text-muted-foreground">Last run:</span>
-          <a href={`#/runs/${d.lastRun.id}`}>{d.lastRun.id}</a>
-          <Badge
-            variant={
-              d.lastRun.status === "done"
-                ? "success"
-                : d.running
-                  ? "info"
-                  : "warning"
-            }
-          >
-            {d.lastRun.status}
-          </Badge>
-          {d.lastRun.summary && (
-            <span className="text-muted-foreground">{d.lastRun.summary}</span>
+          <span className="text-muted-foreground">
+            Last link {timeAgo(d.lastLinkAt)}:
+          </span>
+          {d.lastLinks.length === 0 && (
+            <span className="text-muted-foreground">nothing linked</span>
           )}
+          {d.lastLinks.map((l) => (
+            <Badge
+              key={`${l.repo}#${l.number}`}
+              variant={l.created ? "success" : "secondary"}
+            >
+              {l.repo}#{l.number} → {l.task}
+              {!l.created && " (existing)"}
+            </Badge>
+          ))}
         </div>
       )}
       <h2 className="text-lg font-semibold">

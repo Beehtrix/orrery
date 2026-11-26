@@ -9,6 +9,10 @@ window.addEventListener('hashchange', (e) => {
 const LABELS: [RegExp, string][] = [
   [/^\/flows\/./, 'Back to the flow'],
   [/^\/flows/, 'Back to flows'],
+  [/^\/e2e\/tests\/./, 'Back to the test'],
+  [/^\/e2e\/runs\/./, 'Back to the run'],
+  [/^\/e2e\/workitem\/./, 'Back to the work item tests'],
+  [/^\/e2e/, 'Back to E2E tests'],
   [/^\/workitems/, 'Back to work items'],
   [/^\/monitoring/, 'Back to monitoring'],
   [/^\/deployments/, 'Back to deployments'],

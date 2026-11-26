@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { DEFAULT_MONITORING_INSTRUCTIONS, monitoringPrompt, renderTemplate, validateInstructions } from '../server/monitoring/prompt';
 import { dependabotCsv, snykCsv, sortedPrs, toConfluenceStorage, toCsv, toHtml, toMarkdown, vulnTotals } from '../server/monitoring/render';
 import { reportSchema } from '../server/monitoring/schema';
-import { buildCatalog, enrichDependabot, parseTsv } from '../server/monitoring/service';
+import { buildCatalog, enrichDependabot, missedSlot, parseTsv } from '../server/monitoring/service';
 import { monitoringWindow, normalizeEnv } from '../server/monitoring/window';
 
 const TZ = 'America/Toronto';
@@ -33,6 +33,25 @@ describe('monitoringWindow', () => {
     // Tuesday 2026-07-14 07:00 Toronto (EDT, UTC-4)
     const w = monitoringWindow(new Date('2026-07-14T11:00:00Z'), 6, TZ);
     expect(w.to.toISOString()).toBe('2026-07-14T10:00:00.000Z');
+  });
+});
+
+describe('missedSlot', () => {
+  const expr = '0 7 * * 1,2,3,4,5';
+  // Wednesday 2026-11-25 07:51 Toronto, after a nightly reboot and a late sign-in
+  const now = new Date('2026-11-25T12:51:00Z');
+
+  it.each([
+    ['no report since the 7:00 slot', Date.parse('2026-11-24T12:46:00Z'), '2026-11-25T12:00:00.000Z'],
+    ['no report at all', undefined, '2026-11-25T12:00:00.000Z'],
+    ['a report started after the slot', Date.parse('2026-11-25T12:00:00Z'), undefined],
+  ])('%s', (_, last, expected) => {
+    expect(missedSlot(expr, TZ, now, last)?.toISOString()).toBe(expected);
+  });
+
+  it('ignores slots older than a day and non-scheduled days', () => {
+    // Sunday 2026-11-29 09:00 Toronto: last slot was Friday
+    expect(missedSlot(expr, TZ, new Date('2026-11-29T14:00:00Z'), undefined)).toBeUndefined();
   });
 });
 
@@ -146,7 +165,7 @@ describe('dependencies and security', () => {
     expect(vulnTotals(report)).toEqual({ critical: 1, high: 2, medium: 0, low: 0 });
     const md = toMarkdown(report, meta);
     expect(md).toContain('### Dependabot pull requests (1 ready of 2)');
-    expect(md).toContain('| critical | Deserialization | Newtonsoft.Json@12.0.1 | 13.0.1 | #9 |');
+    expect(md).toContain('| critical | Deserialization |  | Newtonsoft.Json@12.0.1 | 13.0.1 | #9 |');
     expect(md.indexOf('#9')).toBeLessThan(md.indexOf('#7'));
   });
 
@@ -196,6 +215,17 @@ describe('dependencies and security', () => {
     const off = monitoringPrompt({ ...base, checkDependabot: false, checkSnyk: false });
     expect(off).not.toContain('Dependabot');
     expect(off).toContain('6. Call `submit_report`');
+    const report = monitoringPrompt({
+      ...base,
+      checkDependabot: false,
+      checkSnyk: true,
+      snykServer: 'snyk',
+      snykTargets: ['Acme_Billing_Api', 'Acme_Billing_Api_Code'],
+      snykReportUrl: 'https://app.snyk.io/org/acme/analytics/reports/issues-detail',
+    });
+    expect(report).toContain('call `report_issues` once with targets ["Acme_Billing_Api","Acme_Billing_Api_Code"]');
+    expect(report).not.toContain('repo_vulnerabilities');
+    expect(report).toContain('link to the full Snyk report: https://app.snyk.io/org/acme/analytics/reports/issues-detail');
   });
 
   it('renders edited instructions with variables and blocks', () => {

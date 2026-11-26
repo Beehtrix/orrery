@@ -72,6 +72,10 @@ const STATE_VARIANTS: Record<McpState, BadgeVariant> = {
   disabled: "secondary",
 };
 
+/** The server waits for one of the app's own sign-ins (GitHub, Windows), not for its own OAuth; older builds said "Sign-ins page". */
+const needsAppSignIn = (error?: string): boolean =>
+  !!error && /Settings > Accounts|Sign-ins page/.test(error);
+
 function ErrorAlert({ children }: { children: ReactNode }) {
   return (
     <Alert variant="destructive">
@@ -891,11 +895,11 @@ export function McpServersPage() {
                     <TableCell onClick={(e) => e.stopPropagation()}>
                       <div className="flex items-center justify-end gap-1">
                         {s.state === "needs-auth" &&
-                          s.error?.includes("Sign-ins page") && (
+                          needsAppSignIn(s.error) && (
                             <Button
                               size="xs"
                               onClick={() =>
-                                (window.location.hash = "/signins")
+                                (window.location.hash = "/settings/accounts")
                               }
                             >
                               <LogInIcon /> Sign in
@@ -903,7 +907,7 @@ export function McpServersPage() {
                           )}
                         {s.state === "needs-auth" &&
                           s.transport !== "stdio" &&
-                          !s.error?.includes("Sign-ins page") && (
+                          !needsAppSignIn(s.error) && (
                             <Button
                               size="xs"
                               onClick={() => void signIn(s.name)}

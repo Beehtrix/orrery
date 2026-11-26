@@ -116,4 +116,27 @@ describe('sessions tree', () => {
     expect(needsDescription({ workItemId: 5 })).toBe(true);
     expect(needsDescription({ workItemId: 5, workItemType: 'Bug' })).toBe(false);
   });
+
+  it('nests forks under the chat they came from, and keeps the family together when it ages', () => {
+    const day = 86_400_000;
+    const now = 100 * day;
+    const stale = now - (OLD_DAYS + 1) * day;
+    const tree = buildTree(
+      [
+        run('root', { touchedAt: stale, updatedAt: 1 }),
+        run('fork', { status: 'running', updatedAt: 3, meta: { forkOf: 'root' } }),
+        run('fork2', { touchedAt: stale, updatedAt: 2, meta: { forkOf: 'fork' } }),
+        run('orphan', { touchedAt: now, meta: { forkOf: 'deleted' } }),
+        run('other', { touchedAt: now, updatedAt: 2 }),
+      ],
+      ctx({ now }),
+    );
+    const chats = find(tree, 'chats')!;
+    // The running fork keeps its stale parent recent and puts it first.
+    expect(chats.runs.map((r) => r.id)).toEqual(['root', 'other', 'orphan']);
+    expect(chats.runs[0].forks!.map((f) => f.id)).toEqual(['fork']);
+    expect(chats.runs[0].forks![0].forks!.map((f) => f.id)).toEqual(['fork2']);
+    expect(chats.active).toBe(1);
+    expect(find(tree, 'older')).toBeUndefined();
+  });
 });

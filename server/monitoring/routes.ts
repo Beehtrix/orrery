@@ -2,7 +2,7 @@ import type { FastifyInstance, FastifyRequest } from 'fastify';
 import { errorMessage } from '../util.js';
 import { DEFAULT_MONITORING_INSTRUCTIONS, PROMPT_VARIABLES } from './prompt.js';
 import { dependabotCsv, snykCsv, toConfluenceStorage, toCsv, toHtml, toMarkdown } from './render.js';
-import { type MonitoringConfig, monitoring, reportMeta } from './service.js';
+import { DEFAULT_SNYK_REPORT_URL, DEFAULT_SNYK_TARGETS, type MonitoringConfig, monitoring, reportMeta } from './service.js';
 import { RANGES, type Range, type ServicesConfig, servicesHealth } from './services.js';
 
 const param = (req: FastifyRequest, name: string): string => (req.params as Record<string, string>)[name];
@@ -26,6 +26,7 @@ export function registerMonitoringRoutes(app: FastifyInstance): void {
     const reports = monitoring.list(1);
     return {
       config: monitoring.config() ?? null,
+      defaults: { snykTargets: DEFAULT_SNYK_TARGETS, snykReportUrl: DEFAULT_SNYK_REPORT_URL },
       datadogServer: monitoring.datadogServer() ?? null,
       nextRunAt: monitoring.nextRunAt() ?? null,
       latest: reports[0] ?? null,

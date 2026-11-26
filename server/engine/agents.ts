@@ -161,6 +161,7 @@ export function acpEngine(def: AcpAgentDef): Engine {
         extraEnv: nugetEnv,
         mcpServers,
         model: def.modelFlag || def.modelEnv ? undefined : model,
+        reasoningEffort: o.effort,
         preamble,
         onEvent: o.onEvent,
         onPermission: o.onPermission,

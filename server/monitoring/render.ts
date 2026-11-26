@@ -51,8 +51,8 @@ function securityMarkdown(report: MonitoringReport): string[] {
     lines.push(...vulns.map((v) => `| ${v.projectUrl ? `[${md(v.project)}](${v.projectUrl})` : md(v.project)} | ${v.critical} | ${v.high} | ${v.medium} | ${v.low} | ${md(v.lastTested ?? '')} |`), '');
     const top = vulns.flatMap((v) => v.issues.map((i) => ({ ...i, project: v.project }))).filter((i) => i.severity === 'critical' || i.severity === 'high');
     if (top.length) {
-      lines.push('| Severity | Issue | Package | Fixed in | Dependabot PR | Project |', '|---|---|---|---|---|---|');
-      lines.push(...top.map((i) => `| ${i.severity} | ${i.url ? `[${md(i.title)}](${i.url})` : md(i.title)} | ${md([i.package, i.version].filter(Boolean).join('@'))} | ${md(i.fixedIn ?? (i.fixable ? 'fix available' : 'no fix'))} | ${i.dependabotPr ? `#${i.dependabotPr}` : ''} | ${md(i.project)} |`), '');
+      lines.push('| Severity | Issue | CVE | Package | Fixed in | Dependabot PR | Project |', '|---|---|---|---|---|---|---|');
+      lines.push(...top.map((i) => `| ${i.severity} | ${i.url ? `[${md(i.title)}](${i.url})` : md(i.title)} | ${md(i.cve ?? '')} | ${md([i.package, i.version].filter(Boolean).join('@'))} | ${md(i.fixedIn ?? (i.fixable ? 'fix available' : 'no fix'))} | ${i.dependabotPr ? `#${i.dependabotPr}` : ''} | ${md(i.project)} |`), '');
     }
   }
   return lines;
@@ -287,10 +287,11 @@ function securityStorage(report: MonitoringReport): string[] {
     if (top.length) {
       parts.push(
         table(
-          ['Severity', 'Issue', 'Package', 'Fixed in', 'Dependabot PR', 'Project'],
+          ['Severity', 'Issue', 'CVE', 'Package', 'Fixed in', 'Dependabot PR', 'Project'],
           top.map((i) => [
             lozenge(i.severity, SEV_COLOR[i.severity] ?? 'Grey'),
             link(i.url, i.title),
+            esc(i.cve ?? ''),
             esc([i.package, i.version].filter(Boolean).join('@')),
             esc(i.fixedIn ?? (i.fixable ? 'fix available' : 'no fix')),
             esc(i.dependabotPr ? `#${i.dependabotPr}` : ''),
@@ -328,11 +329,36 @@ export function dependabotCsv(report: MonitoringReport): string {
 }
 
 export function snykCsv(report: MonitoringReport): string {
-  const header = ['project', 'repository', 'service', 'severity', 'issue_id', 'title', 'package', 'version', 'fixed_in', 'fixable', 'dependabot_pr', 'url', 'project_url'];
+  const header = [
+    'project',
+    'target',
+    'repository',
+    'service',
+    'severity',
+    'score',
+    'issue_id',
+    'cve',
+    'cwe',
+    'title',
+    'product',
+    'exploit_maturity',
+    'package',
+    'version',
+    'fixed_in',
+    'fixable',
+    'introduced',
+    'dependabot_pr',
+    'url',
+    'project_url',
+  ];
   return [
     header.join(','),
     ...(report.vulnerabilities ?? []).flatMap((v) =>
-      v.issues.map((i) => [v.project, v.repository, v.service, i.severity, i.id, i.title, i.package, i.version, i.fixedIn, i.fixable, i.dependabotPr, i.url, v.projectUrl].map(csvCell).join(',')),
+      v.issues.map((i) =>
+        [v.project, v.target, v.repository, v.service, i.severity, i.score, i.id, i.cve, i.cwe, i.title, i.product, i.exploitMaturity, i.package, i.version, i.fixedIn, i.fixable, i.introduced, i.dependabotPr, i.url, v.projectUrl]
+          .map(csvCell)
+          .join(','),
+      ),
     ),
   ].join('\n');
 }

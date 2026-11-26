@@ -219,7 +219,7 @@ export function SignIns({ onChange }: { onChange?: () => void }) {
           },
     );
   return (
-    <div className="flex flex-col gap-4">
+    <div className="@container flex flex-col gap-4">
       {status.loading && !s && (
         <div className="flex items-center gap-2 text-sm text-muted-foreground">
           <Spinner /> Checking sign-ins...
@@ -231,7 +231,7 @@ export function SignIns({ onChange }: { onChange?: () => void }) {
           onClose={() => setConsoleState(undefined)}
         />
       )}
-      <div className="grid gap-4 md:grid-cols-2 2xl:grid-cols-4">
+      <div className="grid gap-4 @2xl:grid-cols-2 @5xl:grid-cols-3">
         <Card>
           <CardHeader>
             <CardTitle className="flex items-center gap-2">

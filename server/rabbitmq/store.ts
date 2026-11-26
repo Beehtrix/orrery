@@ -34,8 +34,8 @@ const port = (value: unknown, label: string): number => {
   return n;
 };
 
-/** Validates the input and stores it; an empty password keeps the stored one. */
-export function saveConnection(input: Partial<RabbitConnection> & { password?: string }, id?: string): RabbitConnection {
+/** Validates a connection without storing it (no id). */
+export function normalizeConnection(input: Partial<RabbitConnection>): Omit<RabbitConnection, 'id'> {
   const name = String(input.name ?? '').trim();
   const host = String(input.host ?? '').trim();
   const username = String(input.username ?? '').trim();
@@ -56,12 +56,8 @@ export function saveConnection(input: Partial<RabbitConnection> & { password?: s
   if (commands.length > 20_000) {
     throw fail(400, 'The commands are too long.');
   }
-  const password = typeof input.password === 'string' ? input.password : '';
-  if (password.length > 500) {
-    throw fail(400, 'Password is too long.');
-  }
-  const conn: RabbitConnection = {
-    id: id ?? randomUUID(),
+
+  return {
     name,
     host,
     mgmtPort: port(input.mgmtPort, 'Management port'),
@@ -70,6 +66,15 @@ export function saveConnection(input: Partial<RabbitConnection> & { password?: s
     tls: !!input.tls,
     forward: { enabled: forwardEnabled, commands },
   };
+}
+
+/** Validates the input and stores it; an empty password keeps the stored one. */
+export function saveConnection(input: Partial<RabbitConnection> & { password?: string }, id?: string): RabbitConnection {
+  const password = typeof input.password === 'string' ? input.password : '';
+  if (password.length > 500) {
+    throw fail(400, 'Password is too long.');
+  }
+  const conn: RabbitConnection = { ...normalizeConnection(input), id: id ?? randomUUID() };
   if (!id && !password) {
     throw fail(400, 'Password is required.');
   }

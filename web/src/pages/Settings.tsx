@@ -1,29 +1,43 @@
 import {
+  ArrowRightLeftIcon,
   BellIcon,
   BotIcon,
+  CheckIcon,
+  ChevronRightIcon,
   CircleAlertIcon,
   CpuIcon,
   DownloadIcon,
   ExternalLinkIcon,
   EyeIcon,
+  EyeOffIcon,
+  FlaskConicalIcon,
   FolderGitIcon,
   GitBranchIcon,
+  GitPullRequestIcon,
   GlobeIcon,
+  HistoryIcon,
   InfoIcon,
+  KeyRoundIcon,
   LayoutListIcon,
+  MonitorIcon,
+  PlugIcon,
   PlusIcon,
   RefreshCwIcon,
   RocketIcon,
   SaveIcon,
   ScrollTextIcon,
   SearchIcon,
+  ShieldCheckIcon,
+  SlidersHorizontalIcon,
   SparklesIcon,
   Trash2Icon,
   UploadIcon,
+  UserIcon,
   UsersIcon,
+  WandSparklesIcon,
   XIcon,
 } from "lucide-react";
-import { useEffect, useRef, useState } from "react";
+import { type ReactNode, useEffect, useMemo, useRef, useState } from "react";
 import { EmptyState, Field, PageHeader } from "@/components/layout";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Badge } from "@/components/ui/badge";
@@ -58,9 +72,41 @@ import {
   useNotificationPrefs,
 } from "@/lib/notifications";
 import { cn } from "@/lib/utils";
-import { del, get, post, put, timeAgo, useEvents, useLoad } from "../api";
-import type { ReviewWatchView } from "../components/ReviewRequests";
-import { GithubRepoPicker } from "../components/GithubRepoPicker";
+import {
+  del,
+  download,
+  get,
+  post,
+  put,
+  timeAgo,
+  useEvents,
+  useLoad,
+} from "../api";
+import { isDemoMode, setDemoMode } from "../demo/mode";
+import {
+  approvedByMe,
+  ignorePrs,
+  PrStatus,
+  type ReviewPr,
+  type ReviewWatchView,
+  youFirst,
+} from "../components/ReviewRequests";
+import { SignIns } from "../components/SignIns";
+import { AzureDevOpsAreaFields } from "../components/AreaEditor";
+import { PeoplePicker } from "../components/PeoplePicker";
+import {
+  type GithubRepo,
+  GithubRepoPicker,
+} from "../components/GithubRepoPicker";
+import { type ChipOption, ChipSelect } from "../components/ChipSelect";
+import { ConfigShareSettings } from "../components/ConfigShare";
+import {
+  type SaveState,
+  SaveStatus,
+  SaveStatusSlot,
+  useAutoSave,
+  useSaveStatusSlot,
+} from "@/lib/autosave";
 import type {
   AcpAgentId,
   AcpAgentSettings,
@@ -199,8 +245,31 @@ function cleanEngine(e: EngineSettings): EngineSettings {
   };
 }
 
+function settingsProblem(v: SettingsView): string | undefined {
+  if (
+    v.areas.some(
+      (a) =>
+        !a.name.trim() ||
+        !a.project.trim() ||
+        (a.provider !== "linear" && !a.organization.trim()),
+    )
+  ) {
+    return "every board needs a name, an organization and a project.";
+  }
+  if (
+    v.repos.some(
+      (r) =>
+        (r.name.trim() || r.url.trim()) &&
+        (!r.name.trim() || !/^https:\/\//i.test(r.url.trim())),
+    )
+  ) {
+    return "every repository needs a name and an https URL.";
+  }
+  return undefined;
+}
+
 export function SettingsForm({
-  sections = ["engine", "ado", "repos", "git", "appearance"],
+  sections = ["engine", "agents", "appearance", "ado", "repos", "git"],
   onSaved,
 }: {
   sections?: string[];
@@ -217,7 +286,6 @@ export function SettingsForm({
     {},
   );
   const [message, setMessage] = useState<string>();
-  const [error, setError] = useState<string>();
   const [picking, setPicking] = useState(false);
   const reset = (v: SettingsView): void => {
     setS(v);
@@ -241,6 +309,63 @@ export function SettingsForm({
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [loaded.data]);
+  const autosave = useAutoSave(
+    s,
+    async (v) => {
+      const engine = cleanEngine(v.engine);
+      const sent = { apiKeys, acpKeys, trackerTokens };
+      await put<SettingsView>("/api/settings", {
+        ...(sections.includes("engine") && {
+          engine,
+          apiKeys: Object.fromEntries(
+            (engine.apis ?? []).map((c, i) => [c.id, sent.apiKeys[i] ?? ""]),
+          ),
+          acpKeys: sent.acpKeys,
+        }),
+        ...(sections.includes("ado") && {
+          areas: v.areas.map((a) => ({
+            ...a,
+            workItemTypes: a.workItemTypes.map((t) => t.trim()).filter(Boolean),
+          })),
+          activeArea: v.activeArea,
+          trackerTokens: sent.trackerTokens,
+          jiraEmail: v.jiraEmail,
+          trackerServer: v.trackerServer,
+        }),
+        repos: v.repos.filter((r) => r.name.trim() || r.url.trim()),
+        git: v.git,
+        branchPrefix: v.branchPrefix,
+        maxReviewCycles: v.maxReviewCycles,
+        permissionLevel: v.permissionLevel,
+        burndownBackground: v.burndownBackground,
+      });
+      // Typed secrets become the stored mask; anything typed meanwhile stays.
+      const masked = (cur: string, was?: string): string =>
+        cur && cur === was ? MASK : cur;
+      setApiKeys((cur) => cur.map((k, i) => masked(k, sent.apiKeys[i])));
+      setAcpKeys((cur) =>
+        Object.fromEntries(
+          Object.entries(cur).map(([id, k]) => [
+            id,
+            masked(k, sent.acpKeys[id]),
+          ]),
+        ),
+      );
+      setTrackerTokens((cur) =>
+        Object.fromEntries(
+          Object.entries(cur).map(([id, k]) => [
+            id,
+            masked(k, sent.trackerTokens[id]),
+          ]),
+        ),
+      );
+      window.dispatchEvent(new Event("orrery:settings-saved"));
+      onSaved?.();
+    },
+    settingsProblem,
+  );
+  const inSlot = useSaveStatusSlot(autosave.state, autosave.message);
+  const [openArea, setOpenArea] = useState<number>();
   if (!s) {
     return (
       <div className="flex items-center gap-2 text-sm text-muted-foreground">
@@ -253,45 +378,26 @@ export function SettingsForm({
       ...s,
       repos: s.repos.map((r, j) => (j === i ? { ...r, ...patch } : r)),
     });
-  const save = async (): Promise<void> => {
-    setError(undefined);
-    try {
-      const engine = cleanEngine(s.engine);
-      const next = await put<SettingsView>("/api/settings", {
-        ...(sections.includes("engine") && {
-          engine,
-          apiKeys: Object.fromEntries(
-            (engine.apis ?? []).map((c, i) => [c.id, apiKeys[i] ?? ""]),
-          ),
-          acpKeys,
-        }),
-        ...(sections.includes("ado") && {
-          areas: s.areas.map((a) => ({
-            ...a,
-            workItemTypes: a.workItemTypes.map((t) => t.trim()).filter(Boolean),
-          })),
-          activeArea: s.activeArea,
-          trackerTokens,
-          jiraEmail: s.jiraEmail,
-          trackerServer: s.trackerServer,
-        }),
-        repos: s.repos,
-        git: s.git,
-        branchPrefix: s.branchPrefix,
-        maxReviewCycles: s.maxReviewCycles,
-        permissionLevel: s.permissionLevel,
-        burndownBackground: s.burndownBackground,
-      });
-      reset(next);
-      window.dispatchEvent(new Event("orrery:settings-saved"));
-      setMessage("Saved.");
-      onSaved?.();
-    } catch (e) {
-      setError((e as Error).message);
-    }
-  };
   return (
-    <div className="flex flex-col gap-6">
+    <div
+      className="flex flex-col gap-6"
+      onBlurCapture={(e) => {
+        // Secrets are saved when their field loses focus, never half-typed.
+        const input = e.target as HTMLInputElement;
+        if (input.type === "password" && input.value && input.value !== MASK) {
+          void autosave.flush();
+        }
+      }}
+    >
+      {!inSlot && (
+        <div className="sticky top-2 z-10 -mb-4 flex justify-end">
+          <SaveStatus
+            state={autosave.state}
+            message={autosave.message}
+            className="rounded-full border bg-background/90 px-3 py-1 shadow-sm backdrop-blur"
+          />
+        </div>
+      )}
       {sections.includes("engine") && (
         <EngineSection
           s={s}
@@ -316,11 +422,12 @@ export function SettingsForm({
           <CardHeader>
             <CardTitle className="flex items-center gap-2">
               <FolderGitIcon className="size-4 text-muted-foreground" />{" "}
-              Repositories agents may work on
+              Repositories
             </CardTitle>
             <CardDescription>
-              Cloned into the data volume on first use. https URLs only;
-              authentication uses your sign-ins.
+              The repositories agents may clone and work on, in the data volume
+              on first use. https URLs only; your GitHub or Microsoft sign-in
+              authenticates.
             </CardDescription>
             <CardAction className="flex gap-2">
               <Button
@@ -356,7 +463,7 @@ export function SettingsForm({
                   });
                   setPicking(false);
                   setMessage(
-                    `${added.length} ${added.length === 1 ? "repository" : "repositories"} added. Click Save settings to keep ${added.length === 1 ? "it" : "them"}.`,
+                    `${added.length} ${added.length === 1 ? "repository" : "repositories"} added.`,
                   );
                 }}
               />
@@ -414,17 +521,73 @@ export function SettingsForm({
           </CardContent>
         </Card>
       )}
+      {sections.includes("agents") && (
+        <Card>
+          <CardHeader>
+            <CardTitle className="flex items-center gap-2">
+              <BotIcon className="size-4 text-muted-foreground" /> Agents
+            </CardTitle>
+            <CardDescription>
+              How much the agents may do on their own.
+            </CardDescription>
+          </CardHeader>
+          <CardContent className="grid gap-4 sm:grid-cols-2">
+            <Field
+              label="Permissions"
+              hint="Balanced asks only for critical actions: forced or foreign git push, deletes outside the working or temp folder, cluster/Azure changes, and MCP changes on stg/prd."
+            >
+              <NativeSelect
+                value={s.permissionLevel}
+                onChange={(e) =>
+                  setS({
+                    ...s,
+                    permissionLevel: e.target
+                      .value as SettingsView["permissionLevel"],
+                  })
+                }
+              >
+                <option value="strict">
+                  Strict: ask for every risky command and MCP change on dev,
+                  stg, prd
+                </option>
+                <option value="balanced">
+                  Balanced: ask only for critical changes
+                </option>
+                <option value="autonomous">
+                  Autonomous: never ask, deny critical changes
+                </option>
+              </NativeSelect>
+            </Field>
+            <Field
+              label="Review and fix cycles before the pull request"
+              hint="How many times a reviewer agent checks the change and a fixer applies its findings."
+            >
+              <Input
+                type="number"
+                min={0}
+                max={5}
+                value={s.maxReviewCycles}
+                onChange={(e) =>
+                  setS({ ...s, maxReviewCycles: Number(e.target.value) })
+                }
+              />
+            </Field>
+          </CardContent>
+        </Card>
+      )}
       {sections.includes("git") && (
         <Card>
           <CardHeader>
             <CardTitle className="flex items-center gap-2">
-              <GitBranchIcon className="size-4 text-muted-foreground" /> Git and
-              agents
+              <GitBranchIcon className="size-4 text-muted-foreground" /> Commits
             </CardTitle>
+            <CardDescription>
+              The author of the agents' commits and the name of their branches.
+            </CardDescription>
           </CardHeader>
           <CardContent>
             <div className="grid gap-4 sm:grid-cols-2">
-              <Field label="Commit author name">
+              <Field label="Author name">
                 <Input
                   value={s.git.userName}
                   onChange={(e) =>
@@ -432,7 +595,7 @@ export function SettingsForm({
                   }
                 />
               </Field>
-              <Field label="Commit author email">
+              <Field label="Author email">
                 <Input
                   value={s.git.userEmail}
                   onChange={(e) =>
@@ -440,49 +603,15 @@ export function SettingsForm({
                   }
                 />
               </Field>
-              <Field label="Branch prefix">
+              <Field
+                label="Branch prefix"
+                hint="Branches are named after the work item: AB#1234, or <prefix>AB#1234."
+              >
                 <Input
                   value={s.branchPrefix}
                   placeholder="(none) -> AB#1234, PROJ-12, issue-12"
                   onChange={(e) => setS({ ...s, branchPrefix: e.target.value })}
                 />
-              </Field>
-              <Field label="Review/fix cycles before the PR">
-                <Input
-                  type="number"
-                  min={0}
-                  max={5}
-                  value={s.maxReviewCycles}
-                  onChange={(e) =>
-                    setS({ ...s, maxReviewCycles: Number(e.target.value) })
-                  }
-                />
-              </Field>
-              <Field
-                label="Agent permissions"
-                hint="Balanced asks only for critical actions: forced or foreign git push, deletes outside the working or temp folder, cluster/Azure changes, and MCP changes on stg/prd."
-              >
-                <NativeSelect
-                  value={s.permissionLevel}
-                  onChange={(e) =>
-                    setS({
-                      ...s,
-                      permissionLevel: e.target
-                        .value as SettingsView["permissionLevel"],
-                    })
-                  }
-                >
-                  <option value="strict">
-                    Strict: ask for every risky command and MCP change on dev,
-                    stg, prd
-                  </option>
-                  <option value="balanced">
-                    Balanced: ask only for critical changes
-                  </option>
-                  <option value="autonomous">
-                    Autonomous: never ask, deny critical changes
-                  </option>
-                </NativeSelect>
               </Field>
             </div>
           </CardContent>
@@ -509,23 +638,12 @@ export function SettingsForm({
           </CardContent>
         </Card>
       )}
-      {error && (
-        <Alert variant="destructive">
-          <CircleAlertIcon />
-          <AlertDescription>{error}</AlertDescription>
-        </Alert>
-      )}
       {message && (
         <Alert variant="info">
           <InfoIcon />
           <AlertDescription>{message}</AlertDescription>
         </Alert>
       )}
-      <div className="flex justify-end">
-        <Button onClick={() => void save()}>
-          <SaveIcon /> Save settings
-        </Button>
-      </div>
     </div>
   );
 }
@@ -858,8 +976,7 @@ function EngineSection({
               onChange={(e) =>
                 setEngine({
                   coder: (e.target.value || undefined) as
-                    | AcpAgentId
-                    | undefined,
+                    AcpAgentId | undefined,
                 })
               }
             >
@@ -1107,70 +1224,95 @@ function TrackerSection({
                     ))}
                   </NativeSelect>
                 </Field>
-                {spec.organization && (
-                  <Field label={spec.organization.label}>
-                    <Input
-                      value={a.organization}
-                      placeholder={spec.organization.placeholder}
-                      onChange={(e) =>
-                        setArea(i, { organization: e.target.value })
-                      }
-                    />
-                  </Field>
-                )}
-                <Field label={spec.project.label}>
-                  <Input
-                    value={a.project}
-                    placeholder={spec.project.placeholder}
-                    onChange={(e) => setArea(i, { project: e.target.value })}
-                  />
-                </Field>
-                {spec.team && (
-                  <Field label={spec.team.label}>
-                    <Input
-                      value={a.team}
-                      placeholder={spec.team.placeholder}
-                      onChange={(e) => setArea(i, { team: e.target.value })}
-                    />
-                  </Field>
-                )}
-                {spec.areaPath && (
-                  <Field label={spec.areaPath.label}>
-                    <Input
-                      value={a.areaPath}
-                      placeholder={spec.areaPath.placeholder}
-                      onChange={(e) => setArea(i, { areaPath: e.target.value })}
-                    />
-                  </Field>
-                )}
-                {spec.stateAfterPullRequest && (
-                  <Field label="State after pull request">
-                    <Input
-                      value={a.stateAfterPullRequest}
-                      placeholder={
-                        a.provider === "azure-devops" ? "Resolved" : "In Review"
-                      }
-                      onChange={(e) =>
-                        setArea(i, { stateAfterPullRequest: e.target.value })
-                      }
-                    />
-                  </Field>
+                {a.provider !== "azure-devops" && (
+                  <>
+                    {spec.organization && (
+                      <Field label={spec.organization.label}>
+                        <Input
+                          value={a.organization}
+                          placeholder={spec.organization.placeholder}
+                          onChange={(e) =>
+                            setArea(i, { organization: e.target.value })
+                          }
+                        />
+                      </Field>
+                    )}
+                    <Field label={spec.project.label}>
+                      <Input
+                        value={a.project}
+                        placeholder={spec.project.placeholder}
+                        onChange={(e) =>
+                          setArea(i, { project: e.target.value })
+                        }
+                      />
+                    </Field>
+                    {spec.team && (
+                      <Field label={spec.team.label}>
+                        <Input
+                          value={a.team}
+                          placeholder={spec.team.placeholder}
+                          onChange={(e) => setArea(i, { team: e.target.value })}
+                        />
+                      </Field>
+                    )}
+                    {spec.areaPath && (
+                      <Field label={spec.areaPath.label}>
+                        <Input
+                          value={a.areaPath}
+                          placeholder={spec.areaPath.placeholder}
+                          onChange={(e) =>
+                            setArea(i, { areaPath: e.target.value })
+                          }
+                        />
+                      </Field>
+                    )}
+                    {spec.stateAfterPullRequest && (
+                      <Field label="State after pull request">
+                        <Input
+                          value={a.stateAfterPullRequest}
+                          placeholder="In Review"
+                          onChange={(e) =>
+                            setArea(i, {
+                              stateAfterPullRequest: e.target.value,
+                            })
+                          }
+                        />
+                      </Field>
+                    )}
+                  </>
                 )}
               </div>
+              {a.provider === "azure-devops" ? (
+                <AzureDevOpsAreaFields
+                  area={a}
+                  onChange={(patch) => setArea(i, patch)}
+                />
+              ) : (
+                <Field
+                  label="Work item types"
+                  hint="Comma-separated; filters the backlog. Empty keeps every type."
+                >
+                  <Input
+                    value={a.workItemTypes.join(", ")}
+                    placeholder={spec.types}
+                    onChange={(e) =>
+                      setArea(i, {
+                        workItemTypes: e.target.value
+                          .split(",")
+                          .map((t) => t.trim()),
+                      })
+                    }
+                  />
+                </Field>
+              )}
               <Field
-                label="Work item types"
-                hint="Comma-separated; filters the backlog. Empty keeps every type."
+                label="Production sign-off (PO/FA)"
+                hint="Tagged in every production release announcement of this board so they can approve it."
               >
-                <Input
-                  value={a.workItemTypes.join(", ")}
-                  placeholder={spec.types}
-                  onChange={(e) =>
-                    setArea(i, {
-                      workItemTypes: e.target.value
-                        .split(",")
-                        .map((t) => t.trim()),
-                    })
-                  }
+                <PeoplePicker
+                  board={a}
+                  value={a.signOff ?? []}
+                  onChange={(signOff) => setArea(i, { signOff })}
                 />
               </Field>
               <div className="flex items-center justify-between gap-2">
@@ -1260,47 +1402,368 @@ function TrackerSection({
     </Card>
   );
 }
+interface SettingsSection {
+  id: string;
+  /** Former ids, so old links still open the section. */
+  aliases?: string[];
+  label: string;
+  icon: ReactNode;
+  description: string;
+  render: () => ReactNode;
+}
 
-export function SettingsPage() {
+const SETTINGS_GROUPS: { group: string; sections: SettingsSection[] }[] = [
+  {
+    group: "Workspace",
+    sections: [
+      {
+        id: "general",
+        label: "General",
+        icon: <SlidersHorizontalIcon />,
+        description:
+          "The AI engine and model, how much agents may do on their own, and the look of the app.",
+        render: () => (
+          <SettingsForm sections={["engine", "agents", "appearance"]} />
+        ),
+      },
+      {
+        id: "accounts",
+        label: "Accounts",
+        icon: <KeyRoundIcon />,
+        description:
+          "The identities the app signs in with, reused by every agent and MCP server. Servers with their own browser sign-in (Atlassian, Datadog...) sign in from MCP servers.",
+        render: () => <SignIns />,
+      },
+      {
+        id: "work-tracking",
+        aliases: ["azure-devops", "ado"],
+        label: "Work tracking",
+        icon: <LayoutListIcon />,
+        description:
+          "The boards whose sprint you work on, and how agents reach your work tracker.",
+        render: () => <SettingsForm sections={["ado"]} />,
+      },
+      {
+        id: "repositories",
+        label: "Repositories",
+        icon: <FolderGitIcon />,
+        description:
+          "What agents may work on, and how their commits and branches are named.",
+        render: () => <SettingsForm sections={["repos", "git"]} />,
+      },
+      {
+        id: "share",
+        label: "Export & import",
+        icon: <ArrowRightLeftIcon />,
+        description:
+          "Share your configuration with teammates, or move it to another machine. Every imported item is checked before it is saved.",
+        render: () => <ConfigShareSettings />,
+      },
+    ],
+  },
+  {
+    group: "Workflows",
+    sections: [
+      {
+        id: "deployments",
+        label: "Deployments",
+        icon: <RocketIcon />,
+        description:
+          "How releases are verified after the merge, and announced in Teams.",
+        render: () => <DeploySettings />,
+      },
+      {
+        id: "portals",
+        label: "Test portals",
+        icon: <GlobeIcon />,
+        description:
+          "Vendor portals the tester signs in to, to confirm each result in the vendor UI.",
+        render: () => <PortalSettings />,
+      },
+      {
+        id: "reviews",
+        label: "Team pull requests",
+        icon: <GitPullRequestIcon />,
+        description:
+          "Pull requests of your teammates to review, listed in the Sessions panel and notified.",
+        render: () => <ReviewWatchSettings />,
+      },
+    ],
+  },
+  {
+    group: "This browser",
+    sections: [
+      {
+        id: "notifications",
+        label: "Notifications",
+        icon: <BellIcon />,
+        description:
+          "Which events show a browser notification. Not shown when you are already on the page it is about.",
+        render: () => <NotificationSettings />,
+      },
+      {
+        id: "demo",
+        aliases: ["advanced"],
+        label: "Demo mode",
+        icon: <FlaskConicalIcon />,
+        description:
+          "Present the app with a fictitious team, simulated data and agents, without accounts, VPN or real data.",
+        render: () => <DemoModeSettings />,
+      },
+    ],
+  },
+];
+
+const ALL_SECTIONS = SETTINGS_GROUPS.flatMap((g) => g.sections);
+
+export function SettingsPage({ section }: { section?: string }) {
+  const current =
+    ALL_SECTIONS.find(
+      (s) => s.id === section || (section && s.aliases?.includes(section)),
+    ) ?? ALL_SECTIONS[0];
+  const [save, setSave] = useState<{ state: SaveState; message?: string }>();
+  useEffect(() => setSave(undefined), [current.id]);
   return (
-    <div className="page">
+    <div className="page @container">
       <PageHeader
         title="Settings"
-        description="Engines, work tracking, repositories and git identity used by your agents."
+        actions={
+          <Button variant="outline" size="sm" asChild>
+            <a href="#/setup" className="no-underline hover:no-underline">
+              <WandSparklesIcon /> Setup wizard
+            </a>
+          </Button>
+        }
       />
-      <SettingsForm />
-      <PortalSettings />
-      <DeploySettings />
-      <ReviewWatchSettings />
-      <NotificationSettings />
+      <div className="grid grid-cols-[minmax(0,1fr)] gap-6 @3xl:grid-cols-[13rem_minmax(0,1fr)] @3xl:gap-10">
+        <nav
+          aria-label="Settings sections"
+          className="@3xl:sticky @3xl:top-4 @3xl:self-start"
+        >
+          <div className="flex gap-1 overflow-x-auto pb-1 @3xl:flex-col @3xl:gap-4 @3xl:overflow-visible @3xl:pb-0">
+            {SETTINGS_GROUPS.map((g) => (
+              <div
+                key={g.group}
+                className="flex gap-1 @3xl:flex-col @3xl:gap-0.5"
+              >
+                <div className="hidden px-2 pb-1 text-[11px] font-medium tracking-wide text-muted-foreground uppercase @3xl:block">
+                  {g.group}
+                </div>
+                {g.sections.map((s) => (
+                  <a
+                    key={s.id}
+                    href={`#/settings/${s.id}`}
+                    aria-current={s.id === current.id ? "page" : undefined}
+                    className={cn(
+                      "flex h-8 shrink-0 items-center gap-2.5 rounded-md px-2 text-sm whitespace-nowrap text-foreground no-underline transition-colors hover:bg-accent hover:no-underline [&>svg]:size-4 [&>svg]:shrink-0 [&>svg]:text-muted-foreground",
+                      s.id === current.id &&
+                        "bg-accent font-medium [&>svg]:text-primary",
+                    )}
+                  >
+                    {s.icon}
+                    {s.label}
+                  </a>
+                ))}
+              </div>
+            ))}
+          </div>
+        </nav>
+        <section
+          aria-labelledby="settings-section-title"
+          className="flex min-w-0 flex-col gap-6"
+        >
+          <div className="flex flex-wrap items-start justify-between gap-x-4 gap-y-1 border-b pb-4">
+            <div className="flex min-w-0 flex-col gap-1">
+              <h2 id="settings-section-title" className="text-lg font-semibold">
+                {current.label}
+              </h2>
+              <p className="max-w-2xl text-sm text-muted-foreground">
+                {current.description}
+              </p>
+            </div>
+            {save && (
+              <SaveStatus
+                state={save.state}
+                message={save.message}
+                className="pt-1"
+              />
+            )}
+          </div>
+          <SaveStatusSlot.Provider value={setSave}>
+            <div key={current.id} className="flex flex-col gap-6">
+              {current.render()}
+            </div>
+          </SaveStatusSlot.Provider>
+        </section>
+      </div>
     </div>
   );
 }
 
-const splitList = (v: string): string[] => v.split(/[\s,]+/).filter(Boolean);
+const DEMO_FACTS: { icon: ReactNode; text: string }[] = [
+  {
+    icon: <SparklesIcon />,
+    text: "Every page shows simulated data, and agents run scripted investigations, implementations, tests and releases.",
+  },
+  {
+    icon: <ShieldCheckIcon />,
+    text: "Nothing leaves the browser: no MCP server, Azure DevOps, GitHub or database is called, and your data stays untouched.",
+  },
+  {
+    icon: <MonitorIcon />,
+    text: "Only this browser switches. A banner marks the demo, with a feature tour and Exit demo.",
+  },
+];
+
+function DemoModeSettings() {
+  const demo = isDemoMode();
+  return (
+    <Card className={cn(demo && "border-violet-500/40")}>
+      <CardContent className="flex flex-col gap-5">
+        <label className="flex cursor-pointer items-center justify-between gap-6">
+          <span className="flex flex-col gap-0.5">
+            <span className="flex items-center gap-2 text-sm font-medium">
+              Use demo mode {demo && <Badge variant="info">on</Badge>}
+            </span>
+            <span className="text-xs text-muted-foreground">
+              {demo
+                ? "Turning it off reloads the app with your real data."
+                : "Turning it on reloads the app on the Chat page."}
+            </span>
+          </span>
+          <Switch
+            aria-label="Demo mode"
+            checked={demo}
+            onCheckedChange={(on) => setDemoMode(on)}
+          />
+        </label>
+        <ul className="flex flex-col gap-2.5 border-t pt-4">
+          {DEMO_FACTS.map((f) => (
+            <li
+              key={f.text}
+              className="flex items-start gap-2.5 text-sm text-muted-foreground [&>svg]:mt-0.5 [&>svg]:size-4 [&>svg]:shrink-0 [&>svg]:text-violet-500"
+            >
+              {f.icon}
+              {f.text}
+            </li>
+          ))}
+        </ul>
+      </CardContent>
+    </Card>
+  );
+}
+
+const TEAM_ID = /^[\w.-]+\/[\w.-]+$/;
+const GITHUB_LOGIN = /^@?[\w-]+$/;
+
+/** Members of each team, as login -> teams, for the author picker. */
+function useTeamMembers(teams: string[]): {
+  members?: Map<string, string[]>;
+  loading: boolean;
+  error?: string;
+} {
+  const [state, setState] = useState<{
+    key: string;
+    members?: Map<string, string[]>;
+    error?: string;
+  }>({ key: "" });
+  const key = [...teams].sort().join(",");
+  useEffect(() => {
+    if (!key) {
+      setState({ key, members: new Map() });
+      return;
+    }
+    let stale = false;
+    void Promise.all(
+      key
+        .split(",")
+        .map(
+          async (t) =>
+            [
+              t,
+              await get<string[]>(
+                `/api/reviews/members?teams=${encodeURIComponent(t)}`,
+              ).catch(() => [] as string[]),
+            ] as const,
+        ),
+    )
+      .then((lists) => {
+        const members = new Map<string, string[]>();
+        for (const [team, logins] of lists) {
+          for (const login of logins) {
+            members.set(login, [...(members.get(login) ?? []), team]);
+          }
+        }
+        if (!stale) {
+          setState({ key, members });
+        }
+      })
+      .catch((e: Error) => !stale && setState({ key, error: e.message }));
+    return () => {
+      stale = true;
+    };
+  }, [key]);
+
+  return {
+    members: state.key === key ? state.members : undefined,
+    loading: state.key !== key,
+    error: state.error,
+  };
+}
 
 function ReviewWatchSettings() {
   const view = useLoad<ReviewWatchView>("/api/reviews");
-  const myTeams = useLoad<{ id: string; name: string }[]>("/api/reviews/teams");
+  const orgTeams = useLoad<
+    { id: string; name: string; mine: boolean; description?: string }[]
+  >("/api/reviews/org-teams");
+  const githubRepos = useLoad<GithubRepo[]>("/api/github/repos");
   useEvents("reviews", () => view.reload());
-  const [c, setC] = useState<
-    Omit<ReviewWatchView["config"], "teams" | "authors"> & {
-      teams: string;
-      authors: string;
-    }
-  >();
+  const [c, setC] = useState<ReviewWatchView["config"]>();
   const [error, setError] = useState<string>();
   const [message, setMessage] = useState<string>();
   const [busy, setBusy] = useState(false);
   useEffect(() => {
     if (view.data && !c) {
-      setC({
-        ...view.data.config,
-        teams: view.data.config.teams.join(", "),
-        authors: view.data.config.authors.join(", "),
-      });
+      setC(view.data.config);
     }
   }, [view.data, c]);
+  const teamMembers = useTeamMembers(c?.teams ?? []);
+  const autosave = useAutoSave(c, async (v) =>
+    view.setData(await put<ReviewWatchView>("/api/reviews/config", v)),
+  );
+  const inSlot = useSaveStatusSlot(autosave.state, autosave.message);
+  const teamOptions = useMemo<ChipOption[]>(
+    () =>
+      (orgTeams.data ?? []).map((t) => ({
+        value: t.id,
+        label: t.name,
+        hint:
+          [t.mine ? "Your team" : "", t.description ?? ""]
+            .filter(Boolean)
+            .join(" · ") || undefined,
+        preferred: t.mine,
+      })),
+    [orgTeams.data],
+  );
+  const authorOptions = useMemo<ChipOption[]>(
+    () =>
+      [...(teamMembers.members ?? new Map<string, string[]>())]
+        .sort(([a], [b]) => a.localeCompare(b))
+        .map(([login, teams]) => ({ value: login, hint: teams.join(", ") })),
+    [teamMembers.members],
+  );
+  const repoOptions = useMemo<ChipOption[]>(() => {
+    const orgs = new Set(
+      (c?.teams ?? []).map((t) => t.split("/")[0].toLowerCase()),
+    );
+    return (githubRepos.data ?? [])
+      .filter((r) => !r.archived)
+      .map((r) => ({
+        value: r.fullName,
+        hint: r.description,
+        preferred: orgs.has(r.owner.toLowerCase()),
+      }));
+  }, [githubRepos.data, c?.teams]);
   if (!c) {
     return view.error ? (
       <Alert variant="destructive">
@@ -1309,7 +1772,7 @@ function ReviewWatchSettings() {
     ) : null;
   }
   const d = view.data;
-  const teams = splitList(c.teams);
+  const teams = c.teams;
   const act = async (fn: () => Promise<void>, done?: string): Promise<void> => {
     setBusy(true);
     setError(undefined);
@@ -1323,42 +1786,30 @@ function ReviewWatchSettings() {
       setBusy(false);
     }
   };
-  const save = (): Promise<void> =>
-    act(
-      async () =>
-        view.setData(
-          await put<ReviewWatchView>("/api/reviews/config", {
-            enabled: c.enabled,
-            teams,
-            authors: splitList(c.authors),
-            includeDrafts: c.includeDrafts,
-            notify: c.notify,
-            panel: c.panel,
-          }),
-        ),
-      "Saved.",
+  const fillMembers = (): void => {
+    const all = [...(teamMembers.members?.keys() ?? [])].filter(
+      (l) => l.toLowerCase() !== d?.me?.toLowerCase(),
     );
-  const fillMembers = (): Promise<void> =>
-    act(async () => {
-      const logins = await get<string[]>(
-        `/api/reviews/members?teams=${encodeURIComponent(teams.join(","))}`,
-      );
-      setC({ ...c, authors: logins.join(", ") });
-    }, "Authors set to the team members. Remove the ones you do not want, then Save.");
+    setC({ ...c, authors: [...new Set([...c.authors, ...all])] });
+    setMessage("Every team member added. Remove the ones you do not want.");
+  };
   return (
     <Card>
       <CardHeader>
         <CardTitle className="flex items-center gap-2">
-          <EyeIcon className="size-4 text-muted-foreground" /> Team review
-          requests
+          <EyeIcon className="size-4 text-muted-foreground" /> What to watch
         </CardTitle>
         <CardDescription>
-          Every minute, looks for open pull requests waiting for a review of the
-          teams below. Pull requests already waiting when you change the filters
-          are listed but not notified. Your own pull requests are skipped
-          {d?.me ? ` (${d.me})` : ""}.
+          Every minute, looks for the open pull requests of the authors below in
+          the organizations of the teams (or only in the whitelisted
+          repositories), whoever the reviewers are. Pull requests already open
+          when you change the filters are listed but not notified. Your own pull
+          requests are skipped{d?.me ? ` (${d.me})` : ""}.
         </CardDescription>
-        <CardAction>
+        <CardAction className="flex items-center gap-3">
+          {!inSlot && (
+            <SaveStatus state={autosave.state} message={autosave.message} />
+          )}
           <Button
             variant="outline"
             size="sm"
@@ -1379,61 +1830,80 @@ function ReviewWatchSettings() {
             checked={c.enabled}
             onCheckedChange={(enabled) => setC({ ...c, enabled })}
           />{" "}
-          Watch review requests
+          Watch team pull requests
         </label>
         <Field
           label="Teams"
-          hint="org/team-slug, comma separated (as in github.com/orgs/<org>/teams/<team-slug>)."
+          hint="Search the teams of your GitHub organizations; yours come first. Their organizations scope the search."
         >
-          <Input
-            className="font-mono"
+          <ChipSelect
+            label="teams"
+            icon={<UsersIcon />}
             value={c.teams}
-            placeholder="my-org/my-team"
-            onChange={(e) => setC({ ...c, teams: e.target.value })}
+            onChange={(teams) => setC({ ...c, teams })}
+            options={teamOptions}
+            loading={orgTeams.loading}
+            error={orgTeams.error}
+            placeholder="Search teams by name or org/team-slug"
+            custom={(t) => (TEAM_ID.test(t) ? t : undefined)}
+            customHint="Type org/team-slug and press Enter."
           />
         </Field>
-        {!!myTeams.data?.some((t) => !teams.includes(t.id)) && (
-          <div className="-mt-2 flex flex-wrap items-center gap-1.5 text-xs text-muted-foreground">
-            Your teams:
-            {myTeams.data
-              .filter((t) => !teams.includes(t.id))
-              .map((t, _, all) => (
-                <Button
-                  key={t.id}
-                  variant="outline"
-                  size="xs"
-                  title={t.id}
-                  onClick={() =>
-                    setC({ ...c, teams: [...teams, t.id].join(", ") })
-                  }
-                >
-                  <PlusIcon />{" "}
-                  {all.some((o) => o !== t && o.name === t.name)
-                    ? `${t.name} (${t.id.split("/")[0]})`
-                    : t.name}
-                </Button>
-              ))}
-          </div>
-        )}
         <Field
           label="Authors"
-          hint="GitHub logins, comma separated. Empty: any author."
+          hint="Members of the teams above. Empty: every member of the teams."
         >
           <div className="flex gap-2">
-            <Input
-              className="font-mono"
+            <ChipSelect
+              label="authors"
+              icon={<UserIcon />}
               value={c.authors}
-              placeholder="anyone"
-              onChange={(e) => setC({ ...c, authors: e.target.value })}
+              onChange={(authors) => setC({ ...c, authors })}
+              options={authorOptions}
+              loading={teams.length > 0 && teamMembers.loading}
+              error={teamMembers.error}
+              placeholder={
+                teams.length
+                  ? "Search team members"
+                  : "Pick a team first, or type a GitHub login"
+              }
+              custom={(t) =>
+                GITHUB_LOGIN.test(t) ? t.replace(/^@/, "") : undefined
+              }
+              customHint="Type a GitHub login and press Enter."
             />
             <Button
               variant="outline"
-              disabled={busy || teams.length === 0}
-              onClick={() => void fillMembers()}
+              disabled={
+                busy || !authorOptions.some((o) => !c.authors.includes(o.value))
+              }
+              onClick={fillMembers}
             >
-              <UsersIcon /> Use team members
+              <UsersIcon /> Add all members
             </Button>
           </div>
+        </Field>
+        <Field
+          label="Repositories"
+          hint="Whitelist: when set, every other repository is ignored. Empty: every repository of the teams' organizations."
+        >
+          <ChipSelect
+            label="repositories"
+            icon={<FolderGitIcon />}
+            value={c.repos}
+            onChange={(repos) => setC({ ...c, repos })}
+            options={repoOptions}
+            loading={githubRepos.loading}
+            error={githubRepos.error}
+            placeholder="All repositories; search to whitelist some"
+            custom={(t) => {
+              const r = t
+                .replace(/^https:\/\/github\.com\//i, "")
+                .replace(/\.git$/, "");
+              return TEAM_ID.test(r) ? r : undefined;
+            }}
+            customHint="Type owner/repo and press Enter."
+          />
         </Field>
         <label className="flex items-center gap-2 text-sm">
           <Checkbox
@@ -1469,72 +1939,158 @@ function ReviewWatchSettings() {
           <span className="text-xs text-muted-foreground">{message}</span>
         )}
         {d?.config.enabled && d.config.teams.length > 0 && (
-          <div className="flex flex-col gap-2">
-            <span className="text-sm font-medium">
-              Waiting for review ({d.prs.length}){" "}
+          <details className="group/prs rounded-lg border">
+            <summary className="flex cursor-pointer list-none items-center gap-2 px-4 py-3 text-sm select-none hover:bg-muted/40 [&::-webkit-details-marker]:hidden">
+              <ChevronRightIcon className="size-4 text-muted-foreground transition-transform group-open/prs:rotate-90" />
+              <span className="font-medium">
+                Open pull requests ({d.prs.length})
+              </span>
+              {d.ignored.length > 0 && (
+                <span className="text-xs text-muted-foreground">
+                  {d.ignored.length} ignored
+                </span>
+              )}
+              <span className="flex-1" />
               {d.lastCheckAt && (
-                <span className="text-xs font-normal text-muted-foreground">
+                <span className="text-xs text-muted-foreground">
                   checked {timeAgo(d.lastCheckAt)}
                 </span>
               )}
-            </span>
-            {d.prs.length === 0 ? (
-              <p className="text-sm text-muted-foreground">Nothing waiting.</p>
-            ) : (
-              <Table>
-                <TableHeader>
-                  <TableRow>
-                    <TableHead>Pull request</TableHead>
-                    <TableHead>Author</TableHead>
-                    <TableHead>Team</TableHead>
-                    <TableHead>Opened</TableHead>
-                  </TableRow>
-                </TableHeader>
-                <TableBody>
-                  {d.prs.map((p) => (
-                    <TableRow key={p.url}>
-                      <TableCell>
-                        <a
-                          href={p.url}
-                          target="_blank"
-                          rel="noreferrer"
-                          className="inline-flex items-center gap-1"
-                        >
-                          <span className="font-mono text-xs text-muted-foreground">
-                            {p.repo}
-                          </span>{" "}
-                          #{p.number} {p.title}{" "}
-                          <ExternalLinkIcon className="size-3" />
-                        </a>
-                        {p.draft && (
-                          <Badge variant="secondary" className="ml-2">
-                            draft
-                          </Badge>
-                        )}
-                      </TableCell>
-                      <TableCell className="font-mono text-xs">
-                        {p.author}
-                      </TableCell>
-                      <TableCell className="font-mono text-xs">
-                        {p.teams.join(", ")}
-                      </TableCell>
-                      <TableCell className="text-xs text-muted-foreground">
-                        {timeAgo(Date.parse(p.createdAt))}
-                      </TableCell>
-                    </TableRow>
-                  ))}
-                </TableBody>
-              </Table>
-            )}
-          </div>
+            </summary>
+            <div className="flex flex-col gap-2 border-t p-3">
+              {d.prs.length === 0 ? (
+                <p className="text-sm text-muted-foreground">Nothing open.</p>
+              ) : (
+                <ReviewPrTable
+                  prs={d.prs}
+                  me={d.me}
+                  action={(p) => (
+                    <Button
+                      variant="ghost"
+                      size="xs"
+                      disabled={busy}
+                      title="Hide it from the lists and notifications"
+                      onClick={() =>
+                        void act(async () =>
+                          view.setData(await ignorePrs([p.url])),
+                        )
+                      }
+                    >
+                      <EyeOffIcon /> Ignore
+                    </Button>
+                  )}
+                />
+              )}
+              {d.ignored.length > 0 && (
+                <details className="group">
+                  <summary className="flex cursor-pointer list-none items-center gap-1 text-xs text-muted-foreground select-none">
+                    <ChevronRightIcon className="size-3.5 transition-transform group-open:rotate-90" />{" "}
+                    Ignored ({d.ignored.length})
+                  </summary>
+                  <ReviewPrTable
+                    prs={d.ignored}
+                    me={d.me}
+                    action={(p) => (
+                      <Button
+                        variant="ghost"
+                        size="xs"
+                        disabled={busy}
+                        onClick={() =>
+                          void act(async () =>
+                            view.setData(await ignorePrs([p.url], false)),
+                          )
+                        }
+                      >
+                        <EyeIcon /> Restore
+                      </Button>
+                    )}
+                  />
+                </details>
+              )}
+            </div>
+          </details>
         )}
-        <div className="flex justify-end">
-          <Button disabled={busy} onClick={() => void save()}>
-            <SaveIcon /> Save review requests
-          </Button>
-        </div>
       </CardContent>
     </Card>
+  );
+}
+
+function ReviewPrTable({
+  prs,
+  me,
+  action,
+}: {
+  prs: ReviewPr[];
+  me?: string;
+  action: (p: ReviewPr) => ReactNode;
+}) {
+  return (
+    <Table>
+      <TableHeader>
+        <TableRow>
+          <TableHead>Pull request</TableHead>
+          <TableHead>Author</TableHead>
+          <TableHead>Team</TableHead>
+          <TableHead>Opened</TableHead>
+          <TableHead>Status</TableHead>
+          <TableHead />
+        </TableRow>
+      </TableHeader>
+      <TableBody>
+        {prs.map((p) => (
+          <TableRow key={p.url}>
+            <TableCell>
+              <a
+                href={p.url}
+                target="_blank"
+                rel="noreferrer"
+                className="inline-flex items-center gap-1"
+              >
+                <span className="font-mono text-xs text-muted-foreground">
+                  {p.repo}
+                </span>{" "}
+                #{p.number} {p.title} <ExternalLinkIcon className="size-3" />
+              </a>
+              {p.draft && (
+                <Badge variant="secondary" className="ml-2">
+                  draft
+                </Badge>
+              )}
+              {p.approvedBy.length > 0 && (
+                <Badge
+                  variant={approvedByMe(p, me) ? "success" : "outline"}
+                  className="ml-2"
+                >
+                  <CheckIcon /> approved by{" "}
+                  {youFirst(p.approvedBy, me).join(", ")}
+                </Badge>
+              )}
+              {p.previouslyApprovedBy.length > 0 && (
+                <Badge
+                  variant="outline"
+                  className="ml-2 text-muted-foreground"
+                  title="New commits since"
+                >
+                  <HistoryIcon /> previously approved by{" "}
+                  {youFirst(p.previouslyApprovedBy, me).join(", ")}
+                </Badge>
+              )}
+            </TableCell>
+            <TableCell className="font-mono text-xs">{p.author}</TableCell>
+            <TableCell className="font-mono text-xs">
+              {p.teams.join(", ")}
+            </TableCell>
+            <TableCell className="text-xs text-muted-foreground">
+              {timeAgo(Date.parse(p.createdAt))}
+            </TableCell>
+            <TableCell>
+              <PrStatus p={p} />
+            </TableCell>
+            <TableCell className="text-right">{action(p)}</TableCell>
+          </TableRow>
+        ))}
+      </TableBody>
+    </Table>
   );
 }
 
@@ -1552,10 +2108,6 @@ function NotificationSettings() {
           <BellIcon className="size-4 text-muted-foreground" /> Browser
           notifications
         </CardTitle>
-        <CardDescription>
-          Stored in this browser. Not shown when you are already looking at the
-          page the notification is about.
-        </CardDescription>
         <CardAction className="flex gap-2">
           {permission === "default" && (
             <Button
@@ -1622,11 +2174,18 @@ const TEST_ENVIRONMENTS: { id: TestEnvironment; label: string }[] = [
   { id: "local", label: "Local test" },
 ];
 
+function portalProblem(list: VendorPortal[]): string | undefined {
+  const bad = list.find(
+    (p) => !p.name.trim() || !/^https:\/\//i.test(p.url.trim()),
+  );
+  return bad
+    ? `${bad.name.trim() || "a portal"} needs a name and an https sign-in URL.`
+    : undefined;
+}
+
 function PortalSettings() {
   const loaded = useLoad<VendorPortal[]>("/api/portals");
   const [portals, setPortals] = useState<PortalDraft[]>();
-  const [error, setError] = useState<string>();
-  const [message, setMessage] = useState<string>();
   const reset = (list: VendorPortal[]): void =>
     setPortals(list.map((p) => ({ ...p, password: "", totpSecret: "" })));
   useEffect(() => {
@@ -1634,6 +2193,54 @@ function PortalSettings() {
       reset(loaded.data);
     }
   }, [loaded.data]);
+  const submit = async (
+    list: PortalDraft[],
+    clear?: { id: string; field: "password" | "totpSecret" },
+  ): Promise<void> => {
+    const next = await put<VendorPortal[]>("/api/portals", {
+      portals: list.map(
+        ({ passwordSet: _p, totpSet: _t, password, totpSecret, ...p }) => ({
+          ...p,
+          ...(password ? { password } : {}),
+          ...(totpSecret ? { totpSecret } : {}),
+          ...(clear && clear.id === p.id ? { [clear.field]: "" } : {}),
+        }),
+      ),
+    });
+    // Keeps what was typed meanwhile; takes the ids and stored-secret flags from the server.
+    setPortals((cur) =>
+      cur?.map((p, i) => {
+        const saved = next[i];
+        const sent = list[i];
+        return saved
+          ? {
+              ...p,
+              id: saved.id,
+              passwordSet: saved.passwordSet,
+              totpSet: saved.totpSet,
+              password: sent && p.password === sent.password ? "" : p.password,
+              totpSecret:
+                sent && p.totpSecret === sent.totpSecret ? "" : p.totpSecret,
+            }
+          : p;
+      }),
+    );
+  };
+  const [clearError, setClearError] = useState<string>();
+  const autosave = useAutoSave(
+    portals?.map(
+      ({
+        password: _p,
+        totpSecret: _t,
+        passwordSet: _ps,
+        totpSet: _ts,
+        ...p
+      }) => p,
+    ),
+    () => submit(portals ?? []),
+    (list) => portalProblem(list as VendorPortal[]),
+  );
+  useSaveStatusSlot(autosave.state, autosave.message);
   if (!portals) {
     return loaded.error ? (
       <Alert variant="destructive">
@@ -1643,28 +2250,15 @@ function PortalSettings() {
   }
   const setPortal = (i: number, patch: Partial<PortalDraft>): void =>
     setPortals(portals.map((p, j) => (j === i ? { ...p, ...patch } : p)));
-  const submit = async (
-    list: PortalDraft[],
-    clear?: { id: string; field: "password" | "totpSecret" },
-  ): Promise<void> => {
-    setError(undefined);
-    try {
-      const next = await put<VendorPortal[]>("/api/portals", {
-        portals: list.map(
-          ({ passwordSet: _p, totpSet: _t, password, totpSecret, ...p }) => ({
-            ...p,
-            ...(password ? { password } : {}),
-            ...(totpSecret ? { totpSecret } : {}),
-            ...(clear && clear.id === p.id ? { [clear.field]: "" } : {}),
-          }),
-        ),
-      });
-      reset(next);
-      setMessage(
-        "Vendor portals saved. The browser server restarted with the new passwords.",
-      );
-    } catch (e) {
-      setError((e as Error).message);
+  const clearSecret = (id: string, field: "password" | "totpSecret"): void => {
+    setClearError(undefined);
+    submit(portals, { id, field }).catch((e: Error) =>
+      setClearError(e.message),
+    );
+  };
+  const flushSecret = (typed: string): void => {
+    if (typed) {
+      void autosave.flush();
     }
   };
   return (
@@ -1672,7 +2266,6 @@ function PortalSettings() {
       <CardHeader>
         <CardTitle className="flex items-center gap-2">
           <GlobeIcon className="size-4 text-muted-foreground" /> Vendor portals
-          (end-to-end tests)
         </CardTitle>
         <CardDescription>
           Accounts the tester signs in to with the Playwright browser to confirm
@@ -1681,7 +2274,7 @@ function PortalSettings() {
           only gets a placeholder name that the browser server replaces when
           typing, and gets MFA codes from the app.
         </CardDescription>
-        <CardAction>
+        <CardAction className="flex items-center gap-3">
           <Button
             variant="outline"
             size="sm"
@@ -1766,14 +2359,13 @@ function PortalSettings() {
                       p.passwordSet ? "Stored; type to replace" : "Not set"
                     }
                     onChange={(e) => setPortal(i, { password: e.target.value })}
+                    onBlur={() => flushSecret(p.password)}
                   />
                   {p.passwordSet && (
                     <Button
                       variant="ghost"
                       size="sm"
-                      onClick={() =>
-                        void submit(portals, { id: p.id, field: "password" })
-                      }
+                      onClick={() => clearSecret(p.id, "password")}
                     >
                       Clear
                     </Button>
@@ -1794,14 +2386,13 @@ function PortalSettings() {
                     p.totpSet ? "Stored; type to replace" : "Not set"
                   }
                   onChange={(e) => setPortal(i, { totpSecret: e.target.value })}
+                  onBlur={() => flushSecret(p.totpSecret)}
                 />
                 {p.totpSet && (
                   <Button
                     variant="ghost"
                     size="sm"
-                    onClick={() =>
-                      void submit(portals, { id: p.id, field: "totpSecret" })
-                    }
+                    onClick={() => clearSecret(p.id, "totpSecret")}
                   >
                     Clear
                   </Button>
@@ -1848,25 +2439,17 @@ function PortalSettings() {
             </div>
           </div>
         ))}
-        {error && (
+        {clearError && (
           <Alert variant="destructive">
-            <AlertDescription>{error}</AlertDescription>
+            <AlertDescription>{clearError}</AlertDescription>
           </Alert>
         )}
-        {message && (
-          <span className="text-xs text-muted-foreground">{message}</span>
-        )}
-        <div className="flex justify-end">
-          <Button onClick={() => void submit(portals)}>
-            <SaveIcon /> Save vendor portals
-          </Button>
-        </div>
       </CardContent>
     </Card>
   );
 }
 
-interface DeployConfigView {
+export interface DeployConfigView {
   organization: string;
   project: string;
   repository: string;
@@ -1885,9 +2468,54 @@ function DeploySettings() {
   const [c, setC] = useState<DeployConfigView>();
   const [tokens, setTokens] = useState({ stg: "", prd: "" });
   const [webhook, setWebhook] = useState("");
-  const [error, setError] = useState<string>();
-  const [message, setMessage] = useState<string>();
+  const [webhookError, setWebhookError] = useState<string>();
   useEffect(() => setC(loaded.data), [loaded.data]);
+  const send = async (
+    v: DeployConfigView,
+    resetWebhook = false,
+  ): Promise<void> => {
+    const sent = { tokens, webhook };
+    const {
+      argocdToken: _t,
+      teamsWebhook: _w,
+      teamsWebhookDefault: _d,
+      ...rest
+    } = v;
+    const next = await put<DeployConfigView>("/api/deploy/config", {
+      ...rest,
+      ...(sent.tokens.stg || sent.tokens.prd
+        ? {
+            argocdToken: {
+              ...(sent.tokens.stg ? { stg: sent.tokens.stg } : {}),
+              ...(sent.tokens.prd ? { prd: sent.tokens.prd } : {}),
+            },
+          }
+        : {}),
+      ...(resetWebhook
+        ? { teamsWebhook: "" }
+        : sent.webhook
+          ? { teamsWebhook: sent.webhook }
+          : {}),
+    });
+    setC(
+      (cur) =>
+        cur && {
+          ...cur,
+          argocdToken: next.argocdToken,
+          teamsWebhook: next.teamsWebhook,
+        },
+    );
+    setTokens((cur) => ({
+      stg: cur.stg === sent.tokens.stg ? "" : cur.stg,
+      prd: cur.prd === sent.tokens.prd ? "" : cur.prd,
+    }));
+    setWebhook((cur) => (cur === sent.webhook ? "" : cur));
+  };
+  const autosave = useAutoSave(
+    c && { ...c, argocdToken: undefined, teamsWebhook: undefined },
+    () => (c ? send(c) : Promise.resolve()),
+  );
+  useSaveStatusSlot(autosave.state, autosave.message);
   if (!c) {
     return loaded.error ? (
       <Alert variant="destructive">
@@ -1895,37 +2523,9 @@ function DeploySettings() {
       </Alert>
     ) : null;
   }
-  const save = async (resetWebhook = false): Promise<void> => {
-    setError(undefined);
-    try {
-      const {
-        argocdToken: _t,
-        teamsWebhook: _w,
-        teamsWebhookDefault: _d,
-        ...rest
-      } = c;
-      const next = await put<DeployConfigView>("/api/deploy/config", {
-        ...rest,
-        ...(tokens.stg || tokens.prd
-          ? {
-              argocdToken: {
-                ...(tokens.stg ? { stg: tokens.stg } : {}),
-                ...(tokens.prd ? { prd: tokens.prd } : {}),
-              },
-            }
-          : {}),
-        ...(resetWebhook
-          ? { teamsWebhook: "" }
-          : webhook
-            ? { teamsWebhook: webhook }
-            : {}),
-      });
-      setC(next);
-      setTokens({ stg: "", prd: "" });
-      setWebhook("");
-      setMessage("Deployment settings saved.");
-    } catch (e) {
-      setError((e as Error).message);
+  const flushSecret = (typed: string): void => {
+    if (typed) {
+      void autosave.flush();
     }
   };
   const secret = (set: boolean): string =>
@@ -1934,7 +2534,8 @@ function DeploySettings() {
     <Card>
       <CardHeader>
         <CardTitle className="flex items-center gap-2">
-          <RocketIcon className="size-4 text-muted-foreground" /> Deployments
+          <RocketIcon className="size-4 text-muted-foreground" /> Release
+          pipelines
         </CardTitle>
         <CardDescription>
           Releases go through the {c.repository} pipelines {c.stgPipelineId}{" "}
@@ -1969,6 +2570,7 @@ function DeploySettings() {
                   onChange={(e) =>
                     setTokens({ ...tokens, [env]: e.target.value })
                   }
+                  onBlur={() => flushSecret(tokens[env])}
                 />
               </Field>
               <Field label={`Datadog env tag (${env})`}>
@@ -2011,33 +2613,33 @@ function DeploySettings() {
                   : "Default webhook"
               }
               onChange={(e) => setWebhook(e.target.value)}
+              onBlur={() => flushSecret(webhook)}
             />
             {c.teamsWebhook && (
-              <Button variant="outline" onClick={() => void save(true)}>
+              <Button
+                variant="outline"
+                onClick={() =>
+                  void send(c, true).catch((e: Error) =>
+                    setWebhookError(e.message),
+                  )
+                }
+              >
                 Use default
               </Button>
             )}
           </div>
         </Field>
-        {error && (
+        {webhookError && (
           <Alert variant="destructive">
-            <AlertDescription>{error}</AlertDescription>
+            <AlertDescription>{webhookError}</AlertDescription>
           </Alert>
         )}
-        {message && (
-          <span className="text-xs text-muted-foreground">{message}</span>
-        )}
-        <div className="flex justify-end">
-          <Button onClick={() => void save()}>
-            <SaveIcon /> Save deployment settings
-          </Button>
-        </div>
       </CardContent>
     </Card>
   );
 }
 
-interface LibraryFile {
+export interface LibraryFile {
   path: string;
   kind: "agent" | "skill";
   name: string;
@@ -2174,7 +2776,9 @@ export function LibraryPage() {
             <Button
               variant="outline"
               disabled={!list.data?.length}
-              onClick={() => (window.location.href = "/api/library/export")}
+              onClick={() =>
+                void download("/api/library/export", "agents-and-skills.json")
+              }
               title="Download every agent and skill as one JSON file"
             >
               <DownloadIcon /> Export all
@@ -2253,7 +2857,10 @@ export function LibraryPage() {
                   disabled={!list.data?.some((f) => f.path === path)}
                   title="Download this file as an importable JSON export"
                   onClick={() =>
-                    (window.location.href = `/api/library/export?paths=${encodeURIComponent(path)}`)
+                    void download(
+                      `/api/library/export?paths=${encodeURIComponent(path)}`,
+                      `${path.split("/").pop() ?? "export"}.json`,
+                    )
                   }
                 >
                   <DownloadIcon /> Export
@@ -2301,7 +2908,7 @@ export function LibraryPage() {
   );
 }
 
-interface AuditRow {
+export interface AuditRow {
   id: number;
   ts: number;
   server: string;

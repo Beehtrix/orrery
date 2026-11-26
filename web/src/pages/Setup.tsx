@@ -8,7 +8,7 @@ import {
   SparklesIcon,
 } from "lucide-react";
 import { useState } from "react";
-import { Field, PageHeader } from "@/components/layout";
+import { Field } from "@/components/layout";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import {
@@ -167,7 +167,7 @@ export function SetupPage({
             <CardDescription>
               Sign in once, like in VS Code. The app reuses these identities for
               the agents and every MCP server. You can skip any of them and come
-              back later (Sign-ins page).
+              back later in Settings &gt; Accounts.
             </CardDescription>
           </CardHeader>
           <CardContent>
@@ -215,7 +215,7 @@ export function SetupPage({
             </CardDescription>
           </CardHeader>
           <CardContent>
-            <SettingsForm sections={["ado", "repos", "git"]} />
+            <SettingsForm sections={["ado", "repos", "git", "agents"]} />
           </CardContent>
           <CardFooter className="justify-between gap-2">
             <Button variant="outline" onClick={() => setStep(2)}>
@@ -304,18 +304,6 @@ export function LoginPage({ onLoggedIn }: { onLoggedIn: () => void }) {
           </Button>
         </CardContent>
       </Card>
-    </div>
-  );
-}
-
-export function SignInsPage() {
-  return (
-    <div className="page">
-      <PageHeader
-        title="Sign-ins"
-        description="The identities the app uses for agents and MCP servers. MCP servers that need their own browser sign-in (Atlassian, ...) are signed in from the MCP Servers page."
-      />
-      <SignIns />
     </div>
   );
 }

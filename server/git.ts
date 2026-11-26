@@ -148,6 +148,13 @@ export function repoPath(repo: RepoConfig): string {
   return path.join(paths.repos, slug(repo.name));
 }
 
+/** Why the repository cannot be read with the app's sign-ins (git ls-remote), or undefined when it can. */
+export async function repoReadError(url: string): Promise<string | undefined> {
+  const r = await execText('git', ['ls-remote', '--heads', url], { timeoutMs: 30_000, env: { ...process.env, GIT_TERMINAL_PROMPT: '0', GCM_INTERACTIVE: 'never' } });
+
+  return r.code === 0 ? undefined : (r.stderr || r.stdout || 'git ls-remote failed').trim().split('\n').slice(-2).join(' ').slice(0, 300);
+}
+
 /** Clones the repo on first use, then fetches so origin/* is current. */
 export async function ensureRepo(repo: RepoConfig): Promise<string> {
   const dir = repoPath(repo);

@@ -15,6 +15,8 @@ describe('permission policy', () => {
     expect(decide(ctx, { kind: 'execute', rawInput: { command: 'git push origin AB#1' }, paths: [] }).decision).toBe('allow');
     expect(decide(ctx, { kind: 'execute', rawInput: { command: 'git push --force origin AB#1' }, paths: [] }).decision).toBe('ask');
     expect(decide({ ...ctx, noPush: true }, { kind: 'execute', rawInput: { command: 'git push origin AB#1' }, paths: [] }).decision).toBe('deny');
+    expect(decide({ ...ctx, branch: undefined }, { kind: 'execute', rawInput: { command: 'git push origin main' }, paths: [] }).decision).toBe('ask');
+    expect(decide({ ...ctx, branch: undefined, level: 'autonomous' }, { kind: 'execute', rawInput: { command: 'git push origin main' }, paths: [] }).decision).toBe('deny');
   });
 
   it('asks before destructive commands', () => {

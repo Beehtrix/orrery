@@ -2,14 +2,16 @@ import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs';
 import path from 'node:path';
 import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
 import { taskActions, withTaskActions } from './trackers/taskActions.js';
-import { TRACKER_LABELS, jiraEmail, normalizeArea, trackerFor, trackerTokenKey } from './trackers/index.js';
+import { TRACKER_LABELS, jiraEmail, normalizeArea, searchPeople, searchWorkItems, trackerFor, trackerTokenKey } from './trackers/index.js';
 import { TRACKER_KINDS, type TrackerKind } from './trackers/types.js';
+import { AdoRestClient } from './trackers/azure-devops/rest.js';
+import { isOpenState, refOf } from './trackers/common.js';
 import { createSession, destroySession, isAuthenticated, passphraseSet, setPassphrase, verifyPassphrase } from './auth.js';
 import { AUTOMATION_TEMPLATES, type Automation, scheduler } from './automations.js';
 import { config } from './config.js';
 import { all } from './db.js';
-import { releases } from './deploy/releases.js';
-import { chooseModel, engineModels, lastModels } from './engine/models.js';
+import { deployTaskEnv, deployTaskTitle, findDeployTask, releases } from './deploy/releases.js';
+import { chooseEffort, chooseModel, effortAfterSwitch, engineModels, lastModels } from './engine/models.js';
 import { ACP_AGENTS, acpApiKeySecret } from './engine/agents.js';
 import { API_PRESETS, apiKeySecret } from './engine/openai.js';
 import { codingAgent, engineSettings, isAcpEngine, listEngines, parseEngineId } from './engine/registry.js';
@@ -30,9 +32,9 @@ import { type ImageInput, permissionLevel, runs } from './runs/manager.js';
 import { browserFrame, IMAGE_TYPES, listBrowserFrames, readConsole, runImage } from './runs/live.js';
 import { PERMISSION_LEVELS, type PermissionLevel } from './runs/permission.js';
 import type { TestEnvironment } from './runs/prompts.js';
-import type { ImplementMode } from './runs/run.js';
+import type { ImplementMode, RunMeta } from './runs/run.js';
 import { type AcpAgentId, type ApiConnection, type TrackerArea, type EngineSettings, type RepoConfig, defaults, secrets, settings } from './settings.js';
-import type { FieldUpdate } from './trackers/types.js';
+import type { FieldUpdate, WorkItem } from './trackers/types.js';
 import {
   type ConsoleKind,
   type AwsSignIn,
@@ -49,6 +51,7 @@ import {
 } from './signin/signin.js';
 import { usageThisMonth } from './usage.js';
 import { errorMessage, slug } from './util.js';
+import { normalizeRepo, signOffList, str, validateArea, validEngineSettings, validateServer } from './validate.js';
 
 class HttpError extends Error {
   constructor(
@@ -62,16 +65,6 @@ class HttpError extends Error {
 const body = <T>(req: FastifyRequest): T => (req.body ?? {}) as T;
 const param = (req: FastifyRequest, name: string): string => (req.params as Record<string, string>)[name];
 const query = (req: FastifyRequest): Record<string, string | undefined> => req.query as Record<string, string | undefined>;
-
-function str(value: unknown, name: string, max = 10_000): string {
-  if (typeof value !== 'string' || !value.trim()) {
-    throw new HttpError(400, `${name} is required`);
-  }
-  if (value.length > max) {
-    throw new HttpError(400, `${name} is too long`);
-  }
-  return value;
-}
 
 const MAX_IMAGES = 5;
 const MAX_IMAGE_BASE64 = 7_000_000;
@@ -100,53 +93,6 @@ function messageText(value: unknown, name: string, withImages: boolean): string 
   return withImages && (value === undefined || value === '') ? '' : str(value, name, 50_000);
 }
 
-const NAME_RE = /^[a-z0-9][a-z0-9_-]{0,47}$/;
-
-function validateServer(input: McpServerConfig): McpServerConfig {
-  if (!NAME_RE.test(input.name ?? '')) {
-    throw new HttpError(400, 'Name must be lowercase letters, digits, - or _ (max 48).');
-  }
-  if (!['stdio', 'http', 'sse'].includes(input.transport)) {
-    throw new HttpError(400, 'Transport must be stdio, http or sse.');
-  }
-  if (input.transport === 'stdio' && !input.command?.trim()) {
-    throw new HttpError(400, 'Command is required for stdio servers.');
-  }
-  if (input.transport !== 'stdio') {
-    try {
-      const u = new URL(input.url ?? '');
-      if (!['http:', 'https:'].includes(u.protocol)) {
-        throw new Error();
-      }
-    } catch {
-      throw new HttpError(400, 'A valid http(s) URL is required for remote servers.');
-    }
-  }
-  const rec = (r: unknown): Record<string, string> =>
-    Object.fromEntries(Object.entries((r ?? {}) as Record<string, unknown>).filter(([k]) => k.trim()).map(([k, v]) => [k.trim(), String(v ?? '')]));
-  return {
-    name: input.name,
-    title: input.title,
-    description: input.description,
-    catalogId: input.catalogId,
-    transport: input.transport,
-    command: input.transport === 'stdio' ? input.command?.trim() : undefined,
-    args: input.transport === 'stdio' ? (input.args ?? []).map(String) : undefined,
-    cwd: input.cwd || undefined,
-    url: input.transport !== 'stdio' ? input.url?.trim() : undefined,
-    env: rec(input.env),
-    headers: rec(input.headers),
-    envTag: ['none', 'local', 'dev', 'stg', 'prd'].includes(input.envTag) ? input.envTag : 'none',
-    readOnly: !!input.readOnly,
-    toolAllow: (input.toolAllow ?? []).map(String),
-    toolDeny: (input.toolDeny ?? []).map(String),
-    oauth: !!input.oauth,
-    useGithubAuth: !!input.useGithubAuth,
-    enabled: input.enabled !== false,
-    timeoutSec: input.timeoutSec ? Number(input.timeoutSec) : undefined,
-  };
-}
-
 function area(name: string | undefined): TrackerArea {
   const areas = settings.get<TrackerArea[]>('tracker.areas', defaults.areas).map(normalizeArea);
   const chosen = areas.find((a) => a.name === name) ?? areas.find((a) => a.name === settings.get<string>('tracker.activeArea', '')) ?? areas[0];
@@ -157,46 +103,6 @@ function area(name: string | undefined): TrackerArea {
 }
 
 /** Engine settings from the UI: known agents, well-formed API connections, a default that exists. */
-function validEngineSettings(e: EngineSettings): EngineSettings {
-  const apis: ApiConnection[] = (Array.isArray(e.apis) ? e.apis : []).map((c) => {
-    const id = str(c.id, 'connection id', 40);
-    if (!/^[a-z0-9][a-z0-9-]*$/.test(id)) {
-      throw new HttpError(400, 'Connection ids use lowercase letters, digits and dashes.');
-    }
-    if (!(c.preset in API_PRESETS)) {
-      throw new HttpError(400, `Unknown preset ${String(c.preset).slice(0, 40)}`);
-    }
-    const endpoint = str(c.endpoint, 'endpoint', 500);
-    if (!/^https?:\/\//i.test(endpoint)) {
-      throw new HttpError(400, 'Endpoints must be http(s) URLs.');
-    }
-    return { id, name: str(c.name, 'connection name', 100), preset: c.preset, endpoint, model: String(c.model ?? '').slice(0, 200), authHeader: ['bearer', 'api-key', 'none'].includes(c.authHeader) ? c.authHeader : 'bearer' };
-  });
-  if (new Set(apis.map((c) => c.id)).size !== apis.length) {
-    throw new HttpError(400, 'Connection ids must be unique.');
-  }
-  const acp: EngineSettings['acp'] = {};
-  for (const [id, a] of Object.entries(e.acp ?? {})) {
-    if (!(id in ACP_AGENTS) || !a) {
-      continue;
-    }
-    acp[id as AcpAgentId] = {
-      enabled: Boolean(a.enabled),
-      command: a.command ? String(a.command).slice(0, 300) : undefined,
-      args: Array.isArray(a.args) ? a.args.map(String).slice(0, 30) : undefined,
-      model: a.model ? String(a.model).slice(0, 200) : undefined,
-    };
-  }
-  const known = ['copilot', ...Object.entries(acp).filter(([, a]) => a?.enabled).map(([id]) => id), ...apis.map((c) => `api:${c.id}`)];
-  if (!known.includes(e.default)) {
-    throw new HttpError(400, 'The default engine must be Copilot, an enabled agent or an API connection.');
-  }
-
-  const coder = e.coder && (e.coder === 'copilot' || acp[e.coder]?.enabled) ? e.coder : undefined;
-
-  return { default: e.default, coder, copilotModel: e.copilotModel || undefined, acp, apis };
-}
-
 function importFiles(): string[] {
   try {
     return existsSync(config.importDir)
@@ -250,6 +156,31 @@ function reconnectAfterSignIn(kind: 'windows' | 'github' | 'all' = 'all'): void 
 
 const workItemCache = new Map<string, { at: number; data: unknown }>();
 const burndownCache = new Map<string, { at: number; data: unknown }>();
+
+const hitOf = (w: Pick<WorkItem, 'id' | 'title' | 'type' | 'state'> & { key?: string; url?: string }): { id: number; key?: string; title: string; type: string; state: string; url?: string } => ({
+  id: w.id,
+  key: w.key,
+  title: w.title,
+  type: w.type,
+  state: w.state,
+  url: w.url,
+});
+
+/** The user story or bug a work item belongs to: itself, or a task's parent. */
+async function taskParent(a: TrackerArea, id: number): Promise<WorkItem> {
+  const wi = await runs.workItem(a, id);
+  if (!wi) {
+    throw new HttpError(404, 'Work item not found');
+  }
+  if (wi.type.toLowerCase() !== 'task') {
+    return wi;
+  }
+  const parent = wi.parentId ? await runs.workItem(a, wi.parentId) : undefined;
+  if (!parent) {
+    throw new HttpError(400, `${refOf(wi)} has no user story or bug above it`);
+  }
+  return parent;
+}
 
 function settingsView(): Record<string, unknown> {
   const engine = engineSettings();
@@ -621,13 +552,16 @@ export function registerRoutes(app: FastifyInstance): void {
   });
 
   app.post('/api/chat', { bodyLimit: WITH_IMAGES_LIMIT }, async (req) => {
-    const b = body<{ message: string; images?: unknown; servers?: string[]; environment?: string; engine?: EngineId; model?: string }>(req);
+    const b = body<{ message: string; images?: unknown; servers?: string[]; environment?: string; engine?: EngineId; model?: string; effort?: string }>(req);
     const pasted = images(b.images);
     let engine: EngineId | undefined;
     let model: string | undefined;
+    let effort: string | undefined;
     try {
       engine = parseEngineId(b.engine);
-      model = chooseModel('chat', b.model, engine ?? engineSettings().default);
+      const chosen = engine ?? engineSettings().default;
+      model = chooseModel('chat', b.model, chosen);
+      effort = isAcpEngine(chosen) ? chooseEffort(model, b.effort, chosen) : undefined;
     } catch (e) {
       throw new HttpError(400, errorMessage(e));
     }
@@ -638,6 +572,7 @@ export function registerRoutes(app: FastifyInstance): void {
       environment: ['dev', 'stg', 'prd', 'local'].includes(b.environment ?? '') ? b.environment : undefined,
       engine,
       model,
+      effort,
     });
     return run.snapshot();
   });
@@ -673,6 +608,67 @@ export function registerRoutes(app: FastifyInstance): void {
     const b = body<{ text: string; images?: unknown }>(req);
     const pasted = images(b.images);
     void runs.send(run, messageText(b.text, 'text', pasted.length > 0), pasted);
+    return run.snapshot();
+  });
+
+  app.post('/api/runs/:id/restore', async (req) => {
+    const run = runs.get(param(req, 'id'));
+    if (!run) {
+      throw new HttpError(404, 'Run not found');
+    }
+    try {
+      runs.restore(run, Number(body<{ ts?: unknown }>(req).ts));
+    } catch (e) {
+      throw new HttpError(400, errorMessage(e));
+    }
+    return { snapshot: run.snapshot(), transcript: run.transcript };
+  });
+
+  app.post('/api/runs/:id/fork', async (req) => {
+    const run = runs.get(param(req, 'id'));
+    if (!run) {
+      throw new HttpError(404, 'Run not found');
+    }
+    try {
+      return runs.fork(run, Number(body<{ ts?: unknown }>(req).ts)).snapshot();
+    } catch (e) {
+      throw new HttpError(400, errorMessage(e));
+    }
+  });
+
+  /** Model, reasoning effort, MCP servers and environment of a chat, from its next message on. */
+  app.post('/api/runs/:id/settings', async (req) => {
+    const run = runs.get(param(req, 'id'));
+    if (!run) {
+      throw new HttpError(404, 'Run not found');
+    }
+    const b = body<{ model?: unknown; effort?: unknown; servers?: unknown; environment?: unknown }>(req);
+    const change: Partial<Pick<RunMeta, 'model' | 'effort' | 'servers' | 'environment'>> = {};
+    try {
+      const engine = run.meta.engine ?? engineSettings().default;
+      if ((b.model !== undefined || b.effort !== undefined) && !isAcpEngine(engine)) {
+        throw new Error('Only agent chats can change their model here');
+      }
+      if (b.model !== undefined) {
+        change.model = chooseModel('chat', b.model, engine);
+        change.effort = effortAfterSwitch(change.model, run.meta.effort, engine);
+      }
+      if (b.effort !== undefined) {
+        change.effort = chooseEffort('model' in change ? change.model : run.meta.model, b.effort, engine);
+      }
+      if (b.servers !== undefined) {
+        if (!Array.isArray(b.servers)) {
+          throw new Error('servers must be a list of MCP server names');
+        }
+        change.servers = [...new Set(b.servers.filter((s): s is string => typeof s === 'string' && !!upstream.config(s)))];
+      }
+      if (b.environment !== undefined) {
+        change.environment = typeof b.environment === 'string' && ['dev', 'stg', 'prd', 'local'].includes(b.environment) ? b.environment : undefined;
+      }
+      runs.configureChat(run, change);
+    } catch (e) {
+      throw new HttpError(400, errorMessage(e));
+    }
     return run.snapshot();
   });
 
@@ -714,7 +710,7 @@ export function registerRoutes(app: FastifyInstance): void {
           }
           return (await runs.startImplement(a, m.workItemId, repo, m.implementMode)).snapshot();
         case 'subtask':
-          return (await runs.startSubtask(a, m.workItemId, m.auto)).snapshot();
+          return (await runs.startSubtask(a, m.workItemId, m.auto, m.instructions)).snapshot();
         default:
           throw new Error(`A ${run.kind} run cannot be restarted from here`);
       }
@@ -832,6 +828,133 @@ export function registerRoutes(app: FastifyInstance): void {
 
   app.get('/api/workitems/members', async (req) => runs.teamMembers(area(query(req).area)));
 
+  // Open "Deploy to <env>" tasks of the current sprint: the work items waiting for this release.
+  app.get('/api/workitems/deploy-suggestions', async (req) => {
+    const env = query(req).env;
+    if (env !== 'stg' && env !== 'prd') {
+      throw new HttpError(400, 'env must be stg or prd');
+    }
+    try {
+      const { items } = await runs.loadWorkItems(area(query(req).area), 'sprint');
+      const byId = new Map(items.map((w) => [w.id, w]));
+      return {
+        items: items
+          .filter((w) => w.type.toLowerCase() === 'task' && isOpenState(w.state) && deployTaskEnv(w.title) === env)
+          .map((w) => ({ id: w.id, key: w.key, title: w.title, type: w.type, state: w.state, parentId: w.parentId, parentTitle: w.parentId ? byId.get(w.parentId)?.title : undefined })),
+      };
+    } catch (e) {
+      throw new HttpError(502, errorMessage(e));
+    }
+  });
+
+  // The story behind a picked work item and its "Deploy to <env>" task, so the New deployment dialog can offer it or create it.
+  app.get('/api/workitems/:id/deploy-task', async (req) => {
+    const q = query(req);
+    if (q.env !== 'stg' && q.env !== 'prd') {
+      throw new HttpError(400, 'env must be stg or prd');
+    }
+    const a = area(q.area);
+    try {
+      const parent = await taskParent(a, Number(param(req, 'id')));
+      const existing = findDeployTask(
+        (await runs.workItemChildren(a, parent.id)).filter((w) => w.type.toLowerCase() === 'task'),
+        q.env,
+      );
+      return { parent: hitOf(parent), existing: existing && { ...hitOf(existing), parentId: parent.id, parentTitle: parent.title }, title: deployTaskTitle(q.env) };
+    } catch (e) {
+      throw e instanceof HttpError ? e : new HttpError(502, errorMessage(e));
+    }
+  });
+
+  // A task under a user story or bug, in its area and sprint, assigned to you by default.
+  app.post('/api/workitems/:id/tasks', async (req) => {
+    const b = body<{ area?: string; title: string; assignToMe?: boolean }>(req);
+    const title = str(b.title, 'title', 255).trim();
+    if (!title) {
+      throw new HttpError(400, 'title is required');
+    }
+    const a = area(b.area);
+    try {
+      const parent = await runs.workItem(a, Number(param(req, 'id')));
+      if (!parent) {
+        throw new HttpError(404, 'Work item not found');
+      }
+      if (parent.type.toLowerCase() === 'task') {
+        throw new HttpError(400, 'A task goes under a user story or bug, not under another task');
+      }
+      const me = b.assignToMe === false ? undefined : (await runs.teamMembers(a)).me;
+      const id = await runs.createChildTask(a, parent, title, undefined, me?.email ? { assignee: me.email } : {});
+      releases.invalidate([parent.id]);
+      [...workItemCache.keys()].filter((k) => k.startsWith(`${a.name}|`)).forEach((k) => workItemCache.delete(k));
+      const created = await runs.workItem(a, id).catch(() => undefined);
+      return { ...hitOf(created ?? { id, title, type: 'Task', state: 'New' }), parentId: parent.id, parentTitle: parent.title };
+    } catch (e) {
+      throw e instanceof HttpError ? e : new HttpError(502, errorMessage(e));
+    }
+  });
+
+  app.get('/api/workitems/search', async (req) => {
+    const text = (query(req).q ?? '').trim().slice(0, 200);
+    if (!text) {
+      return { items: [] };
+    }
+    try {
+      const found = await searchWorkItems(area(query(req).area), text);
+      return { items: found.map((w) => ({ id: w.id, key: w.key, title: w.title, type: w.type, state: w.state, parentId: w.parentId })) };
+    } catch (e) {
+      throw new HttpError(502, errorMessage(e));
+    }
+  });
+
+  // Choices for the area settings, read with the user's Azure DevOps sign-in.
+  const adoOptions = async <T>(req: FastifyRequest, need: ('organization' | 'project' | 'team')[], read: (c: AdoRestClient) => Promise<T>): Promise<T> => {
+    const q = query(req);
+    const scope = { organization: '', project: '', team: '' };
+    for (const key of need) {
+      scope[key] = str(q[key], key, 200);
+    }
+    try {
+      return await read(new AdoRestClient({ ...scope, name: '', provider: 'azure-devops', areaPath: '', workItemTypes: [], stateAfterPullRequest: '' }));
+    } catch (e) {
+      throw new HttpError(502, errorMessage(e));
+    }
+  };
+  app.get('/api/ado/organizations', async (req) => adoOptions(req, [], (c) => c.organizations()));
+  app.get('/api/ado/projects', async (req) => adoOptions(req, ['organization'], (c) => c.projects()));
+  app.get('/api/ado/teams', async (req) => adoOptions(req, ['organization', 'project'], (c) => c.teams()));
+  app.get('/api/ado/team-options', async (req) => adoOptions(req, ['organization', 'project', 'team'], (c) => c.teamOptions()));
+
+  app.get('/api/people', async (req) => {
+    const text = (query(req).q ?? '').trim();
+    if (text.length < 2) {
+      return { people: [] };
+    }
+    try {
+      const { organization, provider } = query(req);
+      // Boards not saved yet are searched by their organization.
+      const target = organization
+        ? normalizeArea({ name: '', provider: (provider as TrackerKind) ?? 'azure-devops', organization: str(organization, 'organization', 200), project: query(req).project ?? '', team: '', areaPath: '', workItemTypes: [], stateAfterPullRequest: '' })
+        : area(query(req).area);
+      return { people: await searchPeople(target, text.slice(0, 100)) };
+    } catch (e) {
+      throw new HttpError(502, errorMessage(e));
+    }
+  });
+
+  app.put('/api/areas/:name/sign-off', async (req) => {
+    const name = param(req, 'name');
+    const areas = settings.get<TrackerArea[]>('tracker.areas', defaults.areas);
+    if (!areas.some((a) => a.name === name)) {
+      throw new HttpError(404, `Area ${name} not found`);
+    }
+    const signOff = signOffList(body<{ signOff?: unknown }>(req).signOff);
+    settings.set(
+      'tracker.areas',
+      areas.map((a) => (a.name === name ? { ...a, signOff } : a)),
+    );
+    return { signOff };
+  });
+
   app.post('/api/workitems/:id/implement', async (req) => {
     const b = body<{ area?: string; repo: string; mode?: ImplementMode; model?: string }>(req);
     const repo = settings.get<RepoConfig[]>('repos', defaults.repos).find((r) => r.name === b.repo);
@@ -859,7 +982,10 @@ export function registerRoutes(app: FastifyInstance): void {
     }
   });
 
-  app.post('/api/workitems/:id/subtask', async (req) => (await runs.startSubtask(area(body<{ area?: string }>(req).area), Number(param(req, 'id')))).snapshot());
+  app.post('/api/workitems/:id/subtask', async (req) => {
+    const b = body<{ area?: string; instructions?: string }>(req);
+    return (await runs.startSubtask(area(b.area), Number(param(req, 'id')), false, b.instructions)).snapshot();
+  });
 
   app.post('/api/workitems/sprint-estimate', async (req) => {
     const b = body<{ area?: string; iteration?: string }>(req);
@@ -1025,25 +1151,7 @@ export function registerRoutes(app: FastifyInstance): void {
       settings.set('tracker.jira.email', String(b.jiraEmail).trim().slice(0, 200));
     }
     if (b.areas) {
-      settings.set(
-        'tracker.areas',
-        b.areas.map((a) => {
-          const provider = a.provider ?? 'azure-devops';
-          if (!TRACKER_KINDS.includes(provider)) {
-            throw new HttpError(400, `Unknown tracker ${String(provider).slice(0, 40)}`);
-          }
-          return {
-            name: str(a.name, 'board name', 100),
-            provider,
-            organization: provider === 'linear' ? (a.organization ?? '') : str(a.organization, 'organization', 200),
-            project: str(a.project, 'project', 200),
-            team: a.team ?? '',
-            areaPath: a.areaPath ?? '',
-            workItemTypes: (a.workItemTypes ?? []).map(String).filter(Boolean),
-            stateAfterPullRequest: a.stateAfterPullRequest || (provider === 'azure-devops' ? 'Resolved' : ''),
-          };
-        }),
-      );
+      settings.set('tracker.areas', b.areas.map(validateArea));
     }
     if (b.activeArea !== undefined) {
       settings.set('tracker.activeArea', b.activeArea);
@@ -1052,16 +1160,7 @@ export function registerRoutes(app: FastifyInstance): void {
       settings.set('tracker.server', b.trackerServer || null);
     }
     if (b.repos) {
-      settings.set(
-        'repos',
-        b.repos.map((r) => {
-          const url = str(r.url, 'repository URL', 500);
-          if (!/^https:\/\//i.test(url)) {
-            throw new HttpError(400, 'Repository URLs must use https');
-          }
-          return { name: str(r.name, 'repository name', 100), url };
-        }),
-      );
+      settings.set('repos', b.repos.map(normalizeRepo));
     }
     if (b.git) {
       settings.set('git', { userName: b.git.userName ?? '', userEmail: b.git.userEmail ?? '' });
@@ -1093,12 +1192,16 @@ export function registerRoutes(app: FastifyInstance): void {
     if (!Array.isArray(b.portals)) {
       throw new HttpError(400, 'portals is required');
     }
+    const before = portalsView().map((p) => p.id).join();
     try {
       savePortals(b.portals);
     } catch (e) {
       throw new HttpError(400, errorMessage(e));
     }
-    upstream.restartCatalog('playwright');
+    // The browser server reads the portal secrets at start; restarting it interrupts running tests, so only when they changed.
+    if (b.portals.some((p) => p.password !== undefined || p.totpSecret !== undefined) || portalsView().map((p) => p.id).join() !== before) {
+      upstream.restartCatalog('playwright');
+    }
     return portalsView();
   });
 

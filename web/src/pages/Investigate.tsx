@@ -3,17 +3,13 @@ import {
   CircleAlertIcon,
   HistoryIcon,
   MessageSquareIcon,
-  SendIcon,
-  ServerIcon,
 } from "lucide-react";
 import { useEffect, useState } from "react";
-import { EmptyState, Field, PageHeader } from "@/components/layout";
+import { EmptyState, PageHeader } from "@/components/layout";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Badge, type BadgeVariant } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import { Card, CardContent } from "@/components/ui/card";
-import { Checkbox } from "@/components/ui/checkbox";
-import { Label } from "@/components/ui/label";
+import { Card } from "@/components/ui/card";
 import { NativeSelect } from "@/components/ui/native-select";
 import {
   Table,
@@ -23,24 +19,19 @@ import {
   TableHeader,
   TableRow,
 } from "@/components/ui/table";
-import { Textarea } from "@/components/ui/textarea";
-import { cn } from "@/lib/utils";
 import { post, timeAgo, useEvents, useLoad } from "../api";
 import { backTarget } from "../nav";
+import { Composer } from "../components/Composer";
 import {
+  EffortSelect,
   ModelSelect,
   rememberModel,
   useModelChoice,
 } from "../components/ModelSelect";
-import { PastedImageStrip, usePastedImages } from "../components/PastedImages";
+import { usePastedImages } from "../components/PastedImages";
 import { RunPanel, StatusBadge } from "../components/RunPanel";
+import { ServersMenu } from "../components/ServersMenu";
 import type { McpStatus, RunSnapshot, SettingsView } from "../types";
-
-const ENV_VARIANTS: Record<string, BadgeVariant> = {
-  prd: "destructive",
-  stg: "warning",
-  dev: "success",
-};
 
 const PR_VARIANTS: Record<string, BadgeVariant> = {
   merged: "success",
@@ -50,14 +41,6 @@ const PR_VARIANTS: Record<string, BadgeVariant> = {
   draft: "outline",
   open: "warning",
 };
-
-const ENVIRONMENTS = [
-  { value: "", label: "All environments" },
-  { value: "dev", label: "dev" },
-  { value: "stg", label: "stg" },
-  { value: "prd", label: "prd" },
-  { value: "local", label: "local" },
-];
 
 export function InvestigatePage({
   runId,
@@ -77,19 +60,19 @@ export function InvestigatePage({
   );
   const [message, setMessage] = useState("");
   const pasted = usePastedImages();
-  const canSend = !!message.trim() || pasted.images.length > 0;
   const [error, setError] = useState<string>();
   const [busy, setBusy] = useState(false);
 
-  const available = (servers.data ?? []).filter(
-    (s) =>
-      s.enabled &&
-      (!environment || s.envTag === "none" || s.envTag === environment),
-  );
-  useEffect(() => {
-    setSelected(undefined);
-  }, [environment]);
+  const available = (servers.data ?? []).filter((s) => s.enabled);
   const chosen = selected ?? available.map((s) => s.name);
+
+  // The chat agent opens app pages (app_open_page) for the person looking at that chat.
+  useEvents('chat.navigate', (e) => {
+    const d = e.data as { runId?: string; path?: string };
+    if (runId && d.runId === runId && typeof d.path === 'string' && d.path.startsWith('/')) {
+      navigate(d.path);
+    }
+  });
 
   const start = async (): Promise<void> => {
     setBusy(true);
@@ -98,6 +81,9 @@ export function InvestigatePage({
       const model = modelChoice.unavailable
         ? undefined
         : modelChoice.model || undefined;
+      const effort = modelChoice.unavailable
+        ? undefined
+        : modelChoice.effort || undefined;
       const run = await post<RunSnapshot>("/api/chat", {
         message,
         images: pasted.payload(),
@@ -105,6 +91,7 @@ export function InvestigatePage({
         environment: environment || undefined,
         engine: engine || undefined,
         model,
+        effort,
       });
       if (model) {
         rememberModel("chat", model);
@@ -123,41 +110,64 @@ export function InvestigatePage({
     <div className="chat-layout">
       <section className="chat-main">
         {runId ? (
-          <RunPanel id={runId} />
+          <RunPanel
+            id={runId}
+            onOpenRun={(id) => navigate(`/investigate/${id}`)}
+          />
         ) : (
           <div className="new-chat">
-            <PageHeader
-              title="What do you want to ask?"
-              description="Anything that is not about a specific story or bug: a framework question, a fix on your machine, or real data through your MCP servers (databases, logs, wikis, source control, work trackers...). Database servers are read-only."
-            />
-            <Card>
-              <CardContent className="flex flex-col gap-5">
-                <div className="flex flex-wrap gap-4">
-                  <Field label="Environment">
+            <div className="flex flex-1 flex-col items-center justify-center gap-2 overflow-auto px-6 text-center">
+              <h2 className="text-xl font-semibold">
+                What do you want to ask?
+              </h2>
+              <p className="max-w-xl text-sm text-muted-foreground">
+                Anything that is not about a specific story or bug: a framework
+                question, a fix on your machine, or real data through your MCP
+                servers (databases, logs, wikis, source control, work
+                trackers...). Database servers are read-only.
+              </p>
+            </div>
+            {error && (
+              <div className="px-5 pt-3 *:mx-auto *:max-w-4xl">
+                <Alert variant="destructive">
+                  <CircleAlertIcon />
+                  <AlertDescription>{error}</AlertDescription>
+                </Alert>
+              </div>
+            )}
+            <div className="composer">
+              <Composer
+                value={message}
+                onChange={setMessage}
+                pasted={pasted}
+                placeholder="e.g. Why did order 1234 fail in prd yesterday? Check the database and the logs. You can paste screenshots."
+                onSend={() => void start()}
+                sending={busy}
+                minLines={2}
+                autoFocus
+                controls={
+                  <>
+                    <ServersMenu
+                      servers={available}
+                      chosen={chosen}
+                      environment={environment}
+                      onChange={(names, env) => {
+                        setSelected(names);
+                        setEnvironment(env);
+                      }}
+                    />
                     <NativeSelect
-                      className="w-48"
-                      value={environment}
-                      onChange={(e) => setEnvironment(e.target.value)}
-                    >
-                      {ENVIRONMENTS.map((e) => (
-                        <option key={e.value} value={e.value}>
-                          {e.label}
-                        </option>
-                      ))}
-                    </NativeSelect>
-                  </Field>
-                  <Field label="Engine">
-                    <NativeSelect
-                      className="w-56"
+                      variant="ghost"
                       value={engine}
+                      title="Engine"
+                      aria-label="Engine"
                       onChange={(e) => setEngine(e.target.value)}
                     >
                       <option value="">
-                        default (
                         {defaultEngine?.label ??
                           settings.data?.engine.default ??
-                          "copilot"}
-                        )
+                          "copilot"}{" "}
+                        (default)
                       </option>
                       {settings.data?.engines.map((e) => (
                         <option key={e.id} value={e.id}>
@@ -165,86 +175,18 @@ export function InvestigatePage({
                         </option>
                       ))}
                     </NativeSelect>
-                  </Field>
-                  {!modelChoice.unavailable && (
-                    <Field label="Model">
-                      <ModelSelect className="w-80" choice={modelChoice} />
-                    </Field>
-                  )}
-                </div>
-                <Field label="MCP servers">
-                  <div className="flex flex-wrap gap-2">
-                    {available.map((s) => (
-                      <Label
-                        key={s.name}
-                        title={s.error ?? s.state}
-                        className={cn(
-                          "cursor-pointer rounded-full border bg-background px-3 py-1.5 text-xs font-normal hover:bg-accent has-[[data-state=checked]]:border-primary/50 has-[[data-state=checked]]:bg-primary/10",
-                          s.state !== "connected" && "opacity-60",
-                        )}
-                      >
-                        <Checkbox
-                          checked={chosen.includes(s.name)}
-                          onCheckedChange={(v) =>
-                            setSelected(
-                              v === true
-                                ? [...chosen, s.name]
-                                : chosen.filter((n) => n !== s.name),
-                            )
-                          }
-                        />
-                        {s.name}{" "}
-                        <Badge variant={ENV_VARIANTS[s.envTag] ?? "secondary"}>
-                          {s.envTag}
-                        </Badge>
-                      </Label>
-                    ))}
-                    {available.length === 0 && (
-                      <span className="flex items-center gap-2 text-sm text-muted-foreground">
-                        <ServerIcon className="size-4" /> No MCP servers for
-                        this environment yet.
-                      </span>
-                    )}
-                  </div>
-                </Field>
-                <Textarea
-                  rows={5}
-                  value={message}
-                  placeholder="e.g. Why did fulfillment request 1234 fail in prd yesterday? Check the database and Datadog logs. You can paste screenshots."
-                  onChange={(e) => setMessage(e.target.value)}
-                  onPaste={pasted.onPaste}
-                  onKeyDown={(e) => {
-                    if (e.key === "Enter" && !e.shiftKey && canSend) {
-                      e.preventDefault();
-                      void start();
-                    }
-                  }}
-                />
-                <PastedImageStrip
-                  images={pasted.images}
-                  onRemove={pasted.remove}
-                />
-                {pasted.error && (
-                  <span className="text-xs text-destructive">
-                    {pasted.error}
-                  </span>
-                )}
-                {error && (
-                  <Alert variant="destructive">
-                    <CircleAlertIcon />
-                    <AlertDescription>{error}</AlertDescription>
-                  </Alert>
-                )}
-                <div className="flex justify-end">
-                  <Button
-                    disabled={!canSend || busy}
-                    onClick={() => void start()}
-                  >
-                    <SendIcon /> {busy ? "Starting..." : "Ask"}
-                  </Button>
-                </div>
-              </CardContent>
-            </Card>
+                  </>
+                }
+                info={
+                  !modelChoice.unavailable && (
+                    <>
+                      <ModelSelect variant="ghost" choice={modelChoice} />
+                      <EffortSelect variant="ghost" choice={modelChoice} />
+                    </>
+                  )
+                }
+              />
+            </div>
           </div>
         )}
       </section>

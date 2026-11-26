@@ -12,6 +12,7 @@ import {
   ExternalLinkIcon,
   FlaskConicalIcon,
   FolderIcon,
+  GitForkIcon,
   GitPullRequestIcon,
   HistoryIcon,
   ListTreeIcon,
@@ -22,6 +23,7 @@ import {
   PlusIcon,
   RouteIcon,
   SearchIcon,
+  TableIcon,
   Trash2Icon,
   WandSparklesIcon,
   WrenchIcon,
@@ -77,8 +79,7 @@ export interface SessionsPrefs {
 
 export type UpdateSessionsPrefs = (
   patch:
-    | Partial<SessionsPrefs>
-    | ((p: SessionsPrefs) => Partial<SessionsPrefs>),
+    Partial<SessionsPrefs> | ((p: SessionsPrefs) => Partial<SessionsPrefs>),
 ) => void;
 
 const DEFAULT_PREFS: SessionsPrefs = {
@@ -166,8 +167,13 @@ const signature = (r: {
   title: string;
   archived?: boolean;
 }): string => `${r.status}|${r.title}|${!!r.archived}`;
+/** A session and its forks, all the way down. */
+const family = (l: SessionLeaf): SessionLeaf[] => [
+  l,
+  ...(l.forks ?? []).flatMap(family),
+];
 const leaves = (n: SessionNode): SessionLeaf[] => [
-  ...n.runs,
+  ...n.runs.flatMap(family),
   ...n.children.flatMap(leaves),
 ];
 
@@ -178,7 +184,7 @@ function ancestors(
 ): SessionNode[] | undefined {
   for (const n of nodes) {
     const path = [...trail, n];
-    if (n.runs.some((r) => r.id === runId)) {
+    if (n.runs.some((r) => family(r).some((f) => f.id === runId))) {
       return path;
     }
     const hit = ancestors(n.children, runId, path);
@@ -200,7 +206,9 @@ function prune(nodes: SessionNode[], q: string): SessionNode[] {
     }
     const children = prune(n.children, q);
     const runs = n.runs.filter((r) =>
-      `${r.label} ${r.detail ?? ""} ${r.title}`.toLowerCase().includes(q),
+      family(r).some((f) =>
+        `${f.label} ${f.detail ?? ""} ${f.title}`.toLowerCase().includes(q),
+      ),
     );
     return children.length || runs.length ? [{ ...n, children, runs }] : [];
   });
@@ -322,69 +330,85 @@ function LeafRow({
   r,
   depth,
   ctx,
+  fork,
 }: {
   r: SessionLeaf;
   depth: number;
   ctx: TreeCtx;
+  fork?: boolean;
 }) {
   const selected = ctx.selected === r.id;
+  // Archiving a session takes its forks along.
+  const archivable = family(r)
+    .filter((f) => !f.archived && !ACTIVE.includes(f.status))
+    .map((f) => f.id);
   return (
-    <div
-      role="treeitem"
-      aria-selected={selected}
-      tabIndex={0}
-      data-run={r.id}
-      title={r.title}
-      className={cn(
-        "group/row flex h-7 cursor-pointer items-center gap-1.5 rounded-md pr-1 text-sm outline-none hover:bg-accent focus-visible:ring-2 focus-visible:ring-ring/50",
-        selected && "bg-accent font-medium",
-        r.archived && "opacity-60",
-      )}
-      style={{ paddingLeft: depth * INDENT + 24 }}
-      onClick={() => ctx.open(r)}
-      onKeyDown={onActivate(() => ctx.open(r))}
-    >
-      <span className="flex shrink-0 text-muted-foreground [&>svg]:size-3.5">
-        {KIND_ICONS[r.kind]}
-      </span>
-      <span className="min-w-0 flex-1 truncate">
-        {r.label}
-        {r.detail && (
-          <span className="font-normal text-muted-foreground">
-            {" "}
-            · {r.detail}
-          </span>
+    <>
+      <div
+        role="treeitem"
+        aria-selected={selected}
+        tabIndex={0}
+        data-run={r.id}
+        title={r.title}
+        className={cn(
+          "group/row flex h-7 cursor-pointer items-center gap-1.5 rounded-md pr-1 text-sm outline-none hover:bg-accent focus-visible:ring-2 focus-visible:ring-ring/50",
+          selected && "bg-accent font-medium",
+          r.archived && "opacity-60",
         )}
-      </span>
-      <LeafStatus status={r.status} />
-      <span className="shrink-0 text-[11px] tabular-nums text-muted-foreground group-hover/row:hidden group-focus-within/row:hidden">
-        {shortAgo(r.updatedAt)}
-      </span>
-      <span className="hidden shrink-0 items-center group-hover/row:flex group-focus-within/row:flex">
-        {r.archived ? (
-          <>
-            <RowAction
-              label="Unarchive"
-              onClick={() => ctx.archive([r.id], false)}
-            >
-              <ArchiveRestoreIcon />
-            </RowAction>
-            <RowAction label="Delete for good" onClick={() => ctx.remove(r)}>
-              <Trash2Icon />
-            </RowAction>
-          </>
-        ) : (
-          !ACTIVE.includes(r.status) && (
-            <RowAction
-              label="Archive"
-              onClick={() => ctx.archive([r.id], true)}
-            >
-              <ArchiveIcon />
-            </RowAction>
-          )
-        )}
-      </span>
-    </div>
+        style={{ paddingLeft: depth * INDENT + 24 }}
+        onClick={() => ctx.open(r)}
+        onKeyDown={onActivate(() => ctx.open(r))}
+      >
+        <span
+          className="flex shrink-0 text-muted-foreground [&>svg]:size-3.5"
+          title={fork ? "Fork" : undefined}
+        >
+          {fork ? <GitForkIcon /> : KIND_ICONS[r.kind]}
+        </span>
+        <span className="min-w-0 flex-1 truncate">
+          {r.label}
+          {r.detail && (
+            <span className="font-normal text-muted-foreground">
+              {" "}
+              · {r.detail}
+            </span>
+          )}
+        </span>
+        <LeafStatus status={r.status} />
+        <span className="shrink-0 text-[11px] tabular-nums text-muted-foreground group-hover/row:hidden group-focus-within/row:hidden">
+          {shortAgo(r.updatedAt)}
+        </span>
+        <span className="hidden shrink-0 items-center group-hover/row:flex group-focus-within/row:flex">
+          {r.archived ? (
+            <>
+              <RowAction
+                label="Unarchive"
+                onClick={() => ctx.archive([r.id], false)}
+              >
+                <ArchiveRestoreIcon />
+              </RowAction>
+              <RowAction label="Delete for good" onClick={() => ctx.remove(r)}>
+                <Trash2Icon />
+              </RowAction>
+            </>
+          ) : (
+            !ACTIVE.includes(r.status) && (
+              <RowAction
+                label={
+                  archivable.length > 1 ? "Archive with its forks" : "Archive"
+                }
+                onClick={() => ctx.archive(archivable, true)}
+              >
+                <ArchiveIcon />
+              </RowAction>
+            )
+          )}
+        </span>
+      </div>
+      {r.forks?.map((f) => (
+        <LeafRow key={f.id} r={f} depth={depth + 1} ctx={ctx} fork />
+      ))}
+    </>
   );
 }
 
@@ -725,6 +749,12 @@ export function SessionsPanel({
       />
       <div className="flex h-14 shrink-0 items-center gap-0.5 border-b pr-2 pl-4">
         <span className="flex-1 text-sm font-semibold">Sessions</span>
+        <HeaderButton
+          label="All runs, as a table"
+          onClick={() => navigate("/runs")}
+        >
+          <TableIcon />
+        </HeaderButton>
         <HeaderButton
           label={prefs.showArchived ? "Hide archived" : "Show archived"}
           pressed={prefs.showArchived}

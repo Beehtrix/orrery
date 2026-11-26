@@ -18,6 +18,8 @@ export interface AcpSessionOptions {
   extraEnv?: () => Promise<Record<string, string>>;
   /** Model to select through the protocol when the agent offers a model option and none was passed on the command line. */
   model?: string;
+  /** Reasoning effort level, selected through the protocol when the model offers one. */
+  reasoningEffort?: string;
   /** Text put before the first prompt (agent instructions for agents without custom agent files). */
   preamble?: string;
   onEvent: (event: SessionEvent) => void;
@@ -31,6 +33,16 @@ interface AcpIo {
   exited: Promise<never>;
 }
 
+/** The reasoning effort option of a session: its id, the levels the model offers and the one in use. */
+function thoughtLevel(options: acp.SessionConfigOption[] | null | undefined): { id: string; levels: string[]; current: string } | undefined {
+  const option = options?.find((o) => o.category === 'thought_level');
+  if (option?.type !== 'select') {
+    return undefined;
+  }
+  const levels = (option.options as (acp.SessionConfigSelectOption | acp.SessionConfigSelectGroup)[]).flatMap((o) => ('group' in o ? o.options : [o])).map((o) => o.value);
+  return levels.length ? { id: option.id, levels, current: option.currentValue } : undefined;
+}
+
 /** A coding agent process (Copilot CLI, Claude Code, Codex, Gemini CLI, ...) driven over the Agent Client Protocol. */
 export class AcpSession {
   private proc?: ChildProcess;
@@ -40,11 +52,21 @@ export class AcpSession {
   /** Models the CLI offers, as reported when the session starts. */
   availableModels: { modelId: string; name: string; description?: string | null; _meta?: Record<string, unknown> | null }[] = [];
   currentModelId?: string;
+  currentEffort?: string;
+  private configOptions: acp.SessionConfigOption[] = [];
   private acceptsImages = false;
   private preamble?: string;
 
   constructor(private readonly options: AcpSessionOptions) {
     this.preamble = options.preamble;
+  }
+
+  get model(): string | undefined {
+    return this.currentModelId;
+  }
+
+  get effort(): string | undefined {
+    return this.currentEffort;
   }
 
   async start(): Promise<void> {
@@ -62,26 +84,64 @@ export class AcpSession {
     const models = (session as { models?: { availableModels?: AcpSession['availableModels']; currentModelId?: string } | null }).models;
     this.availableModels = models?.availableModels ?? [];
     this.currentModelId = models?.currentModelId;
-    await this.selectModel(session as { configOptions?: unknown });
+    this.configOptions = session.configOptions ?? [];
+    await this.selectModel();
+    if (this.options.reasoningEffort) {
+      await this.configure({ effort: this.options.reasoningEffort }).catch((e: unknown) =>
+        this.options.onLog?.(`Could not set the reasoning effort ${this.options.reasoningEffort}: ${e instanceof Error ? e.message : String(e)}`),
+      );
+    }
+    this.currentEffort = thoughtLevel(this.configOptions)?.current;
   }
 
   /** Agents that offer a model as a session config option get the requested model through the protocol. */
-  private async selectModel(session: { configOptions?: unknown }): Promise<void> {
+  private async selectModel(): Promise<void> {
     const wanted = this.options.model;
     if (!wanted || !this.connection || !this.sessionId || wanted === this.currentModelId) {
       return;
     }
-    const options = Array.isArray(session.configOptions) ? (session.configOptions as { id?: string; category?: string; options?: unknown }[]) : [];
-    const option = options.find((o) => o.category === 'model' || o.id === 'model');
+    const option = this.configOptions.find((o) => o.category === 'model' || o.id === 'model');
     if (!option?.id) {
       return;
     }
     try {
-      await this.connection.setSessionConfigOption({ sessionId: this.sessionId, configId: option.id, value: wanted } as acp.SetSessionConfigOptionRequest);
+      await this.setOption(option.id, wanted);
       this.currentModelId = wanted;
     } catch (e) {
       this.options.onLog?.(`Could not select model ${wanted}: ${e instanceof Error ? e.message : String(e)}`);
     }
+  }
+
+  /** Switches the session to a model and returns its reasoning effort levels and default, if it has any. */
+  async effortsFor(model: string): Promise<{ levels: string[]; current: string } | undefined> {
+    await this.setOption(this.optionId('model'), model);
+    return thoughtLevel(this.configOptions);
+  }
+
+  /** Changes the model or reasoning effort for the next prompts, keeping the conversation. */
+  async configure(change: { model?: string; effort?: string }): Promise<boolean> {
+    if (change.model && change.model !== this.currentModelId) {
+      await this.setOption(this.optionId('model'), change.model);
+      this.currentModelId = change.model;
+    }
+    const effort = thoughtLevel(this.configOptions);
+    if (change.effort && effort?.levels.includes(change.effort) && change.effort !== effort.current) {
+      await this.setOption(effort.id, change.effort);
+    }
+    this.currentEffort = thoughtLevel(this.configOptions)?.current;
+    return true;
+  }
+
+  private optionId(category: string): string {
+    return this.configOptions.find((o) => o.category === category)?.id ?? category;
+  }
+
+  private async setOption(configId: string, value: string): Promise<void> {
+    if (!this.connection || !this.sessionId) {
+      throw new Error(this.exitError ?? 'ACP session not started');
+    }
+    const res = await this.connection.setSessionConfigOption({ sessionId: this.sessionId, configId, value });
+    this.configOptions = res.configOptions ?? this.configOptions;
   }
 
   async prompt(text: string, images: PromptImage[] = []): Promise<string> {

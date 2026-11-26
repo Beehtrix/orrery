@@ -46,9 +46,34 @@ function withTimeout<T>(p: Promise<T>, ms: number, what: string): Promise<T> {
   ]);
 }
 
+/** The sign-in a server needs and the app does not have, as a message; undefined when nothing is missing. */
+export function signInProblem(cfg: McpServerConfig): string | undefined {
+  if (cfg.useGithubAuth && !githubToken() && !Object.keys(cfg.headers).some((h) => h.toLowerCase() === 'authorization')) {
+    return 'Sign in with GitHub in Settings > Accounts';
+  }
+  if (cfg.catalogId === 'mssql' && ['windows', 'ntlm', 'kerberos'].includes((cfg.env.MSSQL_AUTH ?? 'windows').toLowerCase()) && !windowsIdentity()?.password) {
+    return 'Sign in with your Windows account in Settings > Accounts';
+  }
+  return undefined;
+}
+
 /** Owns one MCP client connection per configured server and enforces the server policy on every call. */
 export class UpstreamManager {
   private readonly entries = new Map<string, Entry>();
+
+  /** Connects to a server that is not saved, lists its tools and disconnects; throws when it cannot connect. */
+  async probe(cfg: McpServerConfig, timeoutMs: number): Promise<{ tools: number }> {
+    const e: Entry = { cfg: { ...cfg, timeoutSec: Math.ceil(timeoutMs / 1000) }, state: 'connecting', tools: [], stderr: [], retries: 0 };
+    const { client } = await this.open(e).catch((err: unknown) => {
+      const tail = e.stderr.slice(-4).join('\n');
+      throw new Error(clip(mask(tail ? `${errorMessage(err)}\n${tail}` : errorMessage(err)), 1000));
+    });
+    try {
+      return { tools: (await withTimeout(this.listAllTools(client), timeoutMs, 'Listing the tools')).length };
+    } finally {
+      await client.close().catch(() => undefined);
+    }
+  }
 
   init(): void {
     for (const cfg of mcpStore.list()) {
@@ -163,15 +188,10 @@ export class UpstreamManager {
 
   private async doConnect(e: Entry): Promise<void> {
     await this.disconnect(e.cfg.name);
-    if (e.cfg.useGithubAuth && !githubToken() && !Object.keys(e.cfg.headers).some((h) => h.toLowerCase() === 'authorization')) {
+    const missing = signInProblem(e.cfg);
+    if (missing) {
       e.state = 'needs-auth';
-      e.error = 'Sign in with GitHub on the Sign-ins page';
-      this.emit(e.cfg.name);
-      return;
-    }
-    if (e.cfg.catalogId === 'mssql' && ['windows', 'ntlm', 'kerberos'].includes((e.cfg.env.MSSQL_AUTH ?? 'windows').toLowerCase()) && !windowsIdentity()?.password) {
-      e.state = 'needs-auth';
-      e.error = 'Sign in with your Windows account on the Sign-ins page';
+      e.error = missing;
       this.emit(e.cfg.name);
       return;
     }

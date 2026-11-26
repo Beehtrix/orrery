@@ -51,7 +51,7 @@ export function listLibrary(): LibraryFile[] {
 }
 
 /** Resolves a library-relative path, refusing anything outside agents/ and skills/. */
-function resolve(rel: string): string {
+export function libraryPath(rel: string): string {
   const normalized = path.posix.normalize(rel.replace(/\\/g, '/'));
   if (!/^(agents\/[\w.-]+\.md|skills\/[\w.-]+\/SKILL\.md)$/.test(normalized)) {
     throw new Error(`Invalid library path ${JSON.stringify(rel)}`);
@@ -60,17 +60,17 @@ function resolve(rel: string): string {
 }
 
 export function readLibraryFile(rel: string): string {
-  return readFileSync(resolve(rel), 'utf8');
+  return readFileSync(libraryPath(rel), 'utf8');
 }
 
 export function writeLibraryFile(rel: string, content: string): void {
-  const file = resolve(rel);
+  const file = libraryPath(rel);
   mkdirSync(path.dirname(file), { recursive: true });
   writeFileSync(file, content);
 }
 
 export function deleteLibraryFile(rel: string): void {
-  const file = resolve(rel);
+  const file = libraryPath(rel);
   rmSync(rel.startsWith('skills/') ? path.dirname(file) : file, { recursive: true, force: true });
 }
 
@@ -95,7 +95,7 @@ export function exportLibrary(paths?: string[]): LibraryBundle {
 
 /** Writes bundled files; existing ones are skipped unless `overwrite`. Every path is validated before anything is written. */
 export function importLibrary(files: { path: string; content: string }[], overwrite: boolean): { imported: string[]; skipped: string[] } {
-  const targets = files.map((f) => ({ path: path.posix.normalize(f.path.replace(/\\/g, '/')), file: resolve(f.path), content: f.content }));
+  const targets = files.map((f) => ({ path: path.posix.normalize(f.path.replace(/\\/g, '/')), file: libraryPath(f.path), content: f.content }));
   const imported: string[] = [];
   const skipped: string[] = [];
   for (const t of targets) {

@@ -3,7 +3,7 @@ import { GitHubTracker } from './github.js';
 import { GitLabTracker } from './gitlab.js';
 import { JiraTracker } from './jira.js';
 import { LinearTracker } from './linear.js';
-import type { Tracker, TrackerArea, TrackerKind } from './types.js';
+import type { TeamMember, Tracker, TrackerArea, TrackerKind, WorkItem } from './types.js';
 
 export { jiraEmail, trackerToken, trackerTokenKey } from './credentials.js';
 
@@ -44,6 +44,33 @@ export function trackerContext(area: TrackerArea): string {
     default:
       return `Azure DevOps organization ${a.organization}, project ${a.project}${a.team ? `, team ${a.team}` : ''}`;
   }
+}
+
+/** Items of the board by id, key or words of the title; trackers without a search filter their sprint and backlog. */
+export async function searchWorkItems(area: TrackerArea, text: string, limit = 20): Promise<WorkItem[]> {
+  const tracker = trackerFor(area);
+  if (tracker.findItems) {
+    return tracker.findItems(text, limit);
+  }
+  const q = text.trim().toLowerCase();
+  const words = q.split(/\s+/).filter(Boolean);
+  const id = /^#?(\d+)$/.exec(q)?.[1];
+  const [sprint, backlog] = await Promise.all([tracker.load('sprint').catch(() => undefined), tracker.load('backlog').catch(() => undefined)]);
+  const seen = new Set<number>();
+  return [...(sprint?.items ?? []), ...(backlog?.items ?? [])]
+    .filter((w) => !w.context && !seen.has(w.id) && seen.add(w.id))
+    .filter((w) => (id ? String(w.id) === id : w.key?.toLowerCase() === q || words.every((x) => w.title.toLowerCase().includes(x))))
+    .slice(0, limit);
+}
+
+/** People matching the text: the tracker's directory when it has one, else its team members. */
+export async function searchPeople(area: TrackerArea, text: string): Promise<TeamMember[]> {
+  const tracker = trackerFor(area);
+  if (tracker.searchPeople) {
+    return tracker.searchPeople(text);
+  }
+  const q = text.toLowerCase();
+  return (await tracker.teamMembers()).filter((m) => m.name.toLowerCase().includes(q) || m.email.toLowerCase().includes(q));
 }
 
 export function trackerFor(area: TrackerArea): Tracker {

@@ -89,6 +89,7 @@ export interface ChatMessage {
 export interface RunMeta {
   engine: string;
   model?: string;
+  effort?: string;
   servers: string[];
   cwd: string;
   environment?: string;
@@ -96,6 +97,10 @@ export interface RunMeta {
   workItemUrl?: string;
   workItemTitle?: string;
   workItemType?: string;
+  /** Story of a task run, so the sessions tree groups tasks under it. */
+  workItemParent?: { id: number; title?: string; type?: string; url?: string };
+  lastUserAt?: number;
+  endedAt?: number;
   archived?: boolean;
   repo?: string;
   branch?: string;
@@ -112,6 +117,7 @@ export interface RunMeta {
   progress?: { text: string; done?: number; total?: number };
   error?: string;
   agent?: string;
+  forkOf?: string;
 }
 
 export interface RunSnapshot {
@@ -137,6 +143,8 @@ export interface SessionLeaf {
   status: string;
   updatedAt: number;
   archived?: boolean;
+  /** Chats forked from this one. */
+  forks?: SessionLeaf[];
 }
 
 export interface SessionNode {
@@ -203,6 +211,13 @@ export interface TrackerArea {
   areaPath: string;
   workItemTypes: string[];
   stateAfterPullRequest: string;
+  /** People who approve production releases (PO/FA). */
+  signOff?: PersonRef[];
+}
+
+export interface PersonRef {
+  name: string;
+  email: string;
 }
 
 export interface RepoConfig {

@@ -1,10 +1,9 @@
 import { Cron } from 'croner';
-import { isOpenState, refOf } from '../trackers/common.js';
-import { trackerContext } from '../trackers/index.js';
-import type { WorkItem } from '../trackers/types.js';
+import { escapeHtml, isOpenState, refOf } from '../trackers/common.js';
+import { trackerFor } from '../trackers/index.js';
+import type { FieldUpdate, WorkItem } from '../trackers/types.js';
 import { bus, notify } from '../events.js';
 import { runs } from '../runs/manager.js';
-import { ACTIVE, type Run } from '../runs/run.js';
 import { type TrackerArea, type RepoConfig, defaults, settings } from '../settings.js';
 import { githubToken } from '../signin/signin.js';
 import { errorMessage } from '../util.js';
@@ -27,9 +26,19 @@ export interface DependabotPr {
   linked: boolean;
 }
 
+export interface DependabotLink {
+  repo: string;
+  number: number;
+  /** Reference of the task: AB#12, PROJ-12, #12. */
+  task: string;
+  /** False when the sprint already had the task of this pull request. */
+  created: boolean;
+}
+
 interface DependabotState {
   lastCheckAt?: number;
-  lastRunId?: string;
+  lastLinkAt?: number;
+  lastLinks?: DependabotLink[];
   lastError?: string;
   prs: DependabotPr[];
 }
@@ -59,22 +68,26 @@ export function findMonitoring(items: WorkItem[]): WorkItem | undefined {
     .sort((a, b) => rank(a) - rank(b))[0];
 }
 
-export function dependabotPrompt(area: TrackerArea, sprint: { name: string; path?: string }, monitoring: WorkItem, prs: DependabotPr[]): string {
-  return [
-    'Link each open Dependabot pull request below to its own new task of the active sprint. Everything you need is below: do not search for other work items or pull requests.',
-    '',
-    `Work tracker: ${trackerContext(area)}. Use the \`tracker\` MCP server for work items.`,
-    `Active sprint: ${sprint.name}${sprint.path ? ` (iteration path "${sprint.path}")` : ''}.`,
-    `Monitoring work item: ${refOf(monitoring)} "${monitoring.title}" (${monitoring.type}, ${monitoring.url}).`,
-    '',
-    'For each pull request below, one after the other:',
-    `1. With the \`tracker\` MCP server, create a Task as a child of ${refOf(monitoring)}, titled exactly like the pull request, in the same sprint${monitoring.iterationPath ? ` (iteration path "${monitoring.iterationPath}")` : ''}. In its description put the repository, the pull request number and its link.`,
-    `2. Prefix the pull request title with the new task's reference (${area.provider === 'azure-devops' ? '`AB#<id>`' : area.provider === 'github' || area.provider === 'gitlab' ? '`#<number>`' : 'its key, such as `PROJ-12`'}) and a space (keep the rest of the title unchanged). Use the GitHub MCP server, or \`gh pr edit <number> --repo <owner/repo> --title "..."\`.`,
-    'When all are done, call `report_status` with each pull request and the id of its task.',
-    '',
-    'Pull requests (open, opened by dependabot[bot]):',
-    ...prs.map((p) => `- ${p.repo} #${p.number}: ${p.title} (${p.url})`),
-  ].join('\n');
+/** The sprint task already created for this pull request (its description links the pull request). */
+export function existingTask(items: WorkItem[], pr: DependabotPr): WorkItem | undefined {
+  const link = new RegExp(`${pr.url.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}(?!\\d)`, 'i');
+  return items.find((w) => !w.context && /task|issue/i.test(w.type) && w.state.toLowerCase() !== 'removed' && link.test(w.description ?? ''));
+}
+
+export function taskFields(area: TrackerArea, sprint: { path?: string }, monitoring: WorkItem, pr: DependabotPr): FieldUpdate {
+  const fields: FieldUpdate = {
+    title: pr.title,
+    description: `<p>Dependabot pull request <a href="${escapeHtml(pr.url)}">${escapeHtml(pr.repo)} #${pr.number}</a></p>`,
+  };
+  const areaPath = monitoring.areaPath ?? area.areaPath;
+  if (areaPath) {
+    fields.areaPath = areaPath;
+  }
+  const iteration = sprint.path ?? monitoring.iterationPath;
+  if (iteration) {
+    fields.iterationPath = iteration;
+  }
+  return fields;
 }
 
 /** Same area as the Work items view: the chosen one, else the active one, else the first. */
@@ -90,7 +103,7 @@ function resolveArea(name?: string): TrackerArea {
 async function openPulls(owner: string, repo: string): Promise<Parameters<typeof dependabotPrs>[1]> {
   const token = githubToken();
   if (!token) {
-    throw new Error('Sign in to GitHub on the Sign-ins page first.');
+    throw new Error('Sign in to GitHub in Settings > Accounts first.');
   }
   const res = await fetch(`https://api.github.com/repos/${encodeURIComponent(owner)}/${encodeURIComponent(repo)}/pulls?state=open&per_page=100`, {
     headers: { Authorization: `Bearer ${token}`, Accept: 'application/vnd.github+json', 'X-GitHub-Api-Version': '2022-11-28', 'User-Agent': 'orrery' },
@@ -102,9 +115,22 @@ async function openPulls(owner: string, repo: string): Promise<Parameters<typeof
   return (await res.json()) as Parameters<typeof dependabotPrs>[1];
 }
 
-/** Once a day: finds the Dependabot pull requests of the selected repositories and starts a run linking them to a sprint task. */
+async function renamePull(repo: string, number: number, title: string): Promise<void> {
+  const res = await fetch(`https://api.github.com/repos/${repo.split('/').map(encodeURIComponent).join('/')}/pulls/${number}`, {
+    method: 'PATCH',
+    headers: { Authorization: `Bearer ${githubToken()}`, Accept: 'application/vnd.github+json', 'X-GitHub-Api-Version': '2022-11-28', 'User-Agent': 'orrery', 'Content-Type': 'application/json' },
+    body: JSON.stringify({ title }),
+    signal: AbortSignal.timeout(30_000),
+  });
+  if (!res.ok) {
+    throw new Error(`GitHub ${res.status} renaming ${repo}#${number}: ${(await res.text()).slice(0, 200)}`);
+  }
+}
+
+/** Once a day: creates one task per open Dependabot pull request of the selected repositories, under the Monitoring item of the active sprint. */
 export class DependabotService {
   private job?: Cron;
+  private linking = false;
 
   init(): void {
     this.schedule();
@@ -131,23 +157,21 @@ export class DependabotService {
   view() {
     const config = this.config();
     const state = this.state();
-    const run = state.lastRunId ? runs.get(state.lastRunId) : undefined;
-    const running = !!run && ACTIVE.includes(run.status);
     const pending = state.prs.filter((p) => !p.linked).length;
-    const runFailed = !!run && ['failed', 'stopped', 'needsInput'].includes(run.status);
     return {
       config,
       repos: settings.get<RepoConfig[]>('repos', defaults.repos).map((r) => ({ name: r.name, url: r.url, github: !!githubSlug(r.url) })),
       areas: settings.get<TrackerArea[]>('tracker.areas', defaults.areas).map((a) => a.name),
       lastCheckAt: state.lastCheckAt,
       lastError: state.lastError,
-      lastRun: run ? { id: run.id, status: run.status, summary: run.meta.summary } : undefined,
+      lastLinkAt: state.lastLinkAt,
+      lastLinks: state.lastLinks ?? [],
       prs: state.prs,
       nextRunAt: this.job?.nextRun()?.getTime(),
-      running,
-      working: running && run?.status !== 'needsInput',
+      running: this.linking,
+      working: this.linking,
       pending,
-      attention: !!state.lastError || (!!run && !running && runFailed) || run?.status === 'needsInput',
+      attention: !!state.lastError,
     };
   }
 
@@ -178,8 +202,8 @@ export class DependabotService {
     }
   }
 
-  /** Lists the Dependabot pull requests; with `start`, starts a run for the ones not linked to a work item yet. */
-  async check(start: boolean): Promise<Run | undefined> {
+  /** Lists the Dependabot pull requests; with `start`, links the ones without a work item reference to a task of the active sprint. */
+  async check(start: boolean): Promise<void> {
     const c = this.config();
     const repos = settings.get<RepoConfig[]>('repos', defaults.repos).filter((r) => c.repos.includes(r.name));
     const prs: DependabotPr[] = [];
@@ -198,17 +222,16 @@ export class DependabotService {
     }
     this.setState({ lastCheckAt: Date.now(), prs, lastError: errors.join('\n') || undefined });
     const pending = prs.filter((p) => !p.linked);
-    if (!start || pending.length === 0) {
-      return undefined;
+    if (!start || pending.length === 0 || this.linking) {
+      return;
     }
-    const last = this.state().lastRunId;
-    const active = last ? runs.get(last) : undefined;
-    if (active && ACTIVE.includes(active.status)) {
-      return active;
-    }
-    let prompt: string;
+    this.linking = true;
+    bus.publish('dependabot', {});
+    const links: DependabotLink[] = [];
+    const failures: string[] = [];
     try {
       const area = resolveArea(c.area);
+      // Same sprint as the Work items menu: the team's current iteration.
       const snapshot = await runs.loadWorkItems(area, 'sprint');
       if (!snapshot.iteration) {
         throw new Error(`No active sprint for team ${area.team}.`);
@@ -217,32 +240,37 @@ export class DependabotService {
       if (!monitoring) {
         throw new Error(`No "Monitoring" work item in the active sprint ${snapshot.iteration.name} of team ${area.team}.`);
       }
-      prompt = dependabotPrompt(area, snapshot.iteration, monitoring, pending);
+      const tracker = trackerFor(area);
+      for (const pr of pending) {
+        try {
+          const known = existingTask(snapshot.items, pr);
+          const id = known?.id ?? (await tracker.createChild(monitoring, 'Task', taskFields(area, snapshot.iteration, monitoring, pr)));
+          const task = refOf(known ?? (await tracker.item(id)) ?? { id });
+          links.push({ repo: pr.repo, number: pr.number, task, created: !known });
+          await renamePull(pr.repo, pr.number, `${task} ${pr.title}`);
+          pr.title = `${task} ${pr.title}`;
+          pr.linked = true;
+        } catch (e) {
+          failures.push(errorMessage(e));
+        }
+      }
     } catch (e) {
-      this.setState({ lastError: errorMessage(e) });
-      throw e;
+      failures.push(errorMessage(e));
+    } finally {
+      this.linking = false;
     }
-    const run = runs.startAutomation(
-      { id: 'dependabot', name: 'Dependabot', prompt, servers: [], writePolicy: 'allow', timeoutMinutes: 30 },
-      undefined,
-      async (finished) => this.onRunEnd(finished),
-    );
-    this.setState({ lastRunId: run.id });
-    return run;
-  }
-
-  private async onRunEnd(run: Run): Promise<void> {
-    await this.check(false).catch(() => undefined);
-    const left = this.state().prs.filter((p) => !p.linked).length;
-    const ok = run.status === 'done' && left === 0;
+    this.setState({ prs, lastLinkAt: Date.now(), lastLinks: links, lastError: [...errors, ...failures].join('\n') || undefined });
+    const left = prs.filter((p) => !p.linked).length;
     notify({
       kind: 'dependabot',
-      title: ok ? 'Dependabot pull requests linked' : 'Dependabot needs attention',
-      body: ok ? (run.meta.summary ?? 'A task was created for each pull request and the pull requests renamed.') : `Run ${run.status}; ${left} pull request(s) still without a work item reference.`,
+      title: left === 0 ? 'Dependabot pull requests linked' : 'Dependabot needs attention',
+      body: left === 0 ? links.map((l) => `${l.repo}#${l.number} -> ${l.task}`).join('\n') : `${left} pull request(s) still without a work item reference: ${failures.join(' ')}`,
       link: '/dependabot',
-      tag: `dependabot-${run.id}`,
+      tag: `dependabot-${Date.now()}`,
     });
-    bus.publish('dependabot', {});
+    if (failures.length) {
+      throw new Error(failures.join('\n'));
+    }
   }
 }
 

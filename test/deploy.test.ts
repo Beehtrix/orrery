@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { compareVersions, guessComponents, isApproved, matchContributors, parseComponentValues, parseContributors, sameVersion } from '../server/deploy/ado.js';
-import { approvalWarning, rolloutFromLogs, teamsCard, teamsMessage, type Deployment } from '../server/deploy/service.js';
+import { compareVersions, guessComponents, isApproved, matchContributors, parseComponentValues, parseContributors, parseReleaseLink, type PrInfo, releaseBranch, releaseNumberInTitle, releaseTagOf, sameVersion } from '../server/deploy/ado.js';
+import { approvalWarning, prStep, rolloutFromLogs, rolloutStart, teamsCard, teamsMessage, type Deployment } from '../server/deploy/service.js';
 
 const YAML = `parameters:
 - name: component
@@ -167,5 +167,87 @@ describe('deploy helpers', () => {
     // Removed from the text: not tagged. No e-mail: stays plain text.
     expect(card).not.toContain('bob@x');
     expect(card).toContain('@Cy');
+  });
+
+  it('tags the sign-off members on production only', () => {
+    const d = { env: 'prd', component: 'pi-hub', releaseTag: 'v1', signOff: [{ name: 'Po', email: 'po@x' }, { name: 'Ann', email: 'ann@x' }] } as Deployment;
+    const { text, people } = teamsMessage(d, [{ name: 'Ann', email: 'ann@x' }]);
+    expect(text).toContain('Sign-off: @Po, @Ann');
+    expect(text).toContain('Please review and approve the PR.');
+    expect(people).toEqual([
+      { name: 'Ann', email: 'ann@x' },
+      { name: 'Po', email: 'po@x' },
+    ]);
+    expect(teamsMessage({ ...d, env: 'stg' }, []).text).not.toContain('Sign-off');
+  });
+});
+
+describe('watching a release from its link', () => {
+  const cfg = { organization: 'contoso', project: 'Platform', repository: 'gitops-config' };
+
+  it.each([
+    ['https://dev.azure.com/contoso/Platform/_build/results?buildId=123456&view=results', { kind: 'run', runId: 123456 }],
+    ['https://contoso.visualstudio.com/Platform/_build/results?buildId=42', { kind: 'run', runId: 42 }],
+    ['https://dev.azure.com/contoso/Platform/_git/gitops-config/pullrequest/9876?_a=overview', { kind: 'pr', prId: 9876 }],
+    ['  https://dev.azure.com/contoso/platform/_git/gitops-config/pullrequest/7  ', { kind: 'pr', prId: 7 }],
+  ])('reads %s', (url, expected) => {
+    expect(parseReleaseLink(url, cfg)).toEqual(expected);
+  });
+
+  it.each([
+    ['not a link', /Paste the link/],
+    ['https://github.com/org/repo/pull/1', /not an Azure DevOps link/],
+    ['https://dev.azure.com/Other/Platform/_build/results?buildId=1', /Other\/Platform.*contoso\/Platform/],
+    ['https://dev.azure.com/contoso/Platform/_git/Payments.Api/pullrequest/5', /in Payments.Api; release pull requests are in gitops-config/],
+    ['https://dev.azure.com/contoso/Platform/_build?definitionId=1440', /release pipeline run/],
+  ])('explains why %s cannot be watched', (url, message) => {
+    expect(() => parseReleaseLink(url, cfg)).toThrow(message);
+  });
+
+  it('finds the environment and component of a release pull request', () => {
+    expect(releaseBranch('refs/heads/payments-api-rc-stg', 'refs/heads/stg')).toEqual({ env: 'stg', component: 'payments-api' });
+    expect(releaseBranch('pi-hub-release-prd', 'prd')).toEqual({ env: 'prd', component: 'pi-hub' });
+    expect(releaseBranch('feature/x', 'stg')).toBeUndefined();
+    expect(releaseBranch('pi-hub-rc-stg', 'prd')).toBeUndefined();
+    expect(releaseBranch('-rc-stg', 'stg')).toBeUndefined();
+  });
+
+  it('reads the release number of a release pull request title', () => {
+    expect(releaseNumberInTitle('payments-api - RC 1.228.194')).toBe('1.228.194');
+    expect(releaseNumberInTitle('Release pi-hub v2.14.0 to prd')).toBe('2.14.0');
+    expect(releaseNumberInTitle('Update the pipeline')).toBeUndefined();
+  });
+
+  it('counts the rollout of a release watched after its merge from when watching began', () => {
+    const merged = Date.parse('2026-11-23T15:52:22Z');
+    const watchedAt = Date.parse('2026-11-24T20:58:53Z');
+    const watched = { from: 'pr' as const, url: '', startedAt: merged };
+    expect(rolloutStart({ mergedAt: merged, createdAt: watchedAt, updatedAt: watchedAt, watched })).toBe(watchedAt);
+    expect(rolloutStart({ mergedAt: watchedAt + 60_000, createdAt: watchedAt, updatedAt: watchedAt, watched })).toBe(watchedAt + 60_000);
+    expect(rolloutStart({ mergedAt: merged, createdAt: merged - 60_000, updatedAt: watchedAt })).toBe(merged);
+  });
+
+  it('writes the release number in the style of the environment tags', () => {
+    expect(releaseTagOf('1.228.167', 'v1.228.167')).toBe('v1.228.167');
+    expect(releaseTagOf('1.228.168', 'v1.228.167')).toBe('v1.228.168');
+    expect(releaseTagOf('2.0.1', '2.0.0')).toBe('2.0.1');
+    expect(releaseTagOf('2.0.1')).toBe('2.0.1');
+  });
+
+  const pr = (status: string, votes: number[]): PrInfo => ({
+    id: 1,
+    title: 'Release',
+    status,
+    url: '',
+    reviewers: votes.map((vote, i) => ({ name: `R${i}`, email: '', vote, required: false })),
+    contributors: [],
+  });
+
+  it('describes where a release pull request stands', () => {
+    expect(prStep(pr('completed', [10]))).toMatchObject({ step: 'merged' });
+    expect(prStep(pr('abandoned', []))).toMatchObject({ step: 'abandoned' });
+    expect(prStep(pr('active', [10, 5]))).toMatchObject({ step: 'ready-to-merge' });
+    expect(prStep(pr('active', [10, 0, 0]))).toEqual({ step: 'awaiting-approval', detail: '1 of 3 reviewers approved' });
+    expect(prStep(pr('active', [10, -5]))).toEqual({ step: 'awaiting-approval', detail: '1 reviewer waiting or rejected' });
   });
 });

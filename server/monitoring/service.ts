@@ -27,6 +27,10 @@ export interface MonitoringConfig {
   enabled: boolean;
   checkDependabot: boolean;
   checkSnyk: boolean;
+  /** Snyk project targets read like the Snyk "Issues detail" report; empty means the targets named after each service repository. */
+  snykTargets: string[];
+  /** Snyk report the team checks daily, linked from the monitoring report. */
+  snykReportUrl: string;
   /** Service name to "owner/repo" (comma-separated for several); empty means the agent finds it. */
   serviceRepos: Record<string, string>;
 }
@@ -94,6 +98,11 @@ export type ReportSummary = Omit<ReportRecord, 'report'> & {
   highVulns?: number;
 };
 
+/** Snyk project targets of the daily report; empty = per monitored repository. */
+export const DEFAULT_SNYK_TARGETS: string[] = [];
+
+export const DEFAULT_SNYK_REPORT_URL = '';
+
 export function defaultConfig(): MonitoringConfig {
   return {
     services: [],
@@ -106,6 +115,8 @@ export function defaultConfig(): MonitoringConfig {
     enabled: true,
     checkDependabot: true,
     checkSnyk: true,
+    snykTargets: [...DEFAULT_SNYK_TARGETS],
+    snykReportUrl: DEFAULT_SNYK_REPORT_URL,
     serviceRepos: {},
   };
 }
@@ -216,7 +227,7 @@ function serversWhere(pred: (c: McpServerConfig) => boolean): McpServerConfig[] 
 
 function actionFor(cfg: McpServerConfig, status: McpStatus | undefined): PreflightIssue['action'] {
   const error = status?.error ?? '';
-  if (cfg.catalogId === 'mssql' && /Sign-ins page|Login failed|untrusted domain/i.test(error)) {
+  if (cfg.catalogId === 'mssql' && /Settings > Accounts|Sign-ins page|Login failed|untrusted domain/i.test(error)) {
     return 'windows-signin';
   }
   if (cfg.useGithubAuth || /GitHub/.test(error)) {
@@ -232,8 +243,75 @@ function actionFor(cfg: McpServerConfig, status: McpStatus | undefined): Preflig
 }
 
 /** Daily monitoring: configuration, Datadog catalog, pre-flight checks, runs, reports and schedule. */
+/** Validates a monitoring configuration on top of `base`; throws with a message for the user. */
+export function normalizeMonitoringConfig(input: Partial<MonitoringConfig>, base: MonitoringConfig = defaultConfig()): MonitoringConfig {
+  const next: MonitoringConfig = { ...base, ...input };
+  if (!next.services?.length || !next.envs?.length) {
+    throw new Error('Select at least one service and one environment.');
+  }
+  if (next.schedule.type === 'daily') {
+    if (!/^\d{1,2}:\d{2}$/.test(next.schedule.time)) {
+      throw new Error('Time must be HH:MM.');
+    }
+    if (!next.schedule.weekdays.length) {
+      throw new Error('Pick at least one weekday.');
+    }
+  }
+  if (next.schedule.type === 'interval' && !(next.schedule.hours >= 1)) {
+    throw new Error('Interval must be at least 1 hour.');
+  }
+  try {
+    new Intl.DateTimeFormat('en-US', { timeZone: next.timezone });
+  } catch {
+    throw new Error(`Unknown time zone ${next.timezone}`);
+  }
+  next.windowStartHour = Math.max(0, Math.min(23, Math.trunc(next.windowStartHour)));
+  next.timeoutMinutes = Math.max(10, Math.min(600, Math.trunc(next.timeoutMinutes)));
+  const repos: Record<string, string> = {};
+  for (const [service, value] of Object.entries(next.serviceRepos ?? {})) {
+    const list = String(value)
+      .split(',')
+      .map((r) => r.trim().replace(/^https:\/\/github\.com\//i, '').replace(/\.git$/, ''))
+      .filter(Boolean);
+    const bad = list.find((r) => !/^[\w.-]+\/[\w.-]+$/.test(r));
+    if (bad) {
+      throw new Error(`Repository "${bad}" for ${service} must be owner/repo.`);
+    }
+    if (list.length) {
+      repos[service] = list.join(', ');
+    }
+  }
+  next.serviceRepos = repos;
+  next.snykTargets = [...new Set((next.snykTargets ?? []).map((t) => String(t).trim()).filter(Boolean))];
+  next.snykReportUrl = String(next.snykReportUrl ?? '').trim();
+  if (next.snykReportUrl && !/^https:\/\//i.test(next.snykReportUrl)) {
+    throw new Error('The Snyk report link must start with https://.');
+  }
+
+  return next;
+}
+
+const dailyCron = (s: { time: string; weekdays: number[] }): string => {
+  const [h, m] = s.time.split(':').map(Number);
+
+  return `${m} ${h} * * ${s.weekdays.join(',')}`;
+};
+
+/** The latest slot of `expr` in the last 24 hours that no report started after, if any. */
+export function missedSlot(expr: string, timezone: string, now: Date, lastReportAt: number | undefined): Date | undefined {
+  const cron = new Cron(expr, { timezone, paused: true });
+  let slot: Date | undefined;
+  for (let next = cron.nextRun(new Date(now.getTime() - 24 * 3600_000)); next && next <= now; next = cron.nextRun(next)) {
+    slot = next;
+  }
+  cron.stop();
+
+  return slot && (lastReportAt === undefined || lastReportAt < slot.getTime()) ? slot : undefined;
+}
+
 export class MonitoringService {
   private job?: Cron | ReturnType<typeof setInterval>;
+  private catchUp?: ReturnType<typeof setTimeout>;
 
   config(): MonitoringConfig | undefined {
     const c = settings.get<MonitoringConfig | null>('monitoring.config', null);
@@ -241,44 +319,7 @@ export class MonitoringService {
   }
 
   saveConfig(input: Partial<MonitoringConfig>): MonitoringConfig {
-    const base = this.config() ?? defaultConfig();
-    const next: MonitoringConfig = { ...base, ...input };
-    if (!next.services.length || !next.envs.length) {
-      throw new Error('Select at least one service and one environment.');
-    }
-    if (next.schedule.type === 'daily') {
-      if (!/^\d{1,2}:\d{2}$/.test(next.schedule.time)) {
-        throw new Error('Time must be HH:MM.');
-      }
-      if (!next.schedule.weekdays.length) {
-        throw new Error('Pick at least one weekday.');
-      }
-    }
-    if (next.schedule.type === 'interval' && !(next.schedule.hours >= 1)) {
-      throw new Error('Interval must be at least 1 hour.');
-    }
-    try {
-      new Intl.DateTimeFormat('en-US', { timeZone: next.timezone });
-    } catch {
-      throw new Error(`Unknown time zone ${next.timezone}`);
-    }
-    next.windowStartHour = Math.max(0, Math.min(23, Math.trunc(next.windowStartHour)));
-    next.timeoutMinutes = Math.max(10, Math.min(600, Math.trunc(next.timeoutMinutes)));
-    const repos: Record<string, string> = {};
-    for (const [service, value] of Object.entries(next.serviceRepos ?? {})) {
-      const list = String(value)
-        .split(',')
-        .map((r) => r.trim().replace(/^https:\/\/github\.com\//i, '').replace(/\.git$/, ''))
-        .filter(Boolean);
-      const bad = list.find((r) => !/^[\w.-]+\/[\w.-]+$/.test(r));
-      if (bad) {
-        throw new Error(`Repository "${bad}" for ${service} must be owner/repo.`);
-      }
-      if (list.length) {
-        repos[service] = list.join(', ');
-      }
-    }
-    next.serviceRepos = repos;
+    const next = normalizeMonitoringConfig(input, this.config() ?? defaultConfig());
     settings.set('monitoring.config', next);
     this.schedule();
     bus.publish('monitoring', { config: true });
@@ -336,6 +377,8 @@ export class MonitoringService {
       checkDependabot: config.checkDependabot,
       snykServer: useSnyk?.name,
       checkSnyk: config.checkSnyk,
+      snykTargets: config.snykTargets,
+      snykReportUrl: config.snykReportUrl,
     };
   }
 
@@ -654,8 +697,7 @@ export class MonitoringService {
       }
     };
     if (c.schedule.type === 'daily') {
-      const [h, m] = c.schedule.time.split(':').map(Number);
-      this.job = new Cron(`${m} ${h} * * ${c.schedule.weekdays.join(',')}`, { timezone: c.timezone, protect: true }, fire);
+      this.job = new Cron(dailyCron(c.schedule), { timezone: c.timezone, protect: true }, fire);
     } else if (c.schedule.type === 'interval') {
       const timer = setInterval(fire, c.schedule.hours * 3600_000);
       timer.unref();
@@ -671,9 +713,32 @@ export class MonitoringService {
       }
     }
     this.schedule();
+    // The host may be off or signed out at the scheduled time (e.g. nightly reboot), so run the missed slot
+    // once the server is listening and the MCP servers had time to start.
+    this.catchUp = setTimeout(() => this.runMissed(), 60_000);
+    this.catchUp.unref();
+  }
+
+  private runMissed(): void {
+    const c = this.config();
+    if (!c?.enabled || c.schedule.type !== 'daily') {
+      return;
+    }
+    const last = one<{ t: number | null }>('SELECT max(created_at) AS t FROM monitoring_reports')?.t ?? undefined;
+    const slot = missedSlot(dailyCron(c.schedule), c.timezone, new Date(), last);
+    if (!slot) {
+      return;
+    }
+    console.log(`Running the monitoring missed at ${slot.toISOString()}`);
+    try {
+      this.start('schedule');
+    } catch (e) {
+      console.warn(`Missed monitoring failed to start: ${errorMessage(e)}`);
+    }
   }
 
   shutdown(): void {
+    clearTimeout(this.catchUp);
     if (this.job instanceof Cron) {
       this.job.stop();
     } else if (this.job) {

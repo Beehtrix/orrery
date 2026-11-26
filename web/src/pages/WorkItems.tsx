@@ -16,6 +16,9 @@ import {
   ExternalLinkIcon,
   FlaskConicalIcon,
   FolderGit2Icon,
+  GlobeIcon,
+  LaptopIcon,
+  ListChecksIcon,
   LayoutListIcon,
   LinkIcon,
   ListTreeIcon,
@@ -23,6 +26,7 @@ import {
   RocketIcon,
   RouteIcon,
   SearchIcon,
+  ServerIcon,
   SettingsIcon,
   SquareArrowOutUpRightIcon,
   SquareCheckBigIcon,
@@ -30,6 +34,7 @@ import {
   TriangleAlertIcon,
   UserCheckIcon,
   UserXIcon,
+  type LucideIcon,
 } from "lucide-react";
 import { type ReactNode, useEffect, useMemo, useState } from "react";
 import { EmptyState, PageHeader } from "@/components/layout";
@@ -58,6 +63,7 @@ import { NativeSelect } from "@/components/ui/native-select";
 import { Spinner } from "@/components/ui/spinner";
 import { Switch } from "@/components/ui/switch";
 import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import { Textarea } from "@/components/ui/textarea";
 import { cn, itemRef } from "@/lib/utils";
 import { get, post, put, useEvents, useLoad } from "../api";
 import { StatusBadge } from "../components/RunPanel";
@@ -69,6 +75,8 @@ import {
 } from "../components/ModelSelect";
 import { DeployDialog, type DeployEnv } from "./Deployments";
 import { StartFlowDialog, type StoryForFlow } from "./Flows";
+import { WORK_ITEM_HANDOFF } from "./E2e";
+import { e2eAccess, type E2eSummary } from "./e2e/access";
 import type {
   Iteration,
   ReleaseStatus,
@@ -630,6 +638,14 @@ interface RowContext {
   onFlow: (story: WorkItem) => void;
   flowFor: (storyId: number) => StoryFlow | undefined;
   releaseFor: (id: number) => ReleaseStatus | undefined;
+  e2eFor: (id: number) => E2eSummary | undefined;
+  onE2e: (item: WorkItem) => void;
+  storyOf: (item: WorkItem) => WorkItem | undefined;
+  onRunStoryE2e: (
+    task: WorkItem,
+    story: WorkItem,
+    environment: "dev" | "staging",
+  ) => void;
 }
 
 /** The flow of a story, as listed by /api/flows/stories. */
@@ -686,7 +702,7 @@ function ImplementOptions({
       {IMPLEMENT_MODES.map((m) => (
         <DropdownMenuItem
           key={m.mode}
-          disabled={m.mode !== "container" && !ctx.hostWorkspace}
+          disabled={!ctx.repo || (m.mode !== "container" && !ctx.hostWorkspace)}
           className="items-start"
           onSelect={() => {
             const model =
@@ -719,6 +735,478 @@ function ImplementOptions({
   );
 }
 
+type ActionTone = "neutral" | "info" | "warning" | "danger";
+
+const ACTION_TONE: Record<ActionTone, { tile: string; icon: string }> = {
+  neutral: { tile: "bg-muted", icon: "text-muted-foreground" },
+  info: { tile: "bg-sky-500/15", icon: "text-sky-600 dark:text-sky-300" },
+  warning: {
+    tile: "bg-amber-500/15",
+    icon: "text-amber-600 dark:text-amber-300",
+  },
+  danger: { tile: "bg-rose-500/15", icon: "text-rose-600 dark:text-rose-300" },
+};
+
+/** The three triggers read as one connected control: Implement, then Test, then Deploy. */
+const GROUP_BUTTON =
+  "rounded-none first:rounded-l-md last:rounded-r-md [&:not(:first-child)]:-ml-px focus-visible:relative focus-visible:z-10";
+
+function ActionOption({
+  icon: Icon,
+  tone,
+  title,
+  tag,
+  description,
+  disabled,
+  onSelect,
+}: {
+  icon: LucideIcon;
+  tone: ActionTone;
+  title: string;
+  tag?: string;
+  description: string;
+  disabled?: boolean;
+  onSelect: () => void;
+}) {
+  return (
+    <DropdownMenuItem
+      className="items-start gap-3 py-2"
+      disabled={disabled}
+      onSelect={onSelect}
+    >
+      <span
+        className={cn(
+          "flex size-8 shrink-0 items-center justify-center rounded-md",
+          ACTION_TONE[tone].tile,
+        )}
+      >
+        <Icon className={cn("size-4", ACTION_TONE[tone].icon)} />
+      </span>
+      <span className="flex min-w-0 flex-col gap-0.5">
+        <span className="flex items-center gap-2 font-medium">
+          {title}
+          {tag && (
+            <span
+              className={cn(
+                "rounded px-1.5 text-[10px] font-semibold uppercase tracking-wide",
+                ACTION_TONE[tone].tile,
+                ACTION_TONE[tone].icon,
+              )}
+            >
+              {tag}
+            </span>
+          )}
+        </span>
+        <span className="text-xs leading-snug text-muted-foreground">
+          {description}
+        </span>
+      </span>
+    </DropdownMenuItem>
+  );
+}
+
+function ActionTrigger({
+  icon: Icon,
+  label,
+  busy,
+  variant,
+  title,
+  badge,
+  className,
+}: {
+  icon: LucideIcon;
+  label: string;
+  busy?: boolean;
+  variant: "default" | "outline";
+  title: string;
+  badge?: ReactNode;
+  className?: string;
+}) {
+  return (
+    <DropdownMenuTrigger asChild>
+      <Button
+        variant={variant}
+        size="xs"
+        className={className ?? GROUP_BUTTON}
+        title={title}
+        aria-label={title}
+      >
+        {busy ? <Spinner className="size-3.5" /> : <Icon />} {label}
+        {badge}
+        <ChevronDownIcon className="size-3 opacity-70" />
+      </Button>
+    </DropdownMenuTrigger>
+  );
+}
+
+const E2E_TONE: Record<string, BadgeVariant> = {
+  passed: "success",
+  failed: "destructive",
+  error: "destructive",
+  running: "info",
+  waiting: "warning",
+  cancelled: "secondary",
+};
+
+/** Count of the end-to-end tests, colored by the last run, shown on the Test trigger. */
+function E2eCount({ summary }: { summary?: E2eSummary }) {
+  return summary ? (
+    <Badge
+      variant={(summary.status && E2E_TONE[summary.status]) || "secondary"}
+      className="px-1.5 py-0 text-[10px]"
+      title={`${summary.count} end-to-end test${summary.count > 1 ? "s" : ""}${summary.status ? `, last run ${summary.status}` : ""}`}
+    >
+      {summary.count}
+    </Badge>
+  ) : null;
+}
+
+function E2eOption({ item, ctx }: { item: WorkItem; ctx: RowContext }) {
+  const e2e = ctx.e2eFor(item.id);
+  const story =
+    item.type.toLowerCase() === "task" ? ctx.storyOf(item) : undefined;
+  return (
+    <ActionOption
+      icon={ListChecksIcon}
+      tone="neutral"
+      title={e2e ? `End-to-end tests (${e2e.count})` : "End-to-end test"}
+      tag="Designer"
+      description={
+        e2e
+          ? `${e2e.status ? `Last run ${e2e.status}. ` : ""}Open, edit or run the tests of ${itemRef(item)}${item.type.toLowerCase() === "task" ? "" : " and its tasks"}.`
+          : `Design or record steps across APIs, the browser, messages and databases; replay them on any environment with evidence.${story ? ` Also listed on ${itemRef(story)}.` : ""}`
+      }
+      onSelect={() => ctx.onE2e(item)}
+    />
+  );
+}
+
+const ENV_LABEL = { dev: "Dev", staging: "Staging" } as const;
+
+function E2eRunOption({
+  item,
+  ctx,
+  environment,
+}: {
+  item: WorkItem;
+  ctx: RowContext;
+  environment: "dev" | "staging";
+}) {
+  const story = ctx.storyOf(item);
+  const tests = story ? ctx.e2eFor(story.id) : undefined;
+  return (
+    <ActionOption
+      icon={ListChecksIcon}
+      tone="neutral"
+      title="Run the story's E2E tests"
+      tag={ENV_LABEL[environment]}
+      disabled={!story || !tests}
+      description={
+        !story
+          ? "This task has no user story or bug above it."
+          : tests
+            ? `Runs the ${tests.count} end-to-end test${tests.count > 1 ? "s" : ""} of ${itemRef(story)} on ${ENV_LABEL[environment]} and records the runs on ${itemRef(item)} as evidence.`
+            : `${itemRef(story)} has no end-to-end test yet: design them from its Test menu.`
+      }
+      onSelect={() => story && ctx.onRunStoryE2e(item, story, environment)}
+    />
+  );
+}
+
+/** The Test menu of stories and bugs: their tests are end-to-end tests, with the ones of their tasks. */
+function StoryTestMenu({ item, ctx }: { item: WorkItem; ctx: RowContext }) {
+  return (
+    <DropdownMenu>
+      <ActionTrigger
+        icon={FlaskConicalIcon}
+        label="Test"
+        variant="outline"
+        className=""
+        title={`Test ${itemRef(item)}`}
+        badge={<E2eCount summary={ctx.e2eFor(item.id)} />}
+      />
+      <DropdownMenuContent align="end" className="w-80">
+        <DropdownMenuLabel>Test {itemRef(item)}</DropdownMenuLabel>
+        <E2eOption item={item} ctx={ctx} />
+      </DropdownMenuContent>
+    </DropdownMenu>
+  );
+}
+
+function TaskActionBar({
+  item,
+  ctx,
+  actions,
+  runs,
+  act,
+}: {
+  item: WorkItem;
+  ctx: RowContext;
+  actions: TaskActions;
+  runs: RunSnapshot[];
+  act: (url: string, body: unknown) => Promise<void>;
+}) {
+  const [confirmFa, setConfirmFa] = useState(false);
+  const busy = (kind: RunSnapshot["kind"]): boolean =>
+    runs.some((r) => r.kind === kind && ACTIVE.includes(r.status));
+  const test = (body: Record<string, unknown>): void =>
+    void act(`/api/workitems/${item.id}/test`, { area: ctx.area, ...body });
+  const own = ctx.e2eFor(item.id);
+  const e2e = e2eAccess(item, actions, own);
+  const story = e2e?.kind === "run" ? ctx.storyOf(item) : undefined;
+  const badge =
+    e2e?.kind === "run" ? (story ? ctx.e2eFor(story.id) : undefined) : own;
+  return (
+    <>
+      <div
+        role="group"
+        aria-label={`Actions for task ${item.id}`}
+        className="inline-flex items-center"
+      >
+        {actions.implement && (
+          <DropdownMenu>
+            <ActionTrigger
+              icon={CodeIcon}
+              label="Implement"
+              variant="default"
+              busy={busy("implement")}
+              title={
+                busy("implement")
+                  ? `An implementation of ${itemRef(item)} is running`
+                  : ctx.repo
+                    ? `Implement ${itemRef(item)} in ${ctx.repo}`
+                    : `Implement ${itemRef(item)}`
+              }
+            />
+            <DropdownMenuContent align="end" className="w-80">
+              <DropdownMenuLabel>
+                Implement {itemRef(item)}
+                {ctx.repo && <> in {ctx.repo}</>}
+              </DropdownMenuLabel>
+              {!ctx.repo && (
+                <div className="mx-1 mb-1 flex items-start gap-2 rounded-md bg-amber-500/15 px-2 py-1.5 text-xs text-amber-700 dark:text-amber-300">
+                  <TriangleAlertIcon className="mt-px size-3.5 shrink-0" />
+                  Pick a repository in the toolbar to enable these options.
+                </div>
+              )}
+              <DropdownMenuSeparator />
+              <ImplementOptions item={item} ctx={ctx} act={act} />
+            </DropdownMenuContent>
+          </DropdownMenu>
+        )}
+        {(actions.test.length > 0 || e2e) && (
+          <DropdownMenu>
+            <ActionTrigger
+              icon={FlaskConicalIcon}
+              label="Test"
+              variant="outline"
+              busy={busy("test")}
+              title={
+                busy("test")
+                  ? `A test of ${itemRef(item)} is running`
+                  : `Test ${itemRef(item)}`
+              }
+              badge={<E2eCount summary={badge} />}
+            />
+            <DropdownMenuContent align="end" className="w-80">
+              <DropdownMenuLabel>Test {itemRef(item)}</DropdownMenuLabel>
+              {actions.test.includes("local") && (
+                <ActionOption
+                  icon={LaptopIcon}
+                  tone="neutral"
+                  title="Feature branch"
+                  tag="Local"
+                  disabled={!ctx.repo}
+                  description={
+                    ctx.repo
+                      ? `Pulls the latest branch of ${itemRef(item)} from ${ctx.repo}, runs it here and tests with curl or Playwright.`
+                      : "Pick a repository in the toolbar first."
+                  }
+                  onSelect={() =>
+                    test({ environment: "local", repo: ctx.repo })
+                  }
+                />
+              )}
+              {actions.test.includes("dev") && (
+                <ActionOption
+                  icon={ServerIcon}
+                  tone="info"
+                  title="Technical test"
+                  tag="Dev"
+                  description="Runs the test cases against DEV and documents them in Confluence."
+                  onSelect={() => test({ environment: "dev" })}
+                />
+              )}
+              {actions.test.includes("staging") && (
+                <>
+                  <DropdownMenuSeparator />
+                  <ActionOption
+                    icon={ClipboardCheckIcon}
+                    tone="warning"
+                    title="FA test"
+                    tag="Staging"
+                    description="Functional acceptance test on staging. Asks you to confirm first."
+                    onSelect={() => setConfirmFa(true)}
+                  />
+                </>
+              )}
+              {actions.test.length > 0 && e2e && <DropdownMenuSeparator />}
+              {e2e?.kind === "design" && <E2eOption item={item} ctx={ctx} />}
+              {e2e?.kind === "run" && (
+                <E2eRunOption
+                  item={item}
+                  ctx={ctx}
+                  environment={e2e.environment}
+                />
+              )}
+            </DropdownMenuContent>
+          </DropdownMenu>
+        )}
+        {actions.deploy.length > 0 && (
+          <DropdownMenu>
+            <ActionTrigger
+              icon={RocketIcon}
+              label="Deploy"
+              variant="outline"
+              title={`Release ${itemRef(item)} through the GitOps repository`}
+            />
+            <DropdownMenuContent align="end" className="w-80">
+              <DropdownMenuLabel>Release {itemRef(item)}</DropdownMenuLabel>
+              {actions.deploy.includes("stg") && (
+                <ActionOption
+                  icon={RocketIcon}
+                  tone="warning"
+                  title="Release the dev tag"
+                  tag="Staging"
+                  description="Promotes the component from dev to stg. You review the plan before anything starts."
+                  onSelect={() => ctx.onDeploy(item, "stg")}
+                />
+              )}
+              {actions.deploy.includes("prd") && (
+                <>
+                  {actions.deploy.includes("stg") && <DropdownMenuSeparator />}
+                  <ActionOption
+                    icon={GlobeIcon}
+                    tone="danger"
+                    title="Release the stg tag"
+                    tag="Production"
+                    description="Promotes the component from stg to prd. Customer facing, so check the plan carefully."
+                    onSelect={() => ctx.onDeploy(item, "prd")}
+                  />
+                </>
+              )}
+            </DropdownMenuContent>
+          </DropdownMenu>
+        )}
+      </div>
+      <Dialog open={confirmFa} onOpenChange={setConfirmFa}>
+        <DialogContent className="max-w-md">
+          <DialogHeader>
+            <DialogTitle>Run the FA test on staging?</DialogTitle>
+            <DialogDescription>
+              The agent runs the functional acceptance cases of {itemRef(item)}{" "}
+              against staging and documents the result. {item.title}
+            </DialogDescription>
+          </DialogHeader>
+          <DialogFooter>
+            <Button variant="outline" onClick={() => setConfirmFa(false)}>
+              Cancel
+            </Button>
+            <Button
+              autoFocus
+              onClick={() => {
+                setConfirmFa(false);
+                test({ environment: "staging" });
+              }}
+            >
+              <ClipboardCheckIcon /> Run FA test
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+    </>
+  );
+}
+
+function SubtaskDialog({
+  item,
+  onClose,
+  onStart,
+}: {
+  item: WorkItem;
+  onClose: () => void;
+  onStart: (instructions: string) => void;
+}) {
+  const [instructions, setInstructions] = useState("");
+  return (
+    <Dialog open onOpenChange={(o) => !o && onClose()}>
+      <DialogContent className="max-w-lg">
+        <form
+          className="flex flex-col gap-4"
+          onSubmit={(e) => {
+            e.preventDefault();
+            onStart(instructions.trim());
+          }}
+        >
+          <DialogHeader>
+            <DialogTitle className="flex items-center gap-2">
+              <ListTreeIcon className="size-5 text-primary" /> Task{" "}
+              {itemRef(item)} with an agent
+            </DialogTitle>
+            <DialogDescription>{item.title}</DialogDescription>
+          </DialogHeader>
+          <Alert>
+            <AlertDescription>
+              Starting this launches an agent right away. It reads the item and
+              the relevant code, proposes the granular tasks with their hours
+              and discusses them with you in the run. Nothing is created in
+              Azure DevOps until you approve the split.
+            </AlertDescription>
+          </Alert>
+          <div className="flex flex-col gap-1.5">
+            <label
+              htmlFor={`subtask-instructions-${item.id}`}
+              className="text-sm font-medium"
+            >
+              Instructions for the agent{" "}
+              <span className="font-normal text-muted-foreground">
+                (optional)
+              </span>
+            </label>
+            <Textarea
+              id={`subtask-instructions-${item.id}`}
+              autoFocus
+              rows={5}
+              maxLength={4000}
+              value={instructions}
+              onChange={(e) => setInstructions(e.target.value)}
+              onKeyDown={(e) => {
+                if (e.key === "Enter" && (e.ctrlKey || e.metaKey)) {
+                  e.preventDefault();
+                  onStart(instructions.trim());
+                }
+              }}
+              placeholder="For example: one task per repository, keep the backend and the UI separate, the API contract is already agreed, count 2 h for the migration."
+            />
+            <span className="text-xs text-muted-foreground">
+              The agent takes these into account when it splits the item.
+              Ctrl+Enter starts it.
+            </span>
+          </div>
+          <DialogFooter>
+            <Button type="button" variant="outline" onClick={onClose}>
+              Cancel
+            </Button>
+            <Button type="submit">
+              <ListTreeIcon /> Start tasking
+            </Button>
+          </DialogFooter>
+        </form>
+      </DialogContent>
+    </Dialog>
+  );
+}
+
 function TreeRow({
   node,
   depth,
@@ -736,6 +1224,7 @@ function TreeRow({
   const actions = item.actions ?? ALL_TASK_ACTIONS;
   const progress = hasChildren ? countTasks(node) : undefined;
   const itemRuns = ctx.runsFor(item.id);
+  const [subtasking, setSubtasking] = useState(false);
   const act = async (url: string, body: unknown): Promise<void> => {
     try {
       const run = await post<RunSnapshot>(url, body);
@@ -861,18 +1350,14 @@ function TreeRow({
           }
           onError={ctx.onError}
         />
-        <div className="flex w-[290px] shrink-0 items-center justify-end gap-1">
+        <div className="flex w-[350px] shrink-0 items-center justify-end gap-1">
           {!isTask && !item.context && (
             <>
               <Button
                 variant="outline"
                 size="xs"
-                onClick={() =>
-                  void act(`/api/workitems/${item.id}/subtask`, {
-                    area: ctx.area,
-                  })
-                }
-                title="Split into child tasks with you: preview, then iterate on hours, complexity and the split"
+                onClick={() => setSubtasking(true)}
+                title="Have an agent split this item into child tasks with you"
               >
                 <ListTreeIcon /> Subtask
               </Button>
@@ -911,174 +1396,34 @@ function TreeRow({
                   </Button>
                 );
               })()}
+              <StoryTestMenu item={item} ctx={ctx} />
             </>
           )}
           {isTask && (
-            <>
-              {actions.implement && (
-                <DropdownMenu>
-                  <DropdownMenuTrigger asChild>
-                    <Button
-                      size="xs"
-                      disabled={!ctx.repo}
-                      title={
-                        ctx.repo
-                          ? `Implement in ${ctx.repo}`
-                          : "Pick a repository in the toolbar"
-                      }
-                    >
-                      <CodeIcon /> Implement{" "}
-                      <ChevronDownIcon className="size-3 opacity-70" />
-                    </Button>
-                  </DropdownMenuTrigger>
-                  <DropdownMenuContent align="end" className="w-80">
-                    <DropdownMenuLabel>
-                      Implement {itemRef(item)} in {ctx.repo}
-                    </DropdownMenuLabel>
-                    <DropdownMenuSeparator />
-                    <ImplementOptions item={item} ctx={ctx} act={act} />
-                  </DropdownMenuContent>
-                </DropdownMenu>
-              )}
-              {actions.test.length > 0 && (
-                <DropdownMenu>
-                  <DropdownMenuTrigger asChild>
-                    <Button
-                      variant="outline"
-                      size="xs"
-                      title="Run a test of this task"
-                    >
-                      <FlaskConicalIcon /> Test{" "}
-                      <ChevronDownIcon className="size-3 opacity-70" />
-                    </Button>
-                  </DropdownMenuTrigger>
-                  <DropdownMenuContent align="end" className="w-72">
-                    <DropdownMenuLabel>Test {itemRef(item)}</DropdownMenuLabel>
-                    <DropdownMenuSeparator />
-                    {actions.test.includes("local") && (
-                      <DropdownMenuItem
-                        className="items-start"
-                        disabled={!ctx.repo}
-                        onSelect={() =>
-                          void act(`/api/workitems/${item.id}/test`, {
-                            area: ctx.area,
-                            environment: "local",
-                            repo: ctx.repo,
-                          })
-                        }
-                      >
-                        <FlaskConicalIcon />
-                        <div className="flex flex-col gap-0.5">
-                          <span className="font-medium">
-                            Local test (feature branch)
-                          </span>
-                          <span className="text-xs text-muted-foreground">
-                            {ctx.repo
-                              ? `Pulls the latest branch of ${itemRef(item)} from ${ctx.repo}, runs it here and tests with curl or Playwright.`
-                              : "Pick a repository in the toolbar first."}
-                          </span>
-                        </div>
-                      </DropdownMenuItem>
-                    )}
-                    {actions.test.includes("dev") && (
-                      <DropdownMenuItem
-                        className="items-start"
-                        onSelect={() =>
-                          void act(`/api/workitems/${item.id}/test`, {
-                            area: ctx.area,
-                            environment: "dev",
-                          })
-                        }
-                      >
-                        <FlaskConicalIcon />
-                        <div className="flex flex-col gap-0.5">
-                          <span className="font-medium">
-                            Technical test (DEV)
-                          </span>
-                          <span className="text-xs text-muted-foreground">
-                            Runs the test cases against DEV and documents them
-                            in Confluence.
-                          </span>
-                        </div>
-                      </DropdownMenuItem>
-                    )}
-                    {actions.test.includes("staging") && (
-                      <DropdownMenuItem
-                        className="items-start"
-                        onSelect={() =>
-                          confirm("Run the FA test on staging?") &&
-                          void act(`/api/workitems/${item.id}/test`, {
-                            area: ctx.area,
-                            environment: "staging",
-                          })
-                        }
-                      >
-                        <FlaskConicalIcon />
-                        <div className="flex flex-col gap-0.5">
-                          <span className="font-medium">FA test (staging)</span>
-                          <span className="text-xs text-muted-foreground">
-                            Functional acceptance test on staging, after
-                            confirmation.
-                          </span>
-                        </div>
-                      </DropdownMenuItem>
-                    )}
-                  </DropdownMenuContent>
-                </DropdownMenu>
-              )}
-              {actions.deploy.length > 0 && (
-                <DropdownMenu>
-                  <DropdownMenuTrigger asChild>
-                    <Button
-                      variant="outline"
-                      size="xs"
-                      title="Release this task through the GitOps repository"
-                    >
-                      <RocketIcon /> Deploy{" "}
-                      <ChevronDownIcon className="size-3 opacity-70" />
-                    </Button>
-                  </DropdownMenuTrigger>
-                  <DropdownMenuContent align="end" className="w-72">
-                    <DropdownMenuLabel>
-                      Deploy {itemRef(item)}
-                    </DropdownMenuLabel>
-                    <DropdownMenuSeparator />
-                    {actions.deploy.includes("stg") && (
-                      <DropdownMenuItem
-                        className="items-start"
-                        onSelect={() => ctx.onDeploy(item, "stg")}
-                      >
-                        <RocketIcon />
-                        <div className="flex flex-col gap-0.5">
-                          <span className="font-medium">Staging</span>
-                          <span className="text-xs text-muted-foreground">
-                            Release the dev tag of the component to stg.
-                          </span>
-                        </div>
-                      </DropdownMenuItem>
-                    )}
-                    {actions.deploy.includes("prd") && (
-                      <DropdownMenuItem
-                        className="items-start"
-                        onSelect={() => ctx.onDeploy(item, "prd")}
-                      >
-                        <RocketIcon />
-                        <div className="flex flex-col gap-0.5">
-                          <span className="font-medium">Production</span>
-                          <span className="text-xs text-muted-foreground">
-                            Release the stg tag of the component to prd.
-                          </span>
-                        </div>
-                      </DropdownMenuItem>
-                    )}
-                  </DropdownMenuContent>
-                </DropdownMenu>
-              )}
-            </>
+            <TaskActionBar
+              item={item}
+              ctx={ctx}
+              actions={actions}
+              runs={itemRuns}
+              act={act}
+            />
           )}
         </div>
         <CopyMenu item={item} onCopied={ctx.onInfo} />
       </div>
+      {subtasking && (
+        <SubtaskDialog
+          item={item}
+          onClose={() => setSubtasking(false)}
+          onStart={(instructions) => {
+            setSubtasking(false);
+            void act(`/api/workitems/${item.id}/subtask`, {
+              area: ctx.area,
+              instructions,
+            });
+          }}
+        />
+      )}
       {open &&
         node.children.map((c) => (
           <TreeRow key={c.item.id} node={c} depth={depth + 1} ctx={ctx} />
@@ -1124,6 +1469,15 @@ export function WorkItemsPage({ navigate }: { navigate: (p: string) => void }) {
   useEvents("run", () => runs.reload());
   const storyFlows = useLoad<StoryFlow[]>("/api/flows/stories");
   useEvents("flow", (e) => e.topic === "flow" && storyFlows.reload());
+  const e2eTests =
+    useLoad<
+      {
+        workItem?: { id: number };
+        story?: { id: number };
+        lastRun?: { status: string; at: number };
+      }[]
+    >("/api/e2e/tests");
+  useEvents("e2e.run", () => e2eTests.reload());
   const repos = settings.data?.repos.map((r) => r.name) ?? [];
   const d = snapshot.data;
   // Release status is read for stories and other parents only, not their tasks.
@@ -1170,6 +1524,12 @@ export function WorkItemsPage({ navigate }: { navigate: (p: string) => void }) {
     () => (d?.items ?? []).map((w) => overrides.get(w.id) ?? w),
     [d, overrides],
   );
+  const storyOf = (item: WorkItem): WorkItem | undefined => {
+    const parent = item.parentId
+      ? items.find((w) => w.id === item.parentId)
+      : undefined;
+    return parent && parent.type.toLowerCase() !== "task" ? parent : undefined;
+  };
   const types = useMemo(
     () => [...new Set(items.map((w) => w.type))].sort(),
     [items],
@@ -1242,8 +1602,8 @@ export function WorkItemsPage({ navigate }: { navigate: (p: string) => void }) {
           title="No work tracking board configured"
           description="Add a board (Azure DevOps, Jira, GitHub, GitLab or Linear) and the repositories agents may work on in Settings > Work tracking."
           action={
-            <Button onClick={() => navigate("/settings")}>
-              <SettingsIcon /> Settings
+            <Button onClick={() => navigate("/settings/azure-devops")}>
+              <SettingsIcon /> Set up Azure DevOps
             </Button>
           }
         />
@@ -1336,6 +1696,60 @@ export function WorkItemsPage({ navigate }: { navigate: (p: string) => void }) {
       }),
     flowFor: (storyId) => storyFlows.data?.find((x) => x.storyId === storyId),
     releaseFor: (id) => releases[id],
+    e2eFor: (id) => {
+      const linked = (e2eTests.data ?? []).filter(
+        (t) => t.workItem?.id === id || t.story?.id === id,
+      );
+      const last = linked
+        .filter((t) => t.lastRun)
+        .sort((x, y) => y.lastRun!.at - x.lastRun!.at)[0];
+
+      return linked.length
+        ? { count: linked.length, status: last?.lastRun?.status }
+        : undefined;
+    },
+    storyOf,
+    onE2e: (item) => {
+      const story =
+        item.type.toLowerCase() === "task" ? storyOf(item) : undefined;
+      sessionStorage.setItem(
+        WORK_ITEM_HANDOFF,
+        JSON.stringify({
+          id: item.id,
+          title: item.title,
+          url: item.url,
+          story: story && { id: story.id, title: story.title, url: story.url },
+        }),
+      );
+      navigate(`/e2e/workitem/${item.id}`);
+    },
+    onRunStoryE2e: (task, story, environment) =>
+      void post<{ env: { name: string }; runs: { id: string }[] }>(
+        `/api/e2e/workitems/${story.id}/run`,
+        {
+          environment,
+          workItem: { id: task.id, key: task.key, title: task.title, url: task.url },
+        },
+      )
+        .then((r) => {
+          setInfo(
+            `Started ${r.runs.length} end-to-end run${r.runs.length > 1 ? "s" : ""} of ${itemRef(story)} on ${r.env.name}, recorded on ${itemRef(task)}.`,
+          );
+          if (r.runs.length === 1) {
+            navigate(`/e2e/runs/${r.runs[0].id}`);
+            return;
+          }
+          sessionStorage.setItem(
+            WORK_ITEM_HANDOFF,
+            JSON.stringify({
+              id: story.id,
+              title: story.title,
+              url: story.url,
+            }),
+          );
+          navigate(`/e2e/workitem/${story.id}`);
+        })
+        .catch((e: Error) => setError(e.message)),
   };
   const iterations = d?.iterations ?? [];
   const groups: [string, Iteration[]][] = [
@@ -1350,6 +1764,7 @@ export function WorkItemsPage({ navigate }: { navigate: (p: string) => void }) {
       <DeployDialog
         workItem={deploy?.item}
         env={deploy?.env ?? "stg"}
+        area={chosen}
         onClose={() => setDeploy(undefined)}
         navigate={navigate}
       />

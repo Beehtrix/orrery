@@ -1,4 +1,4 @@
-import { appendFileSync, chmodSync, closeSync, existsSync, mkdirSync, openSync, readFileSync, readSync, rmSync, statSync, writeFileSync } from 'node:fs';
+import { appendFileSync, chmodSync, closeSync, copyFileSync, existsSync, mkdirSync, openSync, readFileSync, readSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import { paths } from '../config.js';
 import { bus } from '../events.js';
@@ -192,6 +192,18 @@ export function runImage(runId: string, name: string): { file: string; mimeType:
   const ext = name.slice(name.lastIndexOf('.') + 1);
 
   return { file: path.join(liveDir(runId), 'images', name), mimeType: Object.keys(IMAGE_TYPES).find((t) => IMAGE_TYPES[t] === ext)! };
+}
+
+/** Copies images of one run to another under the same names, so a forked chat shows them too. */
+export function copyRunImages(from: string, to: string, names: string[]): void {
+  for (const name of names) {
+    const source = runImage(from, name);
+    const target = runImage(to, name);
+    if (source && target && existsSync(source.file)) {
+      mkdirSync(path.dirname(target.file), { recursive: true });
+      copyFileSync(source.file, target.file);
+    }
+  }
 }
 
 export function deleteLive(runId: string): void {

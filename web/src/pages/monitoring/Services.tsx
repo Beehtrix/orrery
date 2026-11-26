@@ -11,18 +11,18 @@ import { Spinner } from '@/components/ui/spinner';
 import { cn } from '@/lib/utils';
 import { get, put, useLoad } from '../../api';
 
-interface ServicesConfig {
+export interface ServicesConfig {
   services: string[];
   envs: string[];
 }
 
-interface Series {
+export interface Series {
   start: number;
   intervalMs: number;
   values: (number | null)[];
 }
 
-interface EnvHealth {
+export interface EnvHealth {
   env: string;
   current: { tag: string; pods: number }[];
   versions: { tag: string; firstSeen: number; lastSeen: number }[];
@@ -38,13 +38,13 @@ interface EnvHealth {
   logsUrl: string;
 }
 
-interface ServiceHealth {
+export interface ServiceHealth {
   service: string;
   envs: EnvHealth[];
   error?: string;
 }
 
-interface ServicesView {
+export interface ServicesView {
   range: Range;
   from: number;
   to: number;
@@ -61,7 +61,7 @@ interface Catalog {
 }
 
 const RANGES = ['1h', '6h', '1d', '7d'] as const;
-type Range = (typeof RANGES)[number];
+export type Range = (typeof RANGES)[number];
 const HISTORY_BUCKET_MS = 2 * 3600_000;
 
 function ago(ts: number): string {

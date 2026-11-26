@@ -117,6 +117,11 @@ export interface VulnerabilityIssue {
   fixedIn?: string;
   fixable: boolean;
   type?: string;
+  cve?: string;
+  cwe?: string;
+  score?: number;
+  product?: string;
+  introduced?: string;
   exploitMaturity?: string;
   cvss?: number;
   url?: string;
@@ -127,6 +132,7 @@ export interface VulnerabilityProject {
   service?: string;
   repository?: string;
   project: string;
+  target?: string;
   projectUrl?: string;
   lastTested?: string;
   critical: number;

@@ -1,6 +1,10 @@
 services:
   orrery:
-    build: .
+    build:
+      context: .
+      args:
+        # Fallback when the build context has no .git folder; otherwise the commit is read from .git
+        GIT_SHA: ${GIT_SHA:-}
     image: orrery:latest
     container_name: orrery
     restart: unless-stopped
@@ -32,7 +36,9 @@ services:
       - ${USERPROFILE:-~}/.copilot/mcp-config.json:/import/mcp-config.json:ro
       # Your NuGet sources, copied to the agents' NuGet.Config on start (encrypted Windows passwords are skipped).
       - ${NUGET_CONFIG_PATH:-${APPDATA:-~/.nuget}/NuGet/NuGet.Config}:/import/NuGet.Config:ro
-      - ${HOST_WORKSPACE_PATH:-~/src}:/host
+      # HOST_WORKSPACE_MOUNT is only set by the in-app updater, which runs compose from a Linux container
+      # and so needs the Docker Desktop VM path; the app keeps HOST_WORKSPACE_PATH (the Windows path) for its links.
+      - ${HOST_WORKSPACE_MOUNT:-${HOST_WORKSPACE_PATH:-~/src}}:/host
 
 volumes:
   orrery-data:

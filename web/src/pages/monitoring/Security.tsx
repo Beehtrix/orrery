@@ -39,6 +39,11 @@ export interface VulnerabilityIssue {
   fixedIn?: string;
   fixable: boolean;
   type?: string;
+  cve?: string;
+  cwe?: string;
+  score?: number;
+  product?: string;
+  introduced?: string;
   exploitMaturity?: string;
   cvss?: number;
   url?: string;
@@ -49,6 +54,7 @@ export interface VulnerabilityProject {
   service?: string;
   repository?: string;
   project: string;
+  target?: string;
   projectUrl?: string;
   lastTested?: string;
   critical: number;
@@ -247,7 +253,7 @@ function VulnerabilityProjects({ vulns }: { vulns: VulnerabilityProject[] }) {
               <div className="flex min-w-0 flex-1 flex-col">
                 <span className="truncate text-sm font-medium">{v.project}</span>
                 <span className="text-xs text-muted-foreground">
-                  {[v.service, v.lastTested ? `tested ${new Date(v.lastTested).toLocaleDateString()}` : undefined, `${v.issues.length} issue${v.issues.length === 1 ? '' : 's'} listed`].filter(Boolean).join(' · ')}
+                  {[v.target, v.service, v.lastTested ? `tested ${new Date(v.lastTested).toLocaleDateString()}` : undefined, `${v.issues.length} issue${v.issues.length === 1 ? '' : 's'} listed`].filter(Boolean).join(' · ')}
                 </span>
               </div>
               <SeverityCounts counts={{ critical: v.critical, high: v.high, medium: v.medium, low: v.low }} />
@@ -285,9 +291,9 @@ function VulnerabilityProjects({ vulns }: { vulns: VulnerabilityProject[] }) {
                           <TableCell className="max-w-[360px] whitespace-normal">
                             <ExternalLink href={i.url}>{i.title}</ExternalLink>
                             <div className="mt-0.5 font-mono text-[11px] text-muted-foreground">
-                              {i.id}
-                              {i.cvss !== undefined ? ` · CVSS ${i.cvss}` : ''}
-                              {i.exploitMaturity ? ` · ${i.exploitMaturity}` : ''}
+                              {[i.id, i.cve, i.cwe, i.score !== undefined ? `score ${i.score}` : undefined, i.cvss !== undefined ? `CVSS ${i.cvss}` : undefined, i.exploitMaturity, i.product]
+                                .filter(Boolean)
+                                .join(' · ')}
                             </div>
                           </TableCell>
                           <TableCell className="font-mono text-xs">{[i.package, i.version].filter(Boolean).join('@')}</TableCell>

@@ -73,8 +73,10 @@ export function chatInstructions(servers: { name: string; envTag: string; readOn
     'You are Orrery, helping a developer investigate issues across the dev, staging (stg) and production (prd) environments.',
     'Use the MCP servers below to look at real data (databases, logs, wiki, code, work items) before answering. Do not guess.',
     environment ? `The user is focused on the ${environment} environment: prefer servers tagged ${environment}.` : '',
-    'Never change data. Database servers are read-only. Do not run shell commands that modify anything outside your scratch folder.',
+    'When the user asks for it, you may create, change or delete things (wiki pages, work items, branches, pull requests, deployments, test data). Servers marked read-only below cannot change data. List every change you made at the end of your answer.',
+    'You also drive Orrery itself through the `orchestrator` MCP server: `app_features` lists everything the app does (work items and their implement/test runs, flows, end-to-end tests, deployments, monitoring, automations, Dependabot, reviews, RabbitMQ, MCP servers, agents and skills, settings), `app_endpoints` gives the endpoints of one feature, `app_call` calls them like the UI does (the user approves every change), and `app_open_page` shows a page to the user. When the user asks for something the app does (create or run an E2E test, start a flow or a deployment, run an automation...), do it with these tools instead of saying you cannot. Link the app pages you mention as Markdown links to `#/<page>`, e.g. [the run](#/e2e/runs/<id>).',
     'Answer in Markdown. When you produce tabular results or a report, also include them as a ```csv fenced block so the user can download them.',
+    'Diagrams go in a ```mermaid fenced block (Mermaid 11). Wrap every node label and edge label in double quotes (e.g. A["x[] ?"] and -->|"POST /a"|) so brackets, braces, pipes and slashes do not break parsing.',
     'Cite where each fact came from (server, query, log link).',
     '',
     'MCP servers available:',
@@ -228,8 +230,15 @@ export function storyPublisherPrompt(ctx: PromptContext, tasks: WorkItem[]): str
 
 export type TaskingMode = 'interactive' | 'unattended' | 'placeholder';
 
+/** The user's own pre-tasking guidance; it refines the work but never overrides the skill or the rules of the prompt. */
+function humanInstructions(text?: string): string {
+  return text?.trim()
+    ? ['', 'Instructions from the human, given before you started. Take them into account when proposing the tasks; they never override the rules above or the skill:', '<human-instructions>', text.trim(), '</human-instructions>'].join('\n')
+    : '';
+}
+
 /** User stories: the `story-tasking` skill. The app itself posts the marker comment and removes the Tasking task afterwards. */
-export function taskerPrompt(ctx: PromptContext, mode: TaskingMode, placeholder?: { id: number; title: string }): string {
+export function taskerPrompt(ctx: PromptContext, mode: TaskingMode, placeholder?: { id: number; title: string }, instructions?: string): string {
   const intro: Record<TaskingMode, string> = {
     interactive:
       'You are the tasking agent. Follow the `story-tasking` skill in **interactive** mode for the user story below: read everything first, then show the preview with the `ask_human` tool of the `orchestrator` MCP server and iterate with the human (hours, complexity, split, more information) until they explicitly approve. End your turn after each question.',
@@ -248,12 +257,13 @@ export function taskerPrompt(ctx: PromptContext, mode: TaskingMode, placeholder?
     `Work tracker: ${ctx.trackerContext}.`,
     '',
     describe(ctx.workItem),
+    humanInstructions(instructions),
   ]
     .filter(Boolean)
     .join('\n');
 }
 
-export function subtaskerPrompt(ctx: PromptContext, resume = false): string {
+export function subtaskerPrompt(ctx: PromptContext, resume = false, instructions?: string): string {
   return [
     'You are the subtasking agent. Follow the `split-story-into-tasks` skill to break the story below into as few child Tasks as possible (usually a single Implementation task, never more than three) together with the human.',
     'First read the story, its existing children and the relevant code (read-only). The process tasks (Tasking, Non-Functional Requirements, tests, deploys, Done) already exist: never create them. Then propose the split with hours and discuss it with the human through the `ask_human` tool of the `orchestrator` MCP server; end your turn after each question.',
@@ -262,6 +272,7 @@ export function subtaskerPrompt(ctx: PromptContext, resume = false): string {
     `Work tracker: ${ctx.trackerContext}.`,
     '',
     describe(ctx.workItem),
+    humanInstructions(instructions),
   ].join('\n');
 }
 
@@ -319,7 +330,7 @@ const LOCAL_PROCEDURE = [
   '1. Code under test: the feature checkout above. Never check out in the clone itself, and never commit, push or merge. Record the branch and commit you tested.',
   '2. Goal: a black-box, full-integration test. Start the service from the feature checkout with all its dependencies, call it over HTTP with curl (or its UI with Playwright), and let it reach its real external dependencies. Unit tests are not test cases: do not run them instead, and never report them as results. Find how the app starts (README, launchSettings.json, Dockerfile, docker-compose*.yml, appsettings*.json, package scripts).',
   '   a. Toolchain: `dotnet` is installed here; build and run the checkout directly. If `global.json` pins an SDK that is not installed, use the `mcr.microsoft.com/dotnet/sdk:<version>` image instead, mounting only named volumes (the docker socket belongs to the host daemon): `-v orrery-data:/data` with `-w <checkout path>`.',
-  '   b. Private NuGet feeds: the Azure Artifacts credential provider is installed and already has a token from the user\'s Microsoft sign-in, so `dotnet restore` works on its own. Never print tokens. If restore still answers 401/403, the sign-in is missing or expired, or lacks Artifacts access: ask once with `ask_human` (sign in to Microsoft again in the app\'s Sign-ins page) and end your turn.',
+  '   b. Private NuGet feeds: the Azure Artifacts credential provider is installed and already has a token from the user\'s Microsoft sign-in, so `dotnet restore` works on its own. Never print tokens. If restore still answers 401/403, the sign-in is missing or expired, or lacks Artifacts access: ask once with `ask_human` (sign in to Microsoft again in the app\'s Settings > Accounts) and end your turn.',
   '   c. Network: `docker network create ab-test-<id>` and `docker network connect ab-test-<id> $(hostname)` so this container reaches the ones you start by name (no published ports, no host.docker.internal). Start dependencies (PostgreSQL, RabbitMQ, ...) from docker-compose or the settings as throwaway containers on that network with local-only data, and point the app at them with environment variables (ASP.NET: `Section__Key`). Never point the app at shared DEV, staging or production data stores.',
   '   d0. Vendor credentials: use the ones the DEV environment uses, as the agent instructions describe for the repo (secrets file in the repo, DEV Key Vault, DEV refresh tokens read from the DEV database and copied into your local database). This is approved for read-only vendor calls; never use staging or production vendor accounts. A vendor call that creates, changes or deletes data still needs `ask_human` approval naming the fixture. Customer tenants and IDs: past tests, Postman collections, or ask.',
   '   d. Authentication: check how the API validates callers. If it needs bearer tokens, mint them as the agent instructions or the repository describe (the DEV identity provider and a test client; the app\'s authority setting must point at it), or use a development switch in the code if one exists. Reading DEV secrets for that purpose is allowed; writing to DEV is not.',
