@@ -1308,8 +1308,8 @@ function DeploymentDetail({
           {d.taskTag ? `task tag ${d.taskTag} · ` : ""}
           {d.watched ? (
             <>
-              started outside Orrery {timeAgo(d.watched.startedAt)},
-              watched since {timeAgo(d.createdAt)}
+              started outside Orrery {timeAgo(d.watched.startedAt)}, watched
+              since {timeAgo(d.createdAt)}
             </>
           ) : (
             <>started {timeAgo(d.createdAt)}</>
@@ -1473,9 +1473,7 @@ function DeploymentDetail({
           </Step>
         </ol>
         <section className="flex flex-col gap-2">
-          <h3 className="text-sm font-medium">
-            Teams announcement
-          </h3>
+          <h3 className="text-sm font-medium">Teams announcement</h3>
           {d.watched && !d.announcement && (
             <p className="text-xs text-muted-foreground">
               Not sent automatically: whoever started this release may have
@@ -1549,19 +1547,10 @@ export function DeploymentsPage({
     return () => window.removeEventListener("paste", onPaste);
   }, [dialog]);
 
-  const actions = (
-    <>
-      <Button
-        variant="outline"
-        onClick={() => open("watch")}
-        title="Track a release someone else started, from its pipeline run or pull request link"
-      >
-        <EyeIcon /> Watch a release
-      </Button>
-      <Button onClick={() => open("start")}>
-        <PlusIcon /> New deployment
-      </Button>
-    </>
+  const newButton = (
+    <Button onClick={() => open("start")}>
+      <PlusIcon /> New deployment
+    </Button>
   );
   return (
     <div className="page">
@@ -1583,7 +1572,7 @@ export function DeploymentsPage({
                 <BellIcon /> Enable notifications
               </Button>
             )}
-            {actions}
+            {newButton}
           </>
         }
       />
@@ -1608,8 +1597,8 @@ export function DeploymentsPage({
         <EmptyState
           icon={<RocketIcon />}
           title="No deployments yet"
-          description="Start a release and pick the task or user story it ships, or watch one someone else started: paste its pipeline run or pull request link anywhere on this page."
-          action={<div className="flex gap-2">{actions}</div>}
+          description="Start a release and pick the task or user story it ships, or watch one someone else started from its pipeline run or pull request link (New deployment, Watch a release, or paste the link on this page)."
+          action={newButton}
         />
       )}
       {items.length > 0 && (
