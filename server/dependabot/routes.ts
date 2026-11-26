@@ -18,8 +18,8 @@ export function registerDependabotRoutes(app: FastifyInstance): void {
   app.post('/api/dependabot/check', async (req) => {
     const start = ((req.body ?? {}) as { start?: boolean }).start === true;
     return wrap(502, async () => {
-      const run = await dependabot.check(start);
-      return { ...dependabot.view(), startedRunId: run?.id };
+      await dependabot.check(start);
+      return dependabot.view();
     });
   });
 }

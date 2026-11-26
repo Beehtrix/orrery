@@ -158,12 +158,6 @@ function Shell() {
   useEvents("run", (e) => {
     if ((e.data as { snapshot?: RunSnapshot }).snapshot) {
       waiting.reload();
-      if (
-        (e.data as { snapshot?: RunSnapshot }).snapshot?.id ===
-        dependabot.data?.lastRun?.id
-      ) {
-        dependabot.reload();
-      }
     }
   });
   const [, section, id] = path.split("/");
@@ -207,7 +201,7 @@ function Shell() {
       page = <AutomationsPage navigate={navigate} />;
       break;
     case "dependabot":
-      page = <DependabotPage navigate={navigate} />;
+      page = <DependabotPage />;
       break;
     case "rabbitmq":
       page = <RabbitMqPage />;

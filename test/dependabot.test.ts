@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { dependabotPrompt, dependabotPrs, findMonitoring, githubSlug } from '../server/dependabot/service.js';
+import { dependabotPrs, existingTask, findMonitoring, githubSlug, taskFields } from '../server/dependabot/service.js';
 
 describe('dependabot', () => {
   it('reads owner and repo from GitHub urls', () => {
@@ -32,12 +32,20 @@ describe('dependabot', () => {
     expect(findMonitoring([wi(1, 'Other')])).toBeUndefined();
   });
 
-  it('gives the agent the sprint, the Monitoring item and every pull request', () => {
-    const area = { name: 'a', organization: 'org', project: 'Proj', team: 'Team', areaPath: 'Proj\\Team', workItemTypes: [], stateAfterPullRequest: '' };
-    const monitoring = { id: 42, title: 'Monitoring', type: 'Task', state: 'Active', url: 'u', source: 'sprint' as const, iterationPath: 'Proj\\S1' };
-    const prompt = dependabotPrompt(area, { name: 'S1' }, monitoring, [{ repo: 'acme/app', number: 7, title: 'Bump z', url: 'https://github.com/acme/app/pull/7', createdAt: 'd', linked: false }]);
-    expect(prompt).toContain('acme/app #7: Bump z');
-    expect(prompt).toContain('child of #42');
-    expect(prompt).toContain('project Proj');
+  it('builds one sprint task per pull request under the Monitoring item', () => {
+    const area = { name: 'a', provider: 'azure-devops' as const, organization: 'org', project: 'Proj', team: 'Team', areaPath: 'Proj\\Team', workItemTypes: [], stateAfterPullRequest: '' };
+    const monitoring = { id: 42, title: 'Monitoring', type: 'Task', state: 'Active', url: 'u', source: 'sprint' as const, iterationPath: 'Proj\\Old' };
+    const fields = taskFields(area, { path: 'Proj\\S1' }, monitoring, { repo: 'acme/app', number: 7, title: 'Bump z', url: 'https://github.com/acme/app/pull/7', createdAt: 'd', linked: false });
+    expect(fields.title).toBe('Bump z');
+    expect(fields.iterationPath).toBe('Proj\\S1');
+    expect(fields.areaPath).toBe('Proj\\Team');
+    expect(fields.description).toContain('https://github.com/acme/app/pull/7');
+  });
+
+  it('reuses the task already linking the pull request', () => {
+    const pr = { repo: 'acme/app', number: 7, title: 'Bump z', url: 'https://github.com/acme/app/pull/7', createdAt: 'd', linked: false };
+    const wi = (id: number, description: string) => ({ id, title: 'Bump z', type: 'Task', state: 'New', url: '', source: 'sprint' as const, description });
+    expect(existingTask([wi(1, 'https://github.com/acme/app/pull/70'), wi(2, '<a href="https://github.com/acme/app/pull/7">x</a>')], pr)?.id).toBe(2);
+    expect(existingTask([wi(1, 'https://github.com/acme/app/pull/70')], pr)).toBeUndefined();
   });
 });
