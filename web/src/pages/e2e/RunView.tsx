@@ -3,6 +3,7 @@ import {
   BanIcon,
   CheckCircle2Icon,
   CheckIcon,
+  LogInIcon,
   ChevronDownIcon,
   ChevronRightIcon,
   CircleDashedIcon,
@@ -33,6 +34,7 @@ import { cn, itemRef } from '@/lib/utils';
 import { backTarget } from '@/nav';
 import { del, download, post, timeAgo, useEvents, useLoad } from '../../api';
 import { JsonView, type PathActions } from './JsonView';
+import { LiveBrowser } from './LiveBrowser';
 import { type Artifact, artifactUrl, duration, type E2eRun, iconOf, RUN_STATUS, STEP_STATUS, type StepResult, TYPE_STYLE } from './model';
 
 export function StatusIcon({ status, className }: { status: StepResult['status']; className?: string }) {
@@ -174,6 +176,44 @@ export function StepResultView({ runId, result, outputActions }: { runId: string
   );
 }
 
+export function SignInPanel({ run, result, onDone }: { run: E2eRun; result: StepResult; onDone: () => void }) {
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string>();
+  const decide = async (passed: boolean): Promise<void> => {
+    setBusy(true);
+    setError(undefined);
+    try {
+      await post(`/api/e2e/runs/${run.id}/steps/${result.stepId}/decision`, { passed });
+      onDone();
+    } catch (e) {
+      setError((e as Error).message);
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  return (
+    <div className="flex flex-col gap-2 rounded-lg border border-amber-500/50 bg-amber-500/5 p-3">
+      <div className="flex items-center gap-2 text-sm font-medium">
+        <LogInIcon className="size-4 text-amber-500" /> Sign in to continue
+      </div>
+      <div className="text-sm text-muted-foreground">
+        This is the run's own browser. Sign in below (SSO, MFA and authenticator prompts included); the run continues by itself once you are signed in, and the sign-in is kept for the next runs on {run.env.name}.
+      </div>
+      <LiveBrowser runId={run.id} interactive />
+      {error && <div className="text-xs text-destructive">{error}</div>}
+      <div className="flex gap-2">
+        <Button size="sm" disabled={busy} onClick={() => void decide(true)} title="Continue now, when the page does not show it is signed in the way the step expects">
+          <CheckIcon /> I am signed in
+        </Button>
+        <Button size="sm" variant="outline" disabled={busy} onClick={() => void decide(false)}>
+          <XIcon /> Give up
+        </Button>
+      </div>
+    </div>
+  );
+}
+
 function ManualDecision({ run, result, onDone }: { run: E2eRun; result: StepResult; onDone: () => void }) {
   const [note, setNote] = useState('');
   const [busy, setBusy] = useState(false);
@@ -201,6 +241,7 @@ function ManualDecision({ run, result, onDone }: { run: E2eRun; result: StepResu
       <Textarea rows={2} placeholder="Note for the report (optional). Paste screenshots here as evidence." value={note} onChange={(e) => setNote(e.target.value)} onPaste={images.onPaste} />
       <PastedImageStrip images={images.images} onRemove={images.remove} />
       {(error || images.error) && <div className="text-xs text-destructive">{error ?? images.error}</div>}
+      <LiveBrowser runId={run.id} interactive />
       <div className="flex gap-2">
         <Button size="sm" disabled={busy} onClick={() => void decide(true)}>
           <CheckIcon /> Passed
@@ -459,7 +500,7 @@ export function RunView({ runId, navigate }: { runId: string; navigate: (p: stri
                 {shown.durationMs !== undefined ? ` · ${duration(shown.durationMs)}` : ''}
               </span>
             </div>
-            {shown.status === 'waiting' && r.active && <ManualDecision run={r} result={shown} onDone={() => run.reload()} />}
+            {shown.status === 'waiting' && r.active && (shown.signIn?.waiting ? <SignInPanel run={r} result={shown} onDone={() => run.reload()} /> : <ManualDecision run={r} result={shown} onDone={() => run.reload()} />)}
             <StepResultView runId={r.id} result={shown} />
           </div>
         )}

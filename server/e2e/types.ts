@@ -42,9 +42,9 @@ export interface HttpConfig {
   followRedirects: boolean;
 }
 
-export type BrowserAction = 'navigate' | 'click' | 'fill' | 'select' | 'check' | 'uncheck' | 'press' | 'hover' | 'wait' | 'waitUrl' | 'read' | 'screenshot' | 'evaluate';
+export type BrowserAction = 'navigate' | 'login' | 'click' | 'fill' | 'select' | 'check' | 'uncheck' | 'press' | 'hover' | 'wait' | 'waitUrl' | 'read' | 'screenshot' | 'evaluate';
 
-export const BROWSER_ACTIONS: BrowserAction[] = ['navigate', 'click', 'fill', 'select', 'check', 'uncheck', 'press', 'hover', 'wait', 'waitUrl', 'read', 'screenshot', 'evaluate'];
+export const BROWSER_ACTIONS: BrowserAction[] = ['navigate', 'login', 'click', 'fill', 'select', 'check', 'uncheck', 'press', 'hover', 'wait', 'waitUrl', 'read', 'screenshot', 'evaluate'];
 
 export interface BrowserConfig {
   action: BrowserAction;
@@ -56,6 +56,12 @@ export interface BrowserConfig {
   state?: 'visible' | 'hidden' | 'attached' | 'detached';
   waitUntil?: 'load' | 'domcontentloaded' | 'networkidle' | 'commit';
   fullPage?: boolean;
+  /** Sign-in: signed in once the URL matches (glob or /regex/)... */
+  doneUrl?: string;
+  /** ...or this element is visible. */
+  doneSelector?: string;
+  /** Sign-in: keep the cookies and storage for the next runs on the environment (default true). */
+  keepSession?: boolean;
 }
 
 export interface McpConfig {
@@ -206,6 +212,8 @@ export interface StepResult {
   error?: string;
   /** Manual steps: the decision and who made it. */
   manual?: { instructions: string; passed?: boolean; note?: string; at?: number };
+  /** Sign-in steps: waiting for the person in the live browser, or how the sign-in went. */
+  signIn?: { url: string; waiting: boolean; reused?: boolean; saved?: boolean };
 }
 
 export interface E2eRun {

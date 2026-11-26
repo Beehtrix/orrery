@@ -1,4 +1,4 @@
-import { CheckIcon, KeyRoundIcon, LockIcon, PlusIcon, Trash2Icon, XIcon } from 'lucide-react';
+import { CheckIcon, KeyRoundIcon, LockIcon, LogInIcon, PlusIcon, Trash2Icon, XIcon } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import { Field } from '@/components/layout';
 import { Alert, AlertDescription } from '@/components/ui/alert';
@@ -8,7 +8,7 @@ import { Switch } from '@/components/ui/switch';
 import { Textarea } from '@/components/ui/textarea';
 import { SaveStatus, useAutoSave } from '@/lib/autosave';
 import { cn } from '@/lib/utils';
-import { put, useLoad } from '../../api';
+import { del, put, useLoad } from '../../api';
 import { type E2eEnvironment, newId } from './model';
 
 function SecretValue({ envId, name, set, flush, onSaved }: { envId: string; name: string; set?: boolean; flush: () => Promise<void>; onSaved: (list: E2eEnvironment[]) => void }) {
@@ -69,7 +69,8 @@ export function EnvironmentsPanel() {
     }
   }, [loaded.data, envs]);
   // Secret flags come back from the server; the rest stays as edited.
-  const strip = (list: E2eEnvironment[]): E2eEnvironment[] => list.map((e) => ({ ...e, vars: e.vars.map(({ secretSet: _s, ...v }) => (v.secret ? { ...v, value: '' } : v)) }));
+  const strip = (list: E2eEnvironment[]): E2eEnvironment[] =>
+    list.map(({ signIn: _signIn, ...e }) => ({ ...e, vars: e.vars.map(({ secretSet: _s, ...v }) => (v.secret ? { ...v, value: '' } : v)) }));
   const save = useAutoSave(
     envs && strip(envs),
     async (list) => {
@@ -175,6 +176,29 @@ export function EnvironmentsPanel() {
               <Button variant="ghost" size="xs" className="w-fit" onClick={() => update({ vars: [...env.vars, { key: '', value: '', secret: false }] })}>
                 <PlusIcon /> Add variable
               </Button>
+            </div>
+            <div className="flex flex-col gap-1.5 rounded-md border p-3">
+              <span className="text-sm font-medium">Browser sign-in</span>
+              {env.signIn ? (
+                <div className="flex flex-wrap items-center gap-2 text-xs text-muted-foreground">
+                  <LogInIcon className="size-3.5 text-emerald-500" />
+                  Kept {new Date(env.signIn.savedAt).toLocaleString()} for {env.signIn.sites.join(', ') || 'the sites'}; runs on {env.name} start signed in.
+                  <Button
+                    variant="outline"
+                    size="xs"
+                    className="ml-auto"
+                    onClick={() =>
+                      void del<E2eEnvironment[]>(`/api/e2e/environments/${env.id}/sign-in`).then((list) =>
+                        setEnvs((cur) => cur?.map((e) => (e.id === env.id ? { ...e, signIn: list.find((l) => l.id === env.id)?.signIn } : e))),
+                      )
+                    }
+                  >
+                    Forget the sign-in
+                  </Button>
+                </div>
+              ) : (
+                <span className="text-xs text-muted-foreground">None. A Sign in step of a test keeps it here after you sign in once in the live browser.</span>
+              )}
             </div>
             <div className="flex justify-end border-t pt-3">
               <Button

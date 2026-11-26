@@ -12,6 +12,7 @@ import { environmentValues, getRun, listEnvironments, listRuns, listTests, saveE
 import { coerce, evaluate, extractValue, getPath, maskSecrets, render } from '../server/e2e/template';
 import type { E2eRun, Step } from '../server/e2e/types';
 import { zip } from '../server/e2e/zip';
+import { urlMatcher } from '../server/e2e/browser';
 import { bus } from '../server/events';
 import { initVault } from '../server/vault';
 
@@ -163,6 +164,12 @@ describe('explainError', () => {
 });
 
 describe('withRecords', () => {
+  it('matches URLs with globs and regexes', () => {
+    expect(urlMatcher('**/dashboard**').test('https://app.contoso.com/en/dashboard?x=1')).toBe(true);
+    expect(urlMatcher('https://app.contoso.com/*').test('https://app.contoso.com/home')).toBe(true);
+    expect(urlMatcher('https://app.contoso.com/*').test('https://app.contoso.com/a/b')).toBe(false);
+    expect(urlMatcher('/\\/home$/').test('https://x/home')).toBe(true);
+  });
   it('adds the SQL rows as objects keyed by column', () => {
     expect(withRecords({ columns: ['id', 'status'], rows: [['1', 'Active']], rowCount: 1 })).toEqual({
       columns: ['id', 'status'],
@@ -361,6 +368,50 @@ describe('runner', () => {
     e2eRunner.cancel(started.id);
     const run = await finished(started.id);
     expect(run.status).toBe('cancelled');
+  });
+
+  // Starts a real browser (Edge on Windows, the image's Chromium in Docker): ORRERY_E2E_BROWSER=1 npx vitest run test/e2e.test.ts
+  it.runIf(process.env.ORRERY_E2E_BROWSER === '1')('waits for a sign-in in the live browser, then reuses it in the next run', { timeout: 60_000 }, async () => {
+    const site = createServer((req, res) => {
+      const signedIn = /session=ok/.test(req.headers.cookie ?? '');
+      if (req.url === '/app') {
+        res.writeHead(signedIn ? 200 : 302, signedIn ? { 'Content-Type': 'text/html' } : { Location: '/login' });
+        res.end(signedIn ? '<title>App</title><h1>Dashboard</h1>' : '');
+      } else if (req.url === '/sso-done') {
+        res.writeHead(302, { 'Set-Cookie': 'session=ok; Path=/; Max-Age=3600', Location: '/app' });
+        res.end();
+      } else {
+        res.writeHead(200, { 'Content-Type': 'text/html' });
+        res.end('<title>Sign in</title><input type="password">');
+      }
+    });
+    await new Promise<void>((r) => site.listen(0, '127.0.0.1', r));
+    const url = `http://127.0.0.1:${(site.address() as AddressInfo).port}`;
+    try {
+      const test = saveTest({
+        name: 'Sign-in',
+        vars: [{ key: 'site', value: url }],
+        steps: [
+          { type: 'browser', title: 'Sign in', config: { action: 'login', url: '{{site}}/app', doneSelector: 'text=Dashboard' }, assertions: [{ id: 'a', path: 'title', op: 'eq', expected: 'App' }] },
+        ] as Step[],
+      });
+      const first = e2eRunner.start(test.id, { envId: 'test' });
+      for (let i = 0; i < 100 && getRun(first.id).status !== 'waiting'; i++) {
+        await new Promise((r) => setTimeout(r, 100));
+      }
+      expect(getRun(first.id).steps[0].signIn).toMatchObject({ waiting: true });
+      expect(await e2eRunner.liveFrame(first.id)).toMatchObject({ title: 'Sign in' });
+      // The person finishes the sign-in in the live view (here: the identity provider sets the cookie).
+      await e2eRunner.liveInput(first.id, { type: 'navigate', url: `${url}/sso-done` });
+      const done = await finished(first.id);
+      expect(done.steps[0]).toMatchObject({ status: 'passed', signIn: { reused: false, saved: true } });
+      expect(listEnvironments().find((e) => e.id === 'test')?.signIn?.sites).toContain('127.0.0.1');
+
+      const second = await finished(e2eRunner.start(test.id, { envId: 'test' }).id);
+      expect(second.steps[0]).toMatchObject({ status: 'passed', signIn: { reused: true } });
+    } finally {
+      site.close();
+    }
   });
 
   // Starts a real browser (Edge on Windows, the image's Chromium in Docker): ORRERY_E2E_BROWSER=1 npx vitest run test/e2e.test.ts

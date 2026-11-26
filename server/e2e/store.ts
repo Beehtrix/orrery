@@ -108,6 +108,9 @@ function config(type: Step['type'], c: Record<string, unknown>): StepConfig {
         state: ['visible', 'hidden', 'attached', 'detached'].includes(String(c.state)) ? (c.state as 'visible') : undefined,
         waitUntil: ['load', 'domcontentloaded', 'networkidle', 'commit'].includes(String(c.waitUntil)) ? (c.waitUntil as 'load') : undefined,
         fullPage: !!c.fullPage,
+        doneUrl: c.doneUrl ? text(c.doneUrl, 2000) : undefined,
+        doneSelector: c.doneSelector ? text(c.doneSelector, 2000) : undefined,
+        keepSession: c.keepSession === false ? false : undefined,
       };
     case 'mcp':
       return { server: text(c.server, 100), tool: text(c.tool, 200), args: text(c.args ?? '{}') };
@@ -388,10 +391,11 @@ const DEFAULT_ENVIRONMENTS: E2eEnvironment[] = [
   { id: 'staging', name: 'Staging', description: 'Staging environment.', vars: [{ key: 'baseUrl', value: '', secret: false }] },
 ];
 
-export function listEnvironments(): (E2eEnvironment & { vars: (EnvVar & { secretSet?: boolean })[] })[] {
+export function listEnvironments(): (E2eEnvironment & { vars: (EnvVar & { secretSet?: boolean })[]; signIn?: SavedSignInInfo })[] {
   return settings.get<E2eEnvironment[]>(ENV_KEY, DEFAULT_ENVIRONMENTS).map((e) => ({
     ...e,
     vars: e.vars.map((v) => (v.secret ? { ...v, value: '', secretSet: secrets.has(secretKey(e.id, v.key)) } : v)),
+    signIn: savedSignInInfo(e.id),
   }));
 }
 
@@ -429,6 +433,9 @@ export function saveEnvironments(input: unknown): ReturnType<typeof listEnvironm
   });
   // Secrets of removed environments or variables (or variables no longer secret) are dropped.
   for (const env of previous) {
+    if (!envs.some((e) => e.id === env.id)) {
+      clearSignIn(env.id);
+    }
     for (const v of env.vars.filter((x) => x.secret)) {
       const still = envs.find((e) => e.id === env.id)?.vars.find((x) => x.key === v.key && x.secret);
       if (!still) {
@@ -467,4 +474,55 @@ export function environmentValues(envId: string): { env: E2eEnvironment; vars: R
   }
 
   return { env, vars, secretValues };
+}
+
+// ---------- saved browser sign-ins ----------
+
+/** Playwright storage state: cookies and local storage per origin. */
+export interface BrowserStorageState {
+  cookies: { name: string; value: string; domain: string; path: string; expires: number; httpOnly: boolean; secure: boolean; sameSite: 'Strict' | 'Lax' | 'None' }[];
+  origins: { origin: string; localStorage: { name: string; value: string }[] }[];
+}
+
+export interface SavedSignInInfo {
+  savedAt: number;
+  sites: string[];
+}
+
+// Session cookies and tokens: kept encrypted with the other secrets, never sent to the browser UI.
+const signInKey = (envId: string): string => `e2e.signin.${envId}`;
+
+export function loadSignIn(envId: string): BrowserStorageState | undefined {
+  const raw = secrets.get(signInKey(envId));
+  if (!raw) {
+    return undefined;
+  }
+  try {
+    return (JSON.parse(raw) as { state: BrowserStorageState }).state;
+  } catch {
+    return undefined;
+  }
+}
+
+export function saveSignIn(envId: string, state: BrowserStorageState): void {
+  secrets.set(signInKey(envId), JSON.stringify({ savedAt: Date.now(), state }));
+}
+
+export function clearSignIn(envId: string): void {
+  secrets.set(signInKey(envId), undefined);
+}
+
+export function savedSignInInfo(envId: string): SavedSignInInfo | undefined {
+  const raw = secrets.get(signInKey(envId));
+  if (!raw) {
+    return undefined;
+  }
+  try {
+    const { savedAt, state } = JSON.parse(raw) as { savedAt: number; state: BrowserStorageState };
+    const sites = new Set([...state.cookies.map((c) => c.domain.replace(/^\./, '')), ...state.origins.map((o) => new URL(o.origin).host)]);
+
+    return { savedAt, sites: [...sites].sort() };
+  } catch {
+    return undefined;
+  }
 }

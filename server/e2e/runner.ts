@@ -4,9 +4,9 @@ import { config } from '../config.js';
 import { bus, notify } from '../events.js';
 import { rabbitmq } from '../rabbitmq/service.js';
 import { errorMessage } from '../util.js';
-import { BrowserSession } from './browser.js';
+import { BrowserSession, type LiveFrame, type LiveInput } from './browser.js';
 import { type StepOutcome, runCommand, runHttp, runMcp, runRabbitExpect, runRabbitPublish, runSet, sleep, type TapWatch, watchQueue } from './steps.js';
-import { E2eError, ensureRunDir, environmentValues, getRun, getTest, newId, pruneRuns, saveRun, closeInterrupted } from './store.js';
+import { E2eError, ensureRunDir, environmentValues, getRun, getTest, loadSignIn, newId, pruneRuns, saveRun, saveSignIn, closeInterrupted } from './store.js';
 import { clipDeep, coerce, evaluate, extractValue, maskSecrets, render } from './template.js';
 import type { Artifact, BrowserConfig, CommandConfig, E2eRun, HttpConfig, ManualConfig, McpConfig, RabbitExpectConfig, RabbitPublishConfig, SetConfig, Step, StepResult, WaitConfig } from './types.js';
 
@@ -31,7 +31,11 @@ interface Active {
   run: E2eRun;
   abort: AbortController;
   manual?: { stepId: string; resolve: (d: ManualDecision) => void };
+  browser?: BrowserSession;
 }
+
+const SIGN_IN_WAIT_SEC = 600;
+const SIGN_IN_SETTLE_MS = 5000;
 
 const IMAGE_EXT: Record<string, string> = { 'image/png': 'png', 'image/jpeg': 'jpg', 'image/gif': 'gif', 'image/webp': 'webp' };
 
@@ -162,6 +166,25 @@ class E2eRunner {
     return a.run;
   }
 
+  /** Screenshot of the run's browser for the live view; none when the run has no open browser. */
+  async liveFrame(runId: string): Promise<LiveFrame | undefined> {
+    const browser = this.active.get(runId)?.browser;
+
+    return browser?.opened ? browser.frame() : undefined;
+  }
+
+  /** Only while the run waits for the person, so a click never races the steps. */
+  async liveInput(runId: string, ev: LiveInput): Promise<void> {
+    const a = this.active.get(runId);
+    if (!a?.browser?.opened) {
+      throw new E2eError(404, 'The run has no open browser');
+    }
+    if (a.run.status !== 'waiting') {
+      throw new E2eError(409, 'The browser can be used while the run waits for you');
+    }
+    await a.browser.input(ev);
+  }
+
   private publish(run: E2eRun): void {
     bus.publish('e2e.run', { id: run.id, testId: run.testId, status: run.status });
   }
@@ -177,7 +200,8 @@ class E2eRunner {
     const { secretValues } = environmentValues(run.env.id);
     const secure = <T>(v: T): T => clipDeep(maskSecrets(v, secretValues));
     const vars: Record<string, unknown> = { envName: run.env.name, ...envVars };
-    const browser = new BrowserSession(test.settings.browser);
+    const browser = new BrowserSession(test.settings.browser, loadSignIn(run.env.id));
+    a.browser = browser;
     const watches = new Map<string, TapWatch>();
     const usedMessages = new Set<string>();
     const dir = ensureRunDir(run.id);
@@ -243,6 +267,7 @@ class E2eRunner {
       });
     } finally {
       await browser.close();
+      a.browser = undefined;
       for (const w of watches.values()) {
         if (w.startedByRun) {
           const [connId, vhost, queue] = w.key.split('|');
@@ -296,6 +321,14 @@ class E2eRunner {
 
     if (step.type === 'manual') {
       await this.manualStep(a, step, result, vars, (img, i) => addImage(Buffer.from(img.data, 'base64'), img.mimeType, `Evidence ${i + 1}`));
+      result.endedAt = Date.now();
+      result.durationMs = result.endedAt - result.startedAt;
+
+      return;
+    }
+    if (step.type === 'browser' && (step.config as BrowserConfig).action === 'login') {
+      await this.signInStep(a, step, result, vars, ctx.browser, ctx.secure, screenshot);
+      result.status = result.error ? 'failed' : 'passed';
       result.endedAt = Date.now();
       result.durationMs = result.endedAt - result.startedAt;
 
@@ -447,6 +480,102 @@ class E2eRunner {
       case 'manual':
         throw new Error('Manual steps are handled separately');
     }
+  }
+
+  /**
+   * Opens the page; when it is not signed in (a saved sign-in may still be valid), waits for the person to sign in in the
+   * live view (any identity provider, MFA included), then keeps the cookies for the next runs on the environment.
+   */
+  private async signInStep(
+    a: Active,
+    step: Step,
+    result: StepResult,
+    vars: Record<string, unknown>,
+    browser: BrowserSession,
+    secure: <T>(v: T) => T,
+    screenshot: (caption: string) => Promise<void>,
+  ): Promise<void> {
+    const { run } = a;
+    const c = step.config as BrowserConfig;
+    result.attempts = 1;
+    let check: { startUrl: string; doneUrl?: string; doneSelector?: string };
+    try {
+      check = { startUrl: render(c.url, vars).trim(), doneUrl: c.doneUrl ? render(c.doneUrl, vars) : undefined, doneSelector: c.doneSelector ? render(c.doneSelector, vars) : undefined };
+      new URL(check.startUrl);
+    } catch (e) {
+      result.error = e instanceof TypeError ? 'The sign-in step needs the absolute URL of a page that requires the sign-in' : errorMessage(e);
+      return;
+    }
+    result.input = secure(check);
+    try {
+      await browser.open(check.startUrl, 60_000);
+    } catch (e) {
+      result.error = secure(explainError(errorMessage(e), 'browser', run.test.settings.browser.ignoreHttpsErrors));
+      browser.takeLogs().forEach((l) => result.logs.push(secure(l)));
+      await screenshot('Failure');
+      return;
+    }
+    // Redirects to the identity provider (or back, with a saved sign-in) take a moment.
+    let signedIn = false;
+    for (const until = Date.now() + SIGN_IN_SETTLE_MS; Date.now() < until && !signedIn; ) {
+      await sleep(500, a.abort.signal).catch(() => undefined);
+      signedIn = await browser.signedIn(check);
+    }
+    const reused = signedIn;
+    let reason = '';
+    if (!signedIn && !a.abort.signal.aborted) {
+      const waitSec = step.timeoutSec ?? SIGN_IN_WAIT_SEC;
+      result.status = 'waiting';
+      run.status = 'waiting';
+      result.signIn = { url: check.startUrl, waiting: true };
+      result.logs.push('Waiting for you to sign in in the live browser.');
+      this.save(run);
+      notify({ kind: 'e2e', title: `${run.testName} needs you`, body: `Sign in: ${step.title}`, link: `/e2e/runs/${run.id}`, tag: `e2e-${run.id}-${step.id}` });
+      signedIn = await new Promise<boolean>((resolve) => {
+        let done = false;
+        const finish = (value: boolean, why = ''): void => {
+          if (!done) {
+            done = true;
+            reason = why;
+            clearInterval(poll);
+            clearTimeout(timer);
+            a.abort.signal.removeEventListener('abort', onAbort);
+            resolve(value);
+          }
+        };
+        const poll = setInterval(() => void browser.signedIn(check).then((ok) => ok && finish(true)), 1000);
+        const timer = setTimeout(() => finish(false, `Not signed in within ${Math.round(waitSec / 60)} min`), waitSec * 1000);
+        const onAbort = (): void => finish(false, 'Cancelled');
+        a.abort.signal.addEventListener('abort', onAbort, { once: true });
+        a.manual = { stepId: step.id, resolve: (d) => finish(d.passed, d.passed ? '' : `Marked as not signed in${d.note ? `: ${d.note}` : ''}`) };
+      });
+      a.manual = undefined;
+      run.status = 'running';
+    }
+    browser.takeLogs().forEach((l) => result.logs.push(secure(l)));
+    await screenshot(signedIn ? 'Signed in' : 'Not signed in');
+    let saved = false;
+    if (signedIn && c.keepSession !== false) {
+      const state = await browser.storageStateNow().catch(() => undefined);
+      if (state) {
+        saveSignIn(run.env.id, state);
+        saved = true;
+      }
+    }
+    result.signIn = { url: check.startUrl, waiting: false, reused, saved };
+    result.logs.push(reused ? 'Already signed in (saved sign-in of the environment).' : signedIn ? 'Signed in.' : reason);
+    if (saved && !reused) {
+      result.logs.push(`Sign-in kept for the next runs on ${run.env.name}.`);
+    }
+    const page = await browser.run({ action: 'read' }, 5000).catch(() => undefined);
+    result.output = secure({ ...page, signedIn, reusedSignIn: reused });
+    if (!signedIn) {
+      result.error = reason || 'Not signed in';
+      return;
+    }
+    result.assertions = step.assertions.map((x) => secure(evaluate(x, result.output, vars)));
+    const failed = result.assertions.filter((x) => !x.passed).length;
+    result.error = failed ? `${failed} of ${result.assertions.length} assertion(s) failed` : undefined;
   }
 
   private async manualStep(a: Active, step: Step, result: StepResult, vars: Record<string, unknown>, addImage: (img: { mimeType: string; data: string }, i: number) => void): Promise<void> {

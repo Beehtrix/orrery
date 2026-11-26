@@ -10,6 +10,7 @@ import {
   GripVerticalIcon,
   HistoryIcon,
   ListChecksIcon,
+  LogInIcon,
   PlayIcon,
   PlusIcon,
   Redo2Icon,
@@ -62,7 +63,7 @@ import {
   TYPE_STYLE,
   variablesBefore,
 } from './model';
-import { ExportMenu, StatusIcon } from './RunView';
+import { ExportMenu, SignInPanel, StatusIcon } from './RunView';
 
 const DRAG_TYPE = 'application/x-orrery-e2e';
 const ENV_KEY = 'e2e.environment';
@@ -594,6 +595,7 @@ export function Designer({ testId, navigate }: { testId: string; navigate: (p: s
   const [dragging, setDragging] = useState(false);
   const [error, setError] = useState<string>();
   const [inputsOpen, setInputsOpen] = useState(false);
+  const [signInOpen, setSignInOpen] = useState(false);
   const [starting, setStarting] = useState<string>();
   const canvasRef = useRef<HTMLDivElement>(null);
   const history = useHistory(test, (t) => setTestState(t));
@@ -677,6 +679,10 @@ export function Designer({ testId, navigate }: { testId: string; navigate: (p: s
     return undefined;
   };
   const activeRun = latest.data && (latest.data.status === 'running' || latest.data.status === 'waiting') ? latest.data : undefined;
+  const waitingStep = activeRun?.status === 'waiting' ? activeRun.steps.find((s) => s.status === 'waiting') : undefined;
+  // The dialog opens by itself when a run starts waiting for a sign-in, and closes when it is done.
+  const signInStepId = waitingStep?.signIn?.waiting ? waitingStep.stepId : undefined;
+  useEffect(() => setSignInOpen(!!signInStepId), [signInStepId]);
 
   const selectedIndex = test?.steps.findIndex((s) => s.id === selectedId) ?? -1;
   const selected = selectedIndex >= 0 ? test!.steps[selectedIndex] : undefined;
@@ -909,6 +915,23 @@ export function Designer({ testId, navigate }: { testId: string; navigate: (p: s
             <AlertDescription>{error}</AlertDescription>
           </Alert>
         )}
+        {waitingStep && activeRun && (
+          <Alert variant="warning" className="rounded-none border-x-0 border-t-0">
+            <AlertDescription className="flex flex-wrap items-center gap-2">
+              <span className="flex-1">
+                Step {activeRun.steps.indexOf(waitingStep) + 1} ({waitingStep.title}) {waitingStep.signIn?.waiting ? 'waits for you to sign in.' : 'waits for your check.'}
+              </span>
+              {waitingStep.signIn?.waiting && (
+                <Button size="xs" onClick={() => setSignInOpen(true)}>
+                  <LogInIcon /> Sign in now
+                </Button>
+              )}
+              <Button size="xs" variant="outline" onClick={() => navigate(`/e2e/runs/${activeRun.id}`)}>
+                Open the run
+              </Button>
+            </AlertDescription>
+          </Alert>
+        )}
         <div className="flex min-h-0 flex-1">
           <Palette onAdd={(item) => insert(selectedIndex >= 0 ? selectedIndex + 1 : test.steps.length, item)} />
           <div
@@ -1027,6 +1050,15 @@ export function Designer({ testId, navigate }: { testId: string; navigate: (p: s
           </aside>
         </div>
       </div>
+      <Dialog open={signInOpen && !!waitingStep?.signIn?.waiting} onOpenChange={setSignInOpen}>
+        <DialogContent className="max-w-[min(1200px,95vw)]">
+          <DialogHeader>
+            <DialogTitle>{waitingStep?.title}</DialogTitle>
+            <DialogDescription>{waitingStep?.signIn?.url}</DialogDescription>
+          </DialogHeader>
+          {activeRun && waitingStep && <SignInPanel run={activeRun} result={waitingStep} onDone={() => latest.reload()} />}
+        </DialogContent>
+      </Dialog>
       <InputsDialog
         test={test}
         open={inputsOpen}

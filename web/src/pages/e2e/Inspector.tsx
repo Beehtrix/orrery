@@ -355,7 +355,7 @@ function HttpForm({ c, set }: { c: HttpConfig; set: (c: HttpConfig) => void }) {
 }
 
 function BrowserForm({ c, set }: { c: BrowserConfig; set: (c: BrowserConfig) => void }) {
-  const needsSelector = !['navigate', 'waitUrl', 'evaluate'].includes(c.action);
+  const needsSelector = !['navigate', 'login', 'waitUrl', 'evaluate'].includes(c.action);
   const selectorOptional = ['press', 'wait', 'screenshot', 'read'].includes(c.action);
 
   return (
@@ -369,6 +369,30 @@ function BrowserForm({ c, set }: { c: BrowserConfig; set: (c: BrowserConfig) => 
           ))}
         </NativeSelect>
       </Field>
+      {c.action === 'login' && (
+        <>
+          <Field label="Page that needs the sign-in">
+            <VarInput value={c.url ?? ''} onChange={(url) => set({ ...c, url })} placeholder="{{baseUrl}}/" mono />
+          </Field>
+          <Field label="Signed in when the URL matches (optional)" hint="Glob like **/dashboard** or /regex/. Leave empty: signed in once back on this site, off any sign-in page, with no password field.">
+            <VarInput value={c.doneUrl ?? ''} onChange={(doneUrl) => set({ ...c, doneUrl: doneUrl || undefined })} placeholder="**/dashboard**" mono />
+          </Field>
+          <Field label="Or when this element shows (optional)">
+            <VarInput value={c.doneSelector ?? ''} onChange={(doneSelector) => set({ ...c, doneSelector: doneSelector || undefined })} placeholder="role=button[name=&quot;Sign out&quot;]" mono />
+          </Field>
+          <label className="flex items-start gap-2 text-sm">
+            <Switch checked={c.keepSession !== false} onCheckedChange={(on) => set({ ...c, keepSession: on ? undefined : false })} className="mt-0.5" />
+            <span>
+              Remember the sign-in for the next runs on this environment
+              <span className="block text-xs text-muted-foreground">Cookies and storage are kept encrypted; forget them in Environments.</span>
+            </span>
+          </label>
+          <div className="flex items-start gap-2 rounded-md bg-sky-500/10 p-2 text-xs text-sky-800 dark:text-sky-200">
+            <InfoIcon className="mt-0.5 size-3.5 shrink-0" />
+            The run opens the page. If it is not signed in, the run pauses and the report shows the live browser: click and type in it to sign in (SSO, MFA...). The run goes on by itself once you are signed in (or click I am signed in). Waits up to 10 minutes, or the step timeout.
+          </div>
+        </>
+      )}
       {(c.action === 'navigate' || c.action === 'waitUrl') && (
         <Field label={c.action === 'navigate' ? 'URL' : 'URL (glob like **/orders/** or /regex/)'}>
           <VarInput value={c.url ?? ''} onChange={(url) => set({ ...c, url })} placeholder={c.action === 'navigate' ? '{{baseUrl}}/orders' : '**/orders/**'} mono />

@@ -1,9 +1,47 @@
 import { existsSync, readdirSync } from 'node:fs';
 import path from 'node:path';
 import { type Browser, type BrowserContext, chromium, type LaunchOptions, type Page } from 'playwright-core';
+import type { BrowserStorageState } from './store.js';
 import type { BrowserConfig, TestSettings } from './types.js';
 
 const MAX_LOGS = 200;
+const FRAME_REUSE_MS = 150;
+const LOGIN_PATH = /(log-?in|sign-?in|auth|oauth|saml|sso|adfs)/i;
+
+export interface LiveFrame {
+  data: Buffer;
+  width: number;
+  height: number;
+  url: string;
+  title: string;
+}
+
+export type LiveInput =
+  | { type: 'click'; x: number; y: number; button?: 'left' | 'right'; double?: boolean }
+  | { type: 'type'; text: string }
+  | { type: 'press'; key: string }
+  | { type: 'scroll'; x: number; y: number; dy: number }
+  | { type: 'navigate'; url: string }
+  | { type: 'back' };
+
+/** `**` any characters, `*` any except `/`; `/.../` is a regex. */
+export function urlMatcher(pattern: string): RegExp {
+  const p = pattern.trim();
+  if (p.length > 2 && p.startsWith('/') && p.endsWith('/')) {
+    return new RegExp(p.slice(1, -1));
+  }
+  const re = p
+    .split('**')
+    .map((part) =>
+      part
+        .split('*')
+        .map((s) => s.replace(/[.+?^${}()|[\]\\]/g, '\\$&'))
+        .join('[^/]*'),
+    )
+    .join('.*');
+
+  return new RegExp(`^${re}$`);
+}
 
 /** Chromium installed for the Playwright MCP server in the image; used when playwright-core's own revision is missing. */
 function installedChromium(): string | undefined {
@@ -64,8 +102,12 @@ export class BrowserSession {
   private context?: BrowserContext;
   private page?: Page;
   private logs: string[] = [];
+  private lastFrame?: { at: number; frame: Promise<LiveFrame | undefined> };
 
-  constructor(private readonly settings: TestSettings['browser']) {}
+  constructor(
+    private readonly settings: TestSettings['browser'],
+    private readonly storageState?: BrowserStorageState,
+  ) {}
 
   get opened(): boolean {
     return !!this.page;
@@ -79,6 +121,7 @@ export class BrowserSession {
     this.context ??= await this.browser.newContext({
       viewport: { width: this.settings.width, height: this.settings.height },
       ignoreHTTPSErrors: this.settings.ignoreHttpsErrors,
+      storageState: this.storageState,
     });
     // Links that open a tab move the test to the new tab.
     this.context.on('page', (p) => this.watch(p));
@@ -190,6 +233,7 @@ export class BrowserSession {
         result = await page.evaluate(`(async () => { ${c.script} })()`);
         break;
       case 'read':
+      case 'login':
       case 'screenshot':
         break;
     }
@@ -231,6 +275,104 @@ export class BrowserSession {
     } catch {
       return false;
     }
+  }
+
+  /** Cookies and local storage, to reuse a sign-in in the next runs. */
+  async storageStateNow(): Promise<BrowserStorageState | undefined> {
+    return this.context ? ((await this.context.storageState()) as BrowserStorageState) : undefined;
+  }
+
+  /** What the page shows now, for the live view; frames requested close together share one screenshot. */
+  frame(): Promise<LiveFrame | undefined> {
+    if (this.lastFrame && Date.now() - this.lastFrame.at < FRAME_REUSE_MS) {
+      return this.lastFrame.frame;
+    }
+    const page = this.page;
+    const frame = (async (): Promise<LiveFrame | undefined> => {
+      if (!page || page.isClosed()) {
+        return undefined;
+      }
+      const data = await page.screenshot({ type: 'jpeg', quality: 70, timeout: 5000, animations: 'allow', caret: 'initial' }).catch(() => undefined);
+      const size = page.viewportSize() ?? { width: this.settings.width, height: this.settings.height };
+
+      return data && { data, width: size.width, height: size.height, url: page.url(), title: await page.title().catch(() => '') };
+    })();
+    this.lastFrame = { at: Date.now(), frame };
+
+    return frame;
+  }
+
+  /** Mouse and keyboard from the live view, so a person can sign in (or look around) in the run's browser. */
+  async input(ev: LiveInput): Promise<void> {
+    const page = await this.ensure();
+    switch (ev.type) {
+      case 'click':
+        await page.mouse.click(ev.x, ev.y, { button: ev.button ?? 'left', clickCount: ev.double ? 2 : 1 });
+        break;
+      case 'type':
+        await page.keyboard.type(ev.text);
+        break;
+      case 'press':
+        await page.keyboard.press(ev.key);
+        break;
+      case 'scroll':
+        await page.mouse.move(ev.x, ev.y);
+        await page.mouse.wheel(0, ev.dy);
+        break;
+      case 'navigate':
+        await page.goto(ev.url, { waitUntil: 'commit' });
+        break;
+      case 'back':
+        await page.goBack({ waitUntil: 'commit' }).catch(() => undefined);
+        break;
+    }
+    this.lastFrame = undefined;
+  }
+
+  async open(url: string, timeoutMs: number): Promise<void> {
+    const page = await this.ensure();
+    await page.goto(url, { waitUntil: 'load', timeout: timeoutMs });
+  }
+
+  /**
+   * Signed in when the URL matches `doneUrl` or `doneSelector` is visible; without either, when the page is back on the
+   * start page's site, not on a sign-in path, and shows no password field.
+   */
+  async signedIn(check: { startUrl: string; doneUrl?: string; doneSelector?: string }): Promise<boolean> {
+    const page = this.page;
+    if (!page || page.isClosed()) {
+      return false;
+    }
+    const url = page.url();
+    if (check.doneUrl?.trim() && urlMatcher(check.doneUrl).test(url)) {
+      return true;
+    }
+    if (check.doneSelector?.trim()) {
+      return page
+        .locator(check.doneSelector)
+        .first()
+        .isVisible()
+        .catch(() => false);
+    }
+    if (check.doneUrl?.trim()) {
+      return false;
+    }
+    let here: URL;
+    try {
+      here = new URL(url);
+    } catch {
+      return false;
+    }
+    if (here.host !== new URL(check.startUrl).host || LOGIN_PATH.test(here.pathname)) {
+      return false;
+    }
+    const password = await page
+      .locator('input[type=password]')
+      .first()
+      .isVisible()
+      .catch(() => false);
+
+    return !password && (await page.evaluate(() => document.readyState).catch(() => '')) === 'complete';
   }
 
   async close(): Promise<void> {

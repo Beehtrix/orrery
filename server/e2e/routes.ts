@@ -9,12 +9,15 @@ import { type TrackerArea, defaults, settings } from '../settings.js';
 import { refOf } from '../trackers/common.js';
 import { errorMessage } from '../util.js';
 import { parseCurl } from './curl.js';
+import type { LiveInput } from './browser.js';
 import { toHtml, toJunit, toMarkdown, toWorkItemComment, toZip } from './report.js';
 import { e2eRunner } from './runner.js';
 import {
+  clearSignIn,
   deleteRun,
   deleteTest,
   E2eError,
+  getEnvironment,
   getRun,
   getTest,
   listEnvironments,
@@ -186,6 +189,72 @@ export function registerE2eRoutes(app: FastifyInstance): void {
     return { ok: true };
   });
 
+  // Live view of the run's browser: a person signs in (or looks around) while the run waits.
+  app.get('/api/e2e/runs/:id/live/frame', async (req, reply) => {
+    const frame = await e2eRunner.liveFrame(param(req, 'id'));
+    if (!frame) {
+      throw new E2eError(404, 'The run has no open browser');
+    }
+
+    return reply
+      .type('image/jpeg')
+      .header('Cache-Control', 'no-store')
+      .header('X-Viewport', `${frame.width}x${frame.height}`)
+      .header('X-Page-Url', encodeURI(frame.url))
+      .header('X-Page-Title', encodeURIComponent(frame.title))
+      .send(frame.data);
+  });
+
+  app.post('/api/e2e/runs/:id/live/input', async (req) => {
+    const b = body<Record<string, unknown>>(req);
+    const num = (v: unknown): number => {
+      const n = Number(v);
+      if (!Number.isFinite(n) || n < 0 || n > 10_000) {
+        throw new E2eError(400, 'Invalid coordinates');
+      }
+
+      return n;
+    };
+    let ev: LiveInput;
+    switch (b.type) {
+      case 'click':
+        ev = { type: 'click', x: num(b.x), y: num(b.y), button: b.button === 'right' ? 'right' : 'left', double: !!b.double };
+        break;
+      case 'type':
+        ev = { type: 'type', text: String(b.text ?? '').slice(0, 10_000) };
+        break;
+      case 'press':
+        if (typeof b.key !== 'string' || !/^((Control|Shift|Alt|Meta)\+)*[\w ]{1,20}$/.test(b.key)) {
+          throw new E2eError(400, 'Invalid key');
+        }
+        ev = { type: 'press', key: b.key };
+        break;
+      case 'scroll':
+        ev = { type: 'scroll', x: num(b.x), y: num(b.y), dy: Math.max(-5000, Math.min(5000, Number(b.dy) || 0)) };
+        break;
+      case 'navigate': {
+        const url = String(b.url ?? '');
+        if (!/^https?:\/\//i.test(url)) {
+          throw new E2eError(400, 'Only http and https URLs');
+        }
+        ev = { type: 'navigate', url };
+        break;
+      }
+      case 'back':
+        ev = { type: 'back' };
+        break;
+      default:
+        throw new E2eError(400, 'Unknown input');
+    }
+    try {
+      await e2eRunner.liveInput(param(req, 'id'), ev);
+    } catch (e) {
+      throw e instanceof E2eError ? e : new E2eError(502, errorMessage(e));
+    }
+
+    return { ok: true };
+  });
+
   app.get('/api/e2e/runs/:id/artifacts/:file', async (req, reply) => {
     const file = param(req, 'file');
     if (!/^[\w.-]{1,120}$/.test(file) || file.startsWith('.')) {
@@ -240,6 +309,13 @@ export function registerE2eRoutes(app: FastifyInstance): void {
   app.get('/api/e2e/environments', async () => listEnvironments());
 
   app.put('/api/e2e/environments', async (req) => guard(() => saveEnvironments(body<{ environments?: unknown }>(req).environments)));
+
+  app.delete('/api/e2e/environments/:id/sign-in', async (req) => {
+    getEnvironment(param(req, 'id'));
+    clearSignIn(param(req, 'id'));
+
+    return listEnvironments();
+  });
 
   app.put('/api/e2e/environments/:id/secrets/:key', async (req) => {
     guard(() => setEnvironmentSecret(param(req, 'id'), param(req, 'key'), String(body<{ value?: unknown }>(req).value ?? '')));

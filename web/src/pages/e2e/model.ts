@@ -7,6 +7,7 @@ import {
   DatabaseIcon,
   EyeIcon,
   GlobeIcon,
+  LogInIcon,
   HandIcon,
   KeyboardIcon,
   LinkIcon,
@@ -54,7 +55,7 @@ export interface HttpConfig {
   followRedirects: boolean;
 }
 
-export type BrowserAction = 'navigate' | 'click' | 'fill' | 'select' | 'check' | 'uncheck' | 'press' | 'hover' | 'wait' | 'waitUrl' | 'read' | 'screenshot' | 'evaluate';
+export type BrowserAction = 'navigate' | 'login' | 'click' | 'fill' | 'select' | 'check' | 'uncheck' | 'press' | 'hover' | 'wait' | 'waitUrl' | 'read' | 'screenshot' | 'evaluate';
 
 export interface BrowserConfig {
   action: BrowserAction;
@@ -66,6 +67,9 @@ export interface BrowserConfig {
   state?: 'visible' | 'hidden' | 'attached' | 'detached';
   waitUntil?: 'load' | 'domcontentloaded' | 'networkidle' | 'commit';
   fullPage?: boolean;
+  doneUrl?: string;
+  doneSelector?: string;
+  keepSession?: boolean;
 }
 
 export interface McpConfig {
@@ -145,6 +149,8 @@ export interface E2eEnvironment {
   name: string;
   description: string;
   vars: EnvVar[];
+  /** Sign-in kept by a sign-in step, reused by the next runs. */
+  signIn?: { savedAt: number; sites: string[] };
 }
 
 export type StepStatus = 'pending' | 'running' | 'waiting' | 'passed' | 'failed' | 'skipped';
@@ -186,6 +192,7 @@ export interface StepResult {
   logs: string[];
   error?: string;
   manual?: { instructions: string; passed?: boolean; note?: string; at?: number };
+  signIn?: { url: string; waiting: boolean; reused?: boolean; saved?: boolean };
 }
 
 export interface E2eRun {
@@ -293,6 +300,7 @@ export const TYPE_STYLE: Record<StepType, { label: string; color: string; ring: 
 
 export const BROWSER_ACTIONS: { action: BrowserAction; label: string; icon: LucideIcon; hint: string }[] = [
   { action: 'navigate', label: 'Open page', icon: GlobeIcon, hint: 'Opens a URL' },
+  { action: 'login', label: 'Sign in', icon: LogInIcon, hint: 'You sign in in a live view (SSO, MFA); kept for the next runs' },
   { action: 'click', label: 'Click', icon: MousePointerClickIcon, hint: 'Clicks an element' },
   { action: 'fill', label: 'Fill field', icon: TextCursorInputIcon, hint: 'Types into an input' },
   { action: 'select', label: 'Select option', icon: TextCursorInputIcon, hint: 'Picks an option of a <select>' },
@@ -349,7 +357,7 @@ export const PALETTE: PaletteItem[] = [
         base(
           'browser',
           a.label,
-          { action: a.action, url: a.action === 'navigate' ? '{{baseUrl}}/' : undefined, selector: ['navigate', 'waitUrl', 'screenshot', 'evaluate'].includes(a.action) ? undefined : '' },
+          { action: a.action, url: a.action === 'navigate' || a.action === 'login' ? '{{baseUrl}}/' : undefined, selector: ['navigate', 'login', 'waitUrl', 'screenshot', 'evaluate'].includes(a.action) ? undefined : '' },
           a.action === 'read' ? [{ path: 'visible', op: 'eq', expected: 'true' }] : [],
         ),
     }),
@@ -432,7 +440,7 @@ export function summaryOf(step: Step): string {
     case 'browser': {
       const a = c as BrowserConfig;
       const label = BROWSER_ACTIONS.find((x) => x.action === a.action)?.label ?? a.action;
-      const target = a.action === 'navigate' || a.action === 'waitUrl' ? a.url : a.action === 'press' ? `${a.key ?? ''}${a.selector ? ` on ${a.selector}` : ''}` : a.selector;
+      const target = a.action === 'navigate' || a.action === 'waitUrl' || a.action === 'login' ? a.url : a.action === 'press' ? `${a.key ?? ''}${a.selector ? ` on ${a.selector}` : ''}` : a.selector;
 
       return `${label}${target ? `: ${target}` : ''}${a.action === 'fill' || a.action === 'select' ? ` = ${a.value ?? ''}` : ''}`;
     }
@@ -461,8 +469,11 @@ export function outputFields(step: Pick<Step, 'type' | 'config'>): string[] {
   switch (step.type) {
     case 'http':
       return ['status', 'ok', 'body', 'body.<field>', 'headers.<name>', 'durationMs', 'url'];
-    case 'browser':
-      return (step.config as BrowserConfig).action === 'evaluate' ? ['result', 'url', 'title'] : ['url', 'title', 'text', 'value', 'visible', 'count'];
+    case 'browser': {
+      const action = (step.config as BrowserConfig).action;
+
+      return action === 'evaluate' ? ['result', 'url', 'title'] : action === 'login' ? ['url', 'title', 'signedIn', 'reusedSignIn'] : ['url', 'title', 'text', 'value', 'visible', 'count'];
+    }
     case 'mcp':
       return ['isError', 'text', 'json', 'json.<field>', 'json.records[0].<column>', 'json.rowCount', 'durationMs'];
     case 'rabbit-publish':
