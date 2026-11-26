@@ -15,6 +15,7 @@ import {
   GitBranchIcon,
   GitPullRequestIcon,
   GlobeIcon,
+  HistoryIcon,
   InfoIcon,
   KeyRoundIcon,
   LayoutListIcon,
@@ -84,11 +85,11 @@ import {
 import { isDemoMode, setDemoMode } from "../demo/mode";
 import {
   approvedByMe,
-  approvers,
   ignorePrs,
   PrStatus,
   type ReviewPr,
   type ReviewWatchView,
+  youFirst,
 } from "../components/ReviewRequests";
 import { SignIns } from "../components/SignIns";
 import { AzureDevOpsAreaFields } from "../components/AreaEditor";
@@ -2060,7 +2061,18 @@ function ReviewPrTable({
                   variant={approvedByMe(p, me) ? "success" : "outline"}
                   className="ml-2"
                 >
-                  <CheckIcon /> approved by {approvers(p, me).join(", ")}
+                  <CheckIcon /> approved by{" "}
+                  {youFirst(p.approvedBy, me).join(", ")}
+                </Badge>
+              )}
+              {p.previouslyApprovedBy.length > 0 && (
+                <Badge
+                  variant="outline"
+                  className="ml-2 text-muted-foreground"
+                  title="New commits since"
+                >
+                  <HistoryIcon /> previously approved by{" "}
+                  {youFirst(p.previouslyApprovedBy, me).join(", ")}
                 </Badge>
               )}
             </TableCell>

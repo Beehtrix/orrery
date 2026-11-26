@@ -20,6 +20,7 @@ const item = (number: number, login: string, extra: Partial<SearchItem> = {}): S
   url: `https://github.com/acme/app/pull/${number}`,
   createdAt: 'd',
   isDraft: false,
+  headRefOid: 'head',
   repository: { nameWithOwner: 'acme/app' },
   author: { login },
   ...extra,
@@ -60,17 +61,23 @@ describe('team pull requests', () => {
     expect(queries).toEqual(['is:pr is:open archived:false repo:acme/app repo:globex/api author:bob sort:created-desc']);
   });
 
-  it('marks who approved, by their latest review only', () => {
-    const reviews = (...nodes: [string, string | null][]) => ({ nodes: nodes.map(([state, login]) => ({ state, author: login ? { login } : null })) });
+  it('marks who approved the head commit, by their latest review only', () => {
+    const reviews = (...nodes: [string, string | null, string?][]) => ({
+      nodes: nodes.map(([state, login, oid = 'head']) => ({ state, author: login ? { login } : null, commit: { oid } })),
+    });
     const prs = matchingPrs(
       [
-        item(1, 'bob', { latestOpinionatedReviews: reviews(['APPROVED', 'Me'], ['CHANGES_REQUESTED', 'dave'], ['APPROVED', 'alice_acme'], ['DISMISSED', 'eve'], ['APPROVED', null]) }),
+        item(1, 'bob', {
+          latestOpinionatedReviews: reviews(['APPROVED', 'Me'], ['CHANGES_REQUESTED', 'dave'], ['APPROVED', 'alice_acme'], ['DISMISSED', 'eve'], ['APPROVED', null], ['APPROVED', 'carol', 'old']),
+        }),
         item(2, 'bob'),
       ],
       watchedAuthors([], members),
       false,
     );
     expect(prs.map((p) => p.approvedBy)).toEqual([['Me', 'alice_acme'], []]);
+    // Approved before the latest push: not counted as approved, kept apart
+    expect(prs.map((p) => p.previouslyApprovedBy)).toEqual([['carol'], []]);
   });
 
   it('tells where the Copilot review stands', () => {

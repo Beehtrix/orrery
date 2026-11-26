@@ -1,4 +1,4 @@
-import { BotIcon, CheckIcon, CircleCheckIcon, EyeIcon, EyeOffIcon, GitPullRequestIcon, Loader2Icon, XIcon } from 'lucide-react';
+import { BotIcon, BotMessageSquareIcon, CheckIcon, CircleCheckIcon, EyeIcon, EyeOffIcon, GitPullRequestIcon, HistoryIcon, Loader2Icon, XIcon } from 'lucide-react';
 import { useState } from 'react';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
@@ -16,7 +16,10 @@ export type ReviewPr = {
   author: string;
   createdAt: string;
   draft: boolean;
+  /** Approvals of the head commit. */
   approvedBy: string[];
+  /** Approvals of an older commit: new commits since. */
+  previouslyApprovedBy: string[];
   /** Absent on lists saved before they were tracked, until the next check. */
   copilot?: CopilotReview;
   checks?: 'success' | 'pending' | 'failure' | null;
@@ -34,13 +37,12 @@ export interface ReviewWatchView {
 
 export const ignorePrs = (urls: string[], ignored = true) => post<ReviewWatchView>('/api/reviews/ignore', { urls, ignored });
 
-export const approvedByMe = (p: ReviewPr, me?: string): boolean => !!me && p.approvedBy.some((l) => l.toLowerCase() === me.toLowerCase());
+const isMe = (login: string, me?: string): boolean => !!me && login.toLowerCase() === me.toLowerCase();
 
-/** Logins of the approvers, you first as "you". */
-export const approvers = (p: ReviewPr, me?: string): string[] => [
-  ...(approvedByMe(p, me) ? ['you'] : []),
-  ...p.approvedBy.filter((l) => l.toLowerCase() !== me?.toLowerCase()),
-];
+export const approvedByMe = (p: ReviewPr, me?: string): boolean => p.approvedBy.some((l) => isMe(l, me));
+
+/** The logins, you first as "you". */
+export const youFirst = (logins: string[], me?: string): string[] => [...(logins.some((l) => isMe(l, me)) ? ['you'] : []), ...logins.filter((l) => !isMe(l, me))];
 
 /** Hash route of the Team pull requests card in Settings. */
 export const REVIEWS_SETTINGS = '/settings/reviews';
@@ -72,13 +74,18 @@ export function PrStatus({ p }: { p: ReviewPr }) {
   const checks = p.checks ? CHECKS[p.checks] : undefined;
   const c = p.copilot;
   return (
-    <span className="inline-flex items-center gap-1.5 align-[-2px]">
+    <span className="inline-flex items-center gap-1.5 align-middle">
       {checks && <span role="img" title={checks.label} aria-label={checks.label} className={cn('inline-block size-2 rounded-full', checks.className)} />}
       {c && (
         <span role="img" title={copilotLabel(c)} aria-label={copilotLabel(c)} className={cn('inline-flex items-center gap-0.5', COPILOT_CLASS[c.status])}>
-          {c.status === 'in-progress' ? <Loader2Icon className="size-3 animate-spin" /> : <BotIcon className="size-3" />}
+          {c.status === 'in-progress' ? (
+            <Loader2Icon className="size-3 animate-spin" />
+          ) : c.status === 'comments' ? (
+            <BotMessageSquareIcon className="size-3" />
+          ) : (
+            <BotIcon className="size-3" />
+          )}
           {c.status === 'comments' && <span className="text-[10px] font-semibold">{c.unresolved}</span>}
-          {c.status === 'ready' && <CheckIcon className="size-3" />}
         </span>
       )}
     </span>
@@ -138,12 +145,19 @@ export function ReviewRequests({ view: d }: { view?: ReviewWatchView }) {
       <div className="min-h-0 overflow-auto px-1.5 pb-2">
         {d.prs.map((p) => {
           const mine = approvedByMe(p, d.me);
-          const approved = approvers(p, d.me);
+          const approved = youFirst(p.approvedBy, d.me);
+          const previously = youFirst(p.previouslyApprovedBy, d.me);
           return (
             <div
               key={p.url}
               className="flex items-center gap-2 rounded-md px-2 py-1 hover:bg-accent"
-              title={`${p.repo} #${p.number}: ${p.title}${approved.length ? `\nApproved by ${approved.join(', ')}` : ''}`}
+              title={[
+                `${p.repo} #${p.number}: ${p.title}`,
+                approved.length ? `Approved by ${approved.join(', ')}` : '',
+                previously.length ? `Previously approved by ${previously.join(', ')}, new commits since` : '',
+              ]
+                .filter(Boolean)
+                .join('\n')}
             >
               {mine ? <CircleCheckIcon className="size-3.5 shrink-0 text-emerald-500" /> : <GitPullRequestIcon className="size-3.5 shrink-0 text-muted-foreground" />}
               <div className="min-w-0 flex-1">
@@ -152,7 +166,12 @@ export function ReviewRequests({ view: d }: { view?: ReviewWatchView }) {
                   <PrStatus p={p} />{' '}
                   {approved.length > 0 && (
                     <span className="font-medium text-emerald-600 dark:text-emerald-400">
-                      <CheckIcon className="inline size-3 align-[-2px]" /> {approved.join(', ')} ·{' '}
+                      <CheckIcon className="inline size-3 align-middle" /> {approved.join(', ')} ·{' '}
+                    </span>
+                  )}
+                  {previously.length > 0 && (
+                    <span>
+                      <HistoryIcon className="inline size-3 align-middle" /> {previously.join(', ')} ·{' '}
                     </span>
                   )}
                   {p.author} · {p.repo.split('/')[1]} #{p.number} · {timeAgo(Date.parse(p.createdAt))}

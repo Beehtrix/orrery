@@ -29,8 +29,10 @@ export interface ReviewPr {
   author: string;
   createdAt: string;
   draft: boolean;
-  /** Logins whose latest review approves it. */
+  /** Logins whose latest review approves the head commit. */
   approvedBy: string[];
+  /** Approvals of an older commit: new commits since, so they may be dismissed or no longer count. */
+  previouslyApprovedBy: string[];
   copilot: { status: CopilotStatus; unresolved: number };
   /** Overall state of the latest commit's checks; null without checks. */
   checks: 'success' | 'pending' | 'failure' | null;
@@ -55,9 +57,10 @@ export interface SearchItem {
   url: string;
   createdAt: string;
   isDraft: boolean;
+  headRefOid: string;
   repository: { nameWithOwner: string };
   author?: { login: string } | null;
-  latestOpinionatedReviews?: { nodes: { state: string; author?: { login: string } | null }[] } | null;
+  latestOpinionatedReviews?: { nodes: { state: string; author?: { login: string } | null; commit?: { oid: string } | null }[] } | null;
   latestReviews?: { nodes: { author?: { login: string } | null }[] } | null;
   reviewRequests?: { nodes: { requestedReviewer?: { login?: string } | null }[] } | null;
   reviewThreads?: { nodes: { isResolved: boolean; comments: { nodes: { author?: { login: string } | null }[] } }[] } | null;
@@ -70,10 +73,10 @@ const SEARCH = `query($q: String!, $after: String) {
     pageInfo { hasNextPage endCursor }
     nodes {
       ... on PullRequest {
-        number title url createdAt isDraft
+        number title url createdAt isDraft headRefOid
         repository { nameWithOwner }
         author { login }
-        latestOpinionatedReviews(first: 50) { nodes { state author { login } } }
+        latestOpinionatedReviews(first: 50) { nodes { state author { login } commit { oid } } }
         latestReviews(first: 50) { nodes { author { login } } }
         reviewRequests(first: 20) { nodes { requestedReviewer { ... on Bot { login } } } }
         reviewThreads(first: 100) { nodes { isResolved comments(first: 1) { nodes { author { login } } } } }
@@ -102,6 +105,14 @@ const REPO = /^[\w.-]+\/[\w.-]+$/;
 const LOGIN = /^[\w-]+$/;
 const PR_URL = /^https:\/\/github\.com\/[\w.-]+\/[\w.-]+\/pull\/\d+$/;
 const isCopilot = (login?: string): boolean => /^copilot-pull-request-reviewer(\[bot\])?$/i.test(login ?? '');
+
+export function approvals(i: SearchItem): Pick<ReviewPr, 'approvedBy' | 'previouslyApprovedBy'> {
+  const approved = (i.latestOpinionatedReviews?.nodes ?? []).flatMap((r) => (r.state === 'APPROVED' && r.author ? [{ login: r.author.login, oid: r.commit?.oid }] : []));
+  return {
+    approvedBy: approved.filter((a) => a.oid === i.headRefOid).map((a) => a.login),
+    previouslyApprovedBy: approved.filter((a) => a.oid !== i.headRefOid).map((a) => a.login),
+  };
+}
 
 export function copilotReview(i: SearchItem): ReviewPr['copilot'] {
   const unresolved = (i.reviewThreads?.nodes ?? []).filter((t) => !t.isResolved && isCopilot(t.comments.nodes[0]?.author?.login)).length;
@@ -157,7 +168,7 @@ export function matchingPrs(items: SearchItem[], authors: Map<string, string[]>,
       author: i.author?.login ?? '',
       createdAt: i.createdAt,
       draft: i.isDraft,
-      approvedBy: (i.latestOpinionatedReviews?.nodes ?? []).flatMap((r) => (r.state === 'APPROVED' && r.author ? [r.author.login] : [])),
+      ...approvals(i),
       copilot: copilotReview(i),
       checks: pipelineStatus(i),
     }))
@@ -320,7 +331,7 @@ export class ReviewWatchService {
   view() {
     const { lastCheckAt, lastError, me, prs: saved } = this.state();
     // Lists saved before approvals were tracked lack approvedBy until the next poll.
-    const prs = saved.map((p) => ({ ...p, approvedBy: p.approvedBy ?? [] }));
+    const prs = saved.map((p) => ({ ...p, approvedBy: p.approvedBy ?? [], previouslyApprovedBy: p.previouslyApprovedBy ?? [] }));
     const ignored = new Set(settings.get<string[]>(IGNORED_KEY, []));
     return { config: this.config(), lastCheckAt, lastError, me, prs: prs.filter((p) => !ignored.has(p.url)), ignored: prs.filter((p) => ignored.has(p.url)) };
   }
