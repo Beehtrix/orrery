@@ -15,6 +15,7 @@ import { registerDeployRoutes } from './deploy/routes.js';
 import { deployments } from './deploy/service.js';
 import { registerE2eRoutes } from './e2e/routes.js';
 import { e2eRunner } from './e2e/runner.js';
+import { recorder } from './e2e/recorder.js';
 import { registerFlowRoutes } from './flows/routes.js';
 import { flows } from './flows/service.js';
 import { registerGateway } from './mcp/gateway.js';
@@ -144,6 +145,7 @@ async function main(): Promise<void> {
     deployments.shutdown();
     flows.shutdown();
     e2eRunner.shutdown();
+    await recorder.shutdown();
     dependabot.shutdown();
     reviews.shutdown();
     updates.shutdown();

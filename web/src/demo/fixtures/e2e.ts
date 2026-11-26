@@ -242,6 +242,9 @@ route('GET', '/api/e2e/runs/:id', (req) => {
 
   return { ...r, active: r.status === 'running' };
 });
+route('POST', '/api/e2e/recordings', () => {
+  throw new DemoHttpError(400, 'Recording drives a real browser, so it is not available in demo mode.');
+});
 route('GET', '/api/e2e/runs/:id/steps/:stepId/page', (): PageSnapshot => ({
   url: 'https://payments.dev.contoso.example/payments/pay_9213',
   title: 'Payment pay_9213',

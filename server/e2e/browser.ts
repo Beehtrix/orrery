@@ -2,7 +2,7 @@ import { existsSync, readdirSync } from 'node:fs';
 import path from 'node:path';
 import { type Browser, type BrowserContext, chromium, type LaunchOptions, type Page } from 'playwright-core';
 import type { BrowserStorageState } from './store.js';
-import { type PageSnapshot, SNAPSHOT_SCRIPT } from './snapshot.js';
+import { type PageElement, type PageSnapshot, RECORDER_SCRIPT, type RecordedEvent, SNAPSHOT_SCRIPT } from './snapshot.js';
 import type { BrowserConfig, TestSettings } from './types.js';
 
 const MAX_LOGS = 200;
@@ -192,6 +192,9 @@ export class BrowserSession {
     if (c.action === 'navigate') {
       this.authRejectedAt = undefined;
     }
+    if (!['navigate', 'login', 'screenshot'].includes(c.action) && page.url() === 'about:blank') {
+      throw new Error('No page is open in the browser yet: put an Open page (or Sign in) step before this one.');
+    }
     page.setDefaultTimeout(timeoutMs);
     page.setDefaultNavigationTimeout(timeoutMs);
     const locator = (): ReturnType<Page['locator']> => {
@@ -292,6 +295,24 @@ export class BrowserSession {
     }
 
     return out;
+  }
+
+  /** Reports what the person does in every page of this browser (recorder); call before the first page opens. */
+  async record(onEvent: (ev: RecordedEvent) => void): Promise<void> {
+    await this.ensure();
+    await this.context!.exposeBinding('__daRecord', (_source, ev: RecordedEvent) => onEvent(ev));
+    await this.context!.addInitScript(RECORDER_SCRIPT);
+  }
+
+  /** The element at a point of the live view, described like the page snapshot (recorder: "add a check"). */
+  async elementAt(x: number, y: number): Promise<(PageElement & { secret?: boolean }) | undefined> {
+    const page = this.page;
+    if (!page || page.isClosed()) {
+      return undefined;
+    }
+
+    return ((await page.evaluate(([px, py]) => (window as unknown as { __daDescribeAt?: (a: number, b: number) => unknown }).__daDescribeAt?.(px, py), [x, y]).catch(() => undefined)) ??
+      undefined) as (PageElement & { secret?: boolean }) | undefined;
   }
 
   /** The visible elements of the page now, each with a selector that finds exactly it; waits while the page is still (nearly) empty. */

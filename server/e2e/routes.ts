@@ -1,6 +1,6 @@
 import { existsSync, readFileSync } from 'node:fs';
 import path from 'node:path';
-import type { FastifyInstance, FastifyRequest } from 'fastify';
+import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
 import { config } from '../config.js';
 import { upstream } from '../mcp/upstream.js';
 import { rabbitmq } from '../rabbitmq/service.js';
@@ -9,7 +9,8 @@ import { type TrackerArea, defaults, settings } from '../settings.js';
 import { refOf } from '../trackers/common.js';
 import { errorMessage } from '../util.js';
 import { parseCurl } from './curl.js';
-import type { LiveInput } from './browser.js';
+import type { LiveFrame, LiveInput } from './browser.js';
+import { recorder } from './recorder.js';
 import { toHtml, toJunit, toMarkdown, toWorkItemComment, toZip } from './report.js';
 import { e2eRunner } from './runner.js';
 import { readPageSnapshot } from './snapshot.js';
@@ -73,6 +74,58 @@ const EXPORTS: Record<string, { ext: string; type: string; build: (run: ReturnTy
   junit: { ext: 'junit.xml', type: 'application/xml; charset=utf-8', build: (r) => toJunit(r) },
   zip: { ext: 'zip', type: 'application/zip', build: (r) => toZip(r) },
 };
+
+function sendFrame(reply: FastifyReply, frame: LiveFrame | undefined): FastifyReply {
+  if (!frame) {
+    throw new E2eError(404, 'No open browser');
+  }
+
+  return reply
+    .type('image/jpeg')
+    .header('Cache-Control', 'no-store')
+    .header('X-Viewport', `${frame.width}x${frame.height}`)
+    .header('X-Page-Url', encodeURI(frame.url))
+    .header('X-Page-Title', encodeURIComponent(frame.title))
+    .send(frame.data);
+}
+
+/** Mouse and keyboard from a live view, validated (they drive a real browser). */
+function liveInputOf(b: Record<string, unknown>): LiveInput {
+  const num = (v: unknown): number => {
+    const n = Number(v);
+    if (!Number.isFinite(n) || n < 0 || n > 10_000) {
+      throw new E2eError(400, 'Invalid coordinates');
+    }
+
+    return n;
+  };
+  switch (b.type) {
+    case 'click':
+      return { type: 'click', x: num(b.x), y: num(b.y), button: b.button === 'right' ? 'right' : 'left', double: !!b.double };
+    case 'type':
+      return { type: 'type', text: String(b.text ?? '').slice(0, 10_000) };
+    case 'press':
+      if (typeof b.key !== 'string' || !/^((Control|Shift|Alt|Meta)\+)*[\w ]{1,20}$/.test(b.key)) {
+        throw new E2eError(400, 'Invalid key');
+      }
+
+      return { type: 'press', key: b.key };
+    case 'scroll':
+      return { type: 'scroll', x: num(b.x), y: num(b.y), dy: Math.max(-5000, Math.min(5000, Number(b.dy) || 0)) };
+    case 'navigate': {
+      const url = String(b.url ?? '');
+      if (!/^https?:\/\//i.test(url)) {
+        throw new E2eError(400, 'Only http and https URLs');
+      }
+
+      return { type: 'navigate', url };
+    }
+    case 'back':
+      return { type: 'back' };
+    default:
+      throw new E2eError(400, 'Unknown input');
+  }
+}
 
 export function registerE2eRoutes(app: FastifyInstance): void {
   // ---------- tests ----------
@@ -191,67 +244,50 @@ export function registerE2eRoutes(app: FastifyInstance): void {
   });
 
   // Live view of the run's browser: a person signs in (or looks around) while the run waits.
-  app.get('/api/e2e/runs/:id/live/frame', async (req, reply) => {
-    const frame = await e2eRunner.liveFrame(param(req, 'id'));
-    if (!frame) {
-      throw new E2eError(404, 'The run has no open browser');
-    }
-
-    return reply
-      .type('image/jpeg')
-      .header('Cache-Control', 'no-store')
-      .header('X-Viewport', `${frame.width}x${frame.height}`)
-      .header('X-Page-Url', encodeURI(frame.url))
-      .header('X-Page-Title', encodeURIComponent(frame.title))
-      .send(frame.data);
-  });
+  app.get('/api/e2e/runs/:id/live/frame', async (req, reply) => sendFrame(reply, await e2eRunner.liveFrame(param(req, 'id'))));
 
   app.post('/api/e2e/runs/:id/live/input', async (req) => {
-    const b = body<Record<string, unknown>>(req);
-    const num = (v: unknown): number => {
-      const n = Number(v);
-      if (!Number.isFinite(n) || n < 0 || n > 10_000) {
-        throw new E2eError(400, 'Invalid coordinates');
-      }
-
-      return n;
-    };
-    let ev: LiveInput;
-    switch (b.type) {
-      case 'click':
-        ev = { type: 'click', x: num(b.x), y: num(b.y), button: b.button === 'right' ? 'right' : 'left', double: !!b.double };
-        break;
-      case 'type':
-        ev = { type: 'type', text: String(b.text ?? '').slice(0, 10_000) };
-        break;
-      case 'press':
-        if (typeof b.key !== 'string' || !/^((Control|Shift|Alt|Meta)\+)*[\w ]{1,20}$/.test(b.key)) {
-          throw new E2eError(400, 'Invalid key');
-        }
-        ev = { type: 'press', key: b.key };
-        break;
-      case 'scroll':
-        ev = { type: 'scroll', x: num(b.x), y: num(b.y), dy: Math.max(-5000, Math.min(5000, Number(b.dy) || 0)) };
-        break;
-      case 'navigate': {
-        const url = String(b.url ?? '');
-        if (!/^https?:\/\//i.test(url)) {
-          throw new E2eError(400, 'Only http and https URLs');
-        }
-        ev = { type: 'navigate', url };
-        break;
-      }
-      case 'back':
-        ev = { type: 'back' };
-        break;
-      default:
-        throw new E2eError(400, 'Unknown input');
-    }
+    const ev = liveInputOf(body<Record<string, unknown>>(req));
     try {
       await e2eRunner.liveInput(param(req, 'id'), ev);
     } catch (e) {
       throw e instanceof E2eError ? e : new E2eError(502, errorMessage(e));
     }
+
+    return { ok: true };
+  });
+
+  // ---------- recorder: the person uses the app in a live browser, the steps are written for them ----------
+  app.post('/api/e2e/recordings', async (req) => {
+    const b = body<{ testId?: unknown; envId?: unknown; url?: unknown }>(req);
+    if (typeof b.testId !== 'string' || typeof b.envId !== 'string' || typeof b.url !== 'string') {
+      throw new E2eError(400, 'testId, envId and url are required');
+    }
+
+    return recorder.start({ testId: b.testId, envId: b.envId, url: b.url.slice(0, 8000) });
+  });
+
+  app.get('/api/e2e/recordings/:id', async (req) => recorder.get(param(req, 'id')));
+
+  app.get('/api/e2e/recordings/:id/frame', async (req, reply) => sendFrame(reply, await recorder.frame(param(req, 'id'))));
+
+  app.post('/api/e2e/recordings/:id/input', async (req) => {
+    const ev = liveInputOf(body<Record<string, unknown>>(req));
+    try {
+      return await recorder.input(param(req, 'id'), ev);
+    } catch (e) {
+      throw e instanceof E2eError ? e : new E2eError(502, errorMessage(e));
+    }
+  });
+
+  app.put('/api/e2e/recordings/:id/mode', async (req) => recorder.setMode(param(req, 'id'), body<{ mode?: string }>(req).mode === 'check' ? 'check' : 'act'));
+
+  app.delete('/api/e2e/recordings/:id/steps/:stepId', async (req) => recorder.removeStep(param(req, 'id'), param(req, 'stepId')));
+
+  app.post('/api/e2e/recordings/:id/finish', async (req) => recorder.finish(param(req, 'id')));
+
+  app.delete('/api/e2e/recordings/:id', async (req) => {
+    await recorder.close(param(req, 'id'));
 
     return { ok: true };
   });

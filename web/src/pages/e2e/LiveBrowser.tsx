@@ -23,7 +23,23 @@ const wait = (ms: number): Promise<void> => new Promise((r) => setTimeout(r, ms)
  * The run's (headless) browser, streamed as screenshots; clicks, typing, paste and scrolling go to the real page.
  * Shown while a run waits for you, e.g. to sign in with SSO and MFA.
  */
-export function LiveBrowser({ runId, interactive }: { runId: string; interactive: boolean }) {
+export function LiveBrowser({
+  runId,
+  endpoints,
+  interactive,
+  picking,
+  onSent,
+}: {
+  runId?: string;
+  /** Frame and input URLs, for a browser that is not a run's (the recorder). */
+  endpoints?: { frame: string; input: string };
+  interactive: boolean;
+  /** Clicks pick an element (shown with a crosshair) instead of clicking it. */
+  picking?: boolean;
+  onSent?: (result: unknown) => void;
+}) {
+  const frameUrl = endpoints?.frame ?? `/api/e2e/runs/${runId}/live/frame`;
+  const inputUrl = endpoints?.input ?? `/api/e2e/runs/${runId}/live/input`;
   const [src, setSrc] = useState<string>();
   const [page, setPage] = useState({ width: 1366, height: 860, url: '', title: '' });
   const [missing, setMissing] = useState(false);
@@ -41,7 +57,7 @@ export function LiveBrowser({ runId, interactive }: { runId: string; interactive
     void (async () => {
       while (!stop) {
         try {
-          const res = await fetch(`/api/e2e/runs/${runId}/live/frame`, { credentials: 'same-origin', cache: 'no-store' });
+          const res = await fetch(frameUrl, { credentials: 'same-origin', cache: 'no-store' });
           if (res.ok) {
             const url = URL.createObjectURL(await res.blob());
             if (stop) {
@@ -76,7 +92,7 @@ export function LiveBrowser({ runId, interactive }: { runId: string; interactive
     return () => {
       stop = true;
     };
-  }, [runId]);
+  }, [frameUrl]);
 
   const send = (ev: LiveInput): void => {
     if (!interactive) {
@@ -84,8 +100,11 @@ export function LiveBrowser({ runId, interactive }: { runId: string; interactive
     }
     // In order: each keystroke must land after the previous one.
     queue.current = queue.current.then(() =>
-      post(`/api/e2e/runs/${runId}/live/input`, ev).then(
-        () => setError(undefined),
+      post(inputUrl, ev).then(
+        (r) => {
+          setError(undefined);
+          onSent?.(r);
+        },
         (e: Error) => setError(e.message),
       ),
     );
@@ -172,7 +191,7 @@ export function LiveBrowser({ runId, interactive }: { runId: string; interactive
             wheel.current.dy = 0;
           }, 80);
         }}
-        className={cn('relative mx-auto w-full overflow-hidden rounded-md border bg-muted/30 outline-none', interactive && 'cursor-pointer', focused && 'ring-[3px] ring-primary/40')}
+        className={cn('relative mx-auto w-full overflow-hidden rounded-md border bg-muted/30 outline-none', interactive && (picking ? 'cursor-crosshair ring-2 ring-amber-500/60' : 'cursor-pointer'), focused && !picking && 'ring-[3px] ring-primary/40')}
         // Fits the screen height, so the buttons under it stay visible.
         style={{ maxWidth: `calc(62vh * ${page.width / page.height})` }}
       >
@@ -181,7 +200,7 @@ export function LiveBrowser({ runId, interactive }: { runId: string; interactive
             src={src}
             alt={page.title || 'Live browser'}
             draggable={false}
-            className="block w-full select-none"
+            className={cn('block w-full select-none', picking && 'cursor-crosshair')}
             onClick={(e) => {
               boxRef.current?.focus();
               send({ type: 'click', ...point(e.clientX, e.clientY) });
@@ -190,9 +209,9 @@ export function LiveBrowser({ runId, interactive }: { runId: string; interactive
         ) : (
           <div className="flex aspect-video items-center justify-center text-xs text-muted-foreground">Connecting to the browser...</div>
         )}
-        {interactive && src && !focused && (
+        {interactive && src && (picking || !focused) && (
           <div className="pointer-events-none absolute right-2 bottom-2 flex items-center gap-1 rounded-md bg-background/90 px-2 py-1 text-[11px] shadow">
-            <MousePointerClickIcon className="size-3" /> Click into the page, then type. Paste works.
+            <MousePointerClickIcon className="size-3" /> {picking ? 'Click the element to check' : 'Click into the page, then type. Paste works.'}
           </div>
         )}
       </div>

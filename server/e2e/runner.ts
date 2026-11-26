@@ -62,6 +62,37 @@ export function explainError(message: string, type: Step['type'], ignoreHttpsErr
   return `${message}\n\n${hint}`;
 }
 
+const opensPage = (s: Step): boolean => s.type === 'browser' && !s.disabled && ['navigate', 'login'].includes((s.config as BrowserConfig).action);
+
+/**
+ * A browser step run alone has no page: each chosen browser step brings the browser steps from the nearest Open page
+ * (or Sign in) before it, so it acts on the same page as in a full run.
+ */
+export function withPageSetup(plan: Step[], chosen?: string[]): { only?: string[]; replayed: Set<string> } {
+  const replayed = new Set<string>();
+  if (!chosen?.length) {
+    return { only: chosen, replayed };
+  }
+  const set = new Set(chosen);
+  for (const [i, s] of plan.entries()) {
+    if (!chosen.includes(s.id) || s.type !== 'browser' || opensPage(s)) {
+      continue;
+    }
+    let start = i - 1;
+    while (start >= 0 && !opensPage(plan[start])) {
+      start--;
+    }
+    for (let k = Math.max(0, start); start >= 0 && k < i; k++) {
+      if (plan[k].type === 'browser' && !plan[k].disabled && !set.has(plan[k].id)) {
+        set.add(plan[k].id);
+        replayed.add(plan[k].id);
+      }
+    }
+  }
+
+  return { only: [...set], replayed };
+}
+
 class E2eRunner {
   private readonly active = new Map<string, Active>();
 
@@ -90,6 +121,7 @@ class E2eRunner {
       throw new E2eError(400, 'The start step is not in the test');
     }
     const fromIndex = options.fromStepId ? plan.findIndex((s) => s.id === options.fromStepId) : 0;
+    const { only, replayed } = withPageSetup(plan, options.only);
     const now = Date.now();
     const inputs = Object.fromEntries(Object.entries(options.inputs ?? {}).filter(([k, v]) => typeof v === 'string' && test.vars.some((tv) => tv.key === k)));
     const run: E2eRun = {
@@ -98,12 +130,12 @@ class E2eRunner {
       testName: test.name,
       env: { id: env.id, name: env.name, vars: env.vars.map((v) => ({ key: v.key, value: v.secret ? '' : v.value, secret: v.secret })) },
       status: 'running',
-      trigger: options.only?.length || fromIndex > 0 ? 'partial' : 'manual',
+      trigger: only?.length || fromIndex > 0 ? 'partial' : 'manual',
       workItem: test.workItem,
       inputs,
       test,
       steps: plan.map((s, i) => {
-        const excluded = s.disabled ? 'Disabled in the test' : options.only?.length ? (!options.only.includes(s.id) ? 'Not part of this run' : undefined) : i < fromIndex ? 'Before the start step of this run' : undefined;
+        const excluded = s.disabled ? 'Disabled in the test' : only?.length ? (!only.includes(s.id) ? 'Not part of this run' : undefined) : i < fromIndex ? 'Before the start step of this run' : undefined;
 
         return {
           stepId: s.id,
@@ -114,7 +146,7 @@ class E2eRunner {
           assertions: [],
           extracted: {},
           artifacts: [],
-          logs: excluded ? [excluded] : [],
+          logs: excluded ? [excluded] : replayed.has(s.id) ? ['Replayed to reach the page of the chosen step'] : [],
           manual: s.type === 'manual' ? { instructions: (s.config as ManualConfig).instructions } : undefined,
         } satisfies StepResult;
       }),

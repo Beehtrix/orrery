@@ -30,9 +30,8 @@ export interface PageSnapshot {
 
 export const MAX_SNAPSHOT_ELEMENTS = 600;
 
-// Runs in the page (the server has no DOM types, so it is a string). Everything is read, nothing is changed.
-export const SNAPSHOT_SCRIPT = String.raw`(() => {
-  const MAX = ${MAX_SNAPSHOT_ELEMENTS};
+// Runs in the page (the server has no DOM types, so it is a string): describes elements and finds selectors that match only them.
+const DESCRIBE_LIB = String.raw`
   const TEXT_MAX = 200;
   const clean = (s) => (s || '').replace(/\s+/g, ' ').trim();
   const clip = (s, n) => (s.length > n ? s.slice(0, n) + '...' : s);
@@ -144,29 +143,24 @@ export const SNAPSHOT_SCRIPT = String.raw`(() => {
     }
     return anchored(el) || cssPath(el);
   };
-  const out = [];
-  const seen = new Set();
-  let total = 0;
-  const all = document.body ? document.body.querySelectorAll('*') : [];
-  for (const el of all) {
+  const kindOf = (el) => {
     const tag = el.tagName.toLowerCase();
-    if (['script', 'style', 'noscript', 'template', 'svg', 'path', 'head', 'option'].includes(tag)) continue;
     const type = (el.getAttribute('type') || '').toLowerCase();
-    const isField = tag === 'input' ? !['hidden', 'button', 'submit', 'reset', 'image'].includes(type) : tag === 'select' || tag === 'textarea';
     const role = el.getAttribute('role');
+    const isField = tag === 'input' ? !['hidden', 'button', 'submit', 'reset', 'image'].includes(type) : tag === 'select' || tag === 'textarea';
     const isButton = tag === 'button' || (tag === 'input' && ['button', 'submit', 'reset'].includes(type)) || role === 'button' || role === 'tab' || role === 'menuitem';
     const isLink = tag === 'a' || role === 'link';
-    const text = tag === 'input' || tag === 'select' || tag === 'textarea' ? '' : own(el);
-    if (!isField && !isButton && !isLink && !text) continue;
-    if (!visible(el)) continue;
-    total++;
-    if (out.length >= MAX) continue;
+    return { tag, type, role, isField, isButton, isLink };
+  };
+  // Element -> what it shows, its label and section, and a selector that finds only it.
+  const describe = (el) => {
+    const { tag, type, role, isField, isButton, isLink } = kindOf(el);
     let kind = 'text';
     if (isField) kind = 'field';
     else if (isButton) kind = 'button';
     else if (isLink) kind = 'link';
     else if (/^h[1-6]$/.test(tag) || role === 'heading') kind = 'heading';
-    const shown = isField || isButton || isLink ? clean(el.innerText || el.value || el.getAttribute('aria-label') || '') : clean(el.innerText);
+    const shown = isField || isButton || isLink ? clean(el.innerText || el.value || el.getAttribute('aria-label') || el.getAttribute('title') || '') : clean(el.innerText);
     let value;
     if (isField) {
       if (tag === 'select') value = clean(Array.prototype.map.call(el.selectedOptions, (o) => o.text).join(', '));
@@ -180,12 +174,81 @@ export const SNAPSHOT_SCRIPT = String.raw`(() => {
     if (cleanLabel) item.label = cleanLabel;
     const ctx = contextOf(el);
     if (ctx) item.context = ctx;
+    if (type === 'password') item.secret = true;
+    return item;
+  };
+`;
+
+// Everything is read, nothing is changed.
+export const SNAPSHOT_SCRIPT = String.raw`(() => {
+  const MAX = ${MAX_SNAPSHOT_ELEMENTS};
+  ${DESCRIBE_LIB}
+  const out = [];
+  const seen = new Set();
+  let total = 0;
+  const all = document.body ? document.body.querySelectorAll('*') : [];
+  for (const el of all) {
+    const tag = el.tagName.toLowerCase();
+    if (['script', 'style', 'noscript', 'template', 'svg', 'path', 'head', 'option'].includes(tag)) continue;
+    const { isField, isButton, isLink } = kindOf(el);
+    const text = tag === 'input' || tag === 'select' || tag === 'textarea' ? '' : own(el);
+    if (!isField && !isButton && !isLink && !text) continue;
+    if (!visible(el)) continue;
+    total++;
+    if (out.length >= MAX) continue;
+    const item = describe(el);
+    delete item.secret;
     const key = item.selector + '|' + item.text + '|' + (item.value || '');
     if (seen.has(key)) continue;
     seen.add(key);
     out.push(item);
   }
   return { url: location.href, title: document.title, total, truncated: total > out.length, elements: out };
+})()`;
+
+/** Recorded action from the page: what the person did and on which element. */
+export interface RecordedEvent {
+  kind: 'click' | 'fill' | 'select' | 'check' | 'uncheck' | 'press';
+  el: PageElement & { secret?: boolean };
+  value?: string;
+  key?: string;
+  url: string;
+}
+
+// Installed in every page while recording: reports clicks, typed values, selections and Enter to the recorder.
+export const RECORDER_SCRIPT = String.raw`(() => {
+  if (window.__daRecorder) return;
+  window.__daRecorder = true;
+  ${DESCRIBE_LIB}
+  const send = (ev) => { try { window.__daRecord(Object.assign({ url: location.href }, ev)); } catch (e) {} };
+  const textLike = (el) => {
+    const { tag, type } = kindOf(el);
+    return tag === 'textarea' || (tag === 'input' && !['button', 'submit', 'reset', 'checkbox', 'radio', 'image', 'file', 'range', 'color', 'hidden'].includes(type)) || el.isContentEditable;
+  };
+  const interactive = (el) => el.closest('a,button,[role=button],[role=link],[role=tab],[role=menuitem],[role=option],[role=checkbox],[role=switch],input,select,textarea,label,summary') || el;
+  window.__daDescribeAt = (x, y) => { const el = document.elementFromPoint(x, y); return el ? describe(el) : null; };
+  document.addEventListener('click', (e) => {
+    if (!e.isTrusted) return;
+    let el = interactive(e.target);
+    if (el.tagName === 'LABEL' && el.control) return; // The click on the label reaches its field, which is recorded.
+    const { tag, type } = kindOf(el);
+    if (tag === 'select' || textLike(el)) return;
+    if (tag === 'input' && (type === 'checkbox' || type === 'radio')) { send({ kind: el.checked ? 'check' : 'uncheck', el: describe(el) }); return; }
+    send({ kind: 'click', el: describe(el) });
+  }, true);
+  document.addEventListener('change', (e) => {
+    const el = e.target;
+    if (!(el instanceof Element)) return;
+    const { tag } = kindOf(el);
+    if (tag === 'select') send({ kind: 'select', el: describe(el), value: Array.prototype.map.call(el.selectedOptions, (o) => o.text).join(', ') });
+    else if (textLike(el)) send({ kind: 'fill', el: describe(el), value: el.value });
+  }, true);
+  document.addEventListener('keydown', (e) => {
+    const el = e.target;
+    if (e.key !== 'Enter' || !(el instanceof Element) || !textLike(el)) return;
+    send({ kind: 'fill', el: describe(el), value: el.value });
+    send({ kind: 'press', el: describe(el), key: 'Enter' });
+  }, true);
 })()`;
 
 const file = (dir: string, stepId: string): string => path.join(dir, `page-${stepId}.json.gz`);

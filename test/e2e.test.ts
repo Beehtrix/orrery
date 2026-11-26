@@ -6,7 +6,8 @@ import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { openDb } from '../server/db';
 import { parseCurl, shellWords } from '../server/e2e/curl';
 import { toHtml, toJunit, toMarkdown, toZip } from '../server/e2e/report';
-import { e2eRunner, explainError } from '../server/e2e/runner';
+import { e2eRunner, explainError, withPageSetup } from '../server/e2e/runner';
+import { recorder } from '../server/e2e/recorder';
 import { withRecords } from '../server/e2e/steps';
 import { environmentValues, getRun, listEnvironments, listRuns, listTests, runDir, saveEnvironments, saveTest, setEnvironmentSecret } from '../server/e2e/store';
 import { readPageSnapshot } from '../server/e2e/snapshot';
@@ -153,6 +154,23 @@ describe('parseCurl', () => {
 
   it('rejects anything else', () => {
     expect(() => parseCurl('wget http://x')).toThrow(/starts with curl/);
+  });
+});
+
+describe('withPageSetup', () => {
+  const step = (id: string, type: Step['type'], action?: string, disabled?: boolean): Step => ({ id, type, title: id, config: { action }, assertions: [], extract: [], disabled }) as Step;
+  const plan = [step('api', 'http'), step('open', 'browser', 'navigate'), step('off', 'browser', 'click', true), step('click', 'browser', 'click'), step('sql', 'mcp'), step('check', 'browser', 'read')];
+
+  it('brings the browser steps from the nearest Open page before a chosen browser step', () => {
+    const { only, replayed } = withPageSetup(plan, ['check']);
+    expect(only?.sort()).toEqual(['check', 'click', 'open']);
+    expect([...replayed].sort()).toEqual(['click', 'open']);
+  });
+
+  it('leaves other steps and steps that open a page alone', () => {
+    expect(withPageSetup(plan, ['sql']).only).toEqual(['sql']);
+    expect(withPageSetup(plan, ['open']).only).toEqual(['open']);
+    expect(withPageSetup(plan, undefined).only).toBeUndefined();
   });
 });
 
@@ -510,6 +528,47 @@ document.getElementById('app').innerHTML = '<div><div><div id="test-admin-primar
       expect(name).toMatchObject({ context: 'Primary Contact' });
       expect(name.selector).toMatch(/^#test-admin-primarycontact-block /);
     } finally {
+      page.close();
+    }
+  });
+
+  it.runIf(process.env.ORRERY_E2E_BROWSER === '1')('records what a person does in the live browser as steps that replay', { timeout: 90_000 }, async () => {
+    const page = createServer((_req, res) => {
+      res.writeHead(200, { 'Content-Type': 'text/html' });
+      res.end(`<title>Greeter</title><body style="margin:0">
+<input id="name" aria-label="Your name" style="position:absolute;left:10px;top:10px;width:200px;height:30px">
+<button style="position:absolute;left:10px;top:60px;width:120px;height:30px" onclick="document.getElementById('out').textContent='Hello '+document.getElementById('name').value">Greet</button>
+<p id="out" style="position:absolute;left:10px;top:100px;margin:0;width:300px;height:30px"></p></body>`);
+    });
+    await new Promise<void>((r) => page.listen(0, '127.0.0.1', r));
+    const url = `http://127.0.0.1:${(page.address() as AddressInfo).port}`;
+    saveEnvironments([...listEnvironments().filter((e) => e.id !== 'greeter'), { id: 'greeter', name: 'Greeter', description: '', vars: [{ key: 'baseUrl', value: url, secret: false }] }]);
+    const test = saveTest({ name: 'Recorded' });
+    const rec = await recorder.start({ testId: test.id, envId: 'greeter', url: '{{baseUrl}}/' });
+    try {
+      await recorder.input(rec.id, { type: 'click', x: 50, y: 25 });
+      await recorder.input(rec.id, { type: 'type', text: 'Arax' });
+      await recorder.input(rec.id, { type: 'click', x: 50, y: 75 });
+      await new Promise((r) => setTimeout(r, 300));
+      recorder.setMode(rec.id, 'check');
+      await recorder.input(rec.id, { type: 'click', x: 50, y: 115 });
+      const done = await recorder.finish(rec.id);
+      expect(done.steps.map((s) => (s.config as { action: string }).action)).toEqual(['navigate', 'fill', 'click', 'read']);
+      expect(done.steps[0].config).toMatchObject({ url: '{{baseUrl}}/' });
+      expect(done.steps[1].config).toMatchObject({ selector: '#name', value: 'Arax' });
+      expect(done.steps[3].assertions[0]).toMatchObject({ path: 'text', op: 'eq', expected: 'Hello Arax' });
+
+      // The recording replays as a test.
+      saveTest({ steps: done.steps }, test.id);
+      const run = await finished(e2eRunner.start(test.id, { envId: 'greeter' }).id);
+      expect(run.steps.map((s) => s.status)).toEqual(['passed', 'passed', 'passed', 'passed']);
+
+      // Running only the check replays the steps that reach its page.
+      const partial = await finished(e2eRunner.start(test.id, { envId: 'greeter', only: [done.steps[3].id] }).id);
+      expect(partial.steps.map((s) => s.status)).toEqual(['passed', 'passed', 'passed', 'passed']);
+      expect(partial.steps[0].logs).toContain('Replayed to reach the page of the chosen step');
+    } finally {
+      await recorder.close(rec.id);
       page.close();
     }
   });

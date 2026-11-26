@@ -6,6 +6,7 @@ import {
   DownloadIcon,
   EyeOffIcon,
   FileTextIcon,
+  CircleDotIcon,
   FlagIcon,
   GripVerticalIcon,
   HistoryIcon,
@@ -67,6 +68,7 @@ import {
 } from './model';
 import { ExportMenu, SignInPanel, StatusIcon } from './RunView';
 import { checkOf } from './PagePicker';
+import { RecorderDialog } from './Recorder';
 
 const DRAG_TYPE = 'application/x-orrery-e2e';
 const ENV_KEY = 'e2e.environment';
@@ -599,6 +601,7 @@ export function Designer({ testId, navigate }: { testId: string; navigate: (p: s
   const [error, setError] = useState<string>();
   const [inputsOpen, setInputsOpen] = useState(false);
   const [signInOpen, setSignInOpen] = useState(false);
+  const [recording, setRecording] = useState(false);
   const [starting, setStarting] = useState<string>();
   const canvasRef = useRef<HTMLDivElement>(null);
   const history = useHistory(test, (t) => setTestState(t));
@@ -718,6 +721,16 @@ export function Designer({ testId, navigate }: { testId: string; navigate: (p: s
 
       return r?.result.page ? [{ stepId: test.steps[i].id, title: test.steps[i].title, runId: r.runId, index: i, elements: r.result.page.elements }] : [];
     });
+  };
+  // Recording continues from the page the test is on at the insertion point.
+  const recordStartUrl = (): string => {
+    const upTo = selectedIndex >= 0 ? selectedIndex + 1 : (test?.steps.length ?? 0);
+    const opener = test?.steps
+      .slice(0, upTo)
+      .filter((s) => s.type === 'browser' && !s.disabled && (s.config.action === 'navigate' || s.config.action === 'login'))
+      .at(-1);
+
+    return (opener?.config.url as string | undefined) || '{{baseUrl}}/';
   };
   const addCheck = (afterIndex: number, el: PageElement): void => {
     const read = PALETTE.find((p) => p.id === 'browser-read');
@@ -891,6 +904,9 @@ export function Designer({ testId, navigate }: { testId: string; navigate: (p: s
           )}
           <SaveStatus state={save.state} message={save.message} className="ml-1" />
           <div className="ml-auto flex items-center gap-1.5">
+            <Button variant="outline" size="sm" onClick={() => setRecording(true)} title="Use the application in a live browser; your actions become steps">
+              <CircleDotIcon className="text-red-500" /> Record
+            </Button>
             <Button variant="ghost" size="icon-sm" disabled={!history.canUndo} onClick={history.undo} aria-label="Undo" title="Undo (Ctrl+Z)">
               <Undo2Icon />
             </Button>
@@ -1094,6 +1110,26 @@ export function Designer({ testId, navigate }: { testId: string; navigate: (p: s
           {activeRun && waitingStep && <SignInPanel run={activeRun} result={waitingStep} onDone={() => latest.reload()} />}
         </DialogContent>
       </Dialog>
+      <RecorderDialog
+        open={recording}
+        onClose={() => setRecording(false)}
+        testId={test.id}
+        envId={envId}
+        envName={env?.name ?? envId}
+        defaultUrl={recordStartUrl()}
+        insertAfter={selectedIndex >= 0 ? { index: selectedIndex + 1, title: test.steps[selectedIndex].title } : undefined}
+        onDone={(steps) => {
+          setRecording(false);
+          const at = selectedIndex >= 0 ? selectedIndex + 1 : test.steps.length;
+          // Recording usually starts on the page the test already opened: the duplicate Open page is dropped.
+          const previous = test.steps.slice(0, at).filter((s) => s.type === 'browser').at(-1);
+          const first = steps[0];
+          const added =
+            first && previous && first.config.action === 'navigate' && previous.config.action === 'navigate' && previous.config.url === first.config.url ? steps.slice(1) : steps;
+          updateSteps((all) => [...all.slice(0, at), ...added, ...all.slice(at)], true);
+          setSelectedId(added.at(-1)?.id);
+        }}
+      />
       <InputsDialog
         test={test}
         open={inputsOpen}
