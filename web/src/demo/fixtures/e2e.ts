@@ -145,6 +145,7 @@ const summary = (r: E2eRun): RunSummary => ({
   status: r.status,
   trigger: r.trigger,
   workItem: r.workItem,
+  story: r.story,
   createdAt: r.createdAt,
   endedAt: r.endedAt,
   passed: r.steps.filter((s) => s.status === 'passed').length,
@@ -166,7 +167,7 @@ route('GET', '/api/e2e/tests', (req) => {
   const wi = Number(req.query.get('workItem'));
 
   return tests
-    .filter((t) => !wi || t.workItem?.id === wi)
+    .filter((t) => !wi || t.workItem?.id === wi || t.story?.id === wi)
     .map((t): TestSummary => {
       const last = runs.filter((r) => r.testId === t.id).sort((x, y) => y.createdAt - x.createdAt)[0];
 
@@ -176,6 +177,7 @@ route('GET', '/api/e2e/tests', (req) => {
         description: t.description,
         tags: t.tags,
         workItem: t.workItem,
+        story: t.story,
         stepCount: t.steps.length,
         stepTypes: [...new Set(t.steps.map((s) => s.type))],
         updatedAt: t.updatedAt,
@@ -203,8 +205,12 @@ route('POST', '/api/e2e/tests/:id/duplicate', (req) => {
   return t;
 });
 route('GET', '/api/e2e/tests/:id/definition', (req) => ({ format: 'orrery-e2e-test', version: 1, test: needTest(req.params.id) }));
-route('POST', '/api/e2e/tests/:id/run', async (req) => {
-  const run = makeRun(needTest(req.params.id), req.body?.envId, req.body?.inputs ?? {}, Date.now());
+function startRun(test: E2eTest, envId: string, inputs: Record<string, string>, workItem?: E2eRun['workItem']): E2eRun {
+  const run = makeRun(test, envId, inputs, Date.now());
+  if (workItem) {
+    run.story = test.story ?? test.workItem;
+    run.workItem = workItem;
+  }
   run.status = 'running';
   run.endedAt = undefined;
   const done = run.steps.map((s) => ({ status: s.status, durationMs: s.durationMs }));
@@ -227,12 +233,27 @@ route('POST', '/api/e2e/tests/:id/run', async (req) => {
   })();
 
   return run;
+}
+
+route('POST', '/api/e2e/tests/:id/run', (req) => startRun(needTest(req.params.id), req.body?.envId, req.body?.inputs ?? {}));
+route('POST', '/api/e2e/workitems/:id/run', (req) => {
+  const id = Number(req.params.id);
+  const linked = tests.filter((t) => t.workItem?.id === id || t.story?.id === id);
+  if (!linked.length) {
+    throw new DemoHttpError(404, `#${id} has no end-to-end test yet`);
+  }
+  const env = environments.find((e) => e.id === req.body?.environment);
+  if (!env) {
+    throw new DemoHttpError(400, `No E2E environment for ${req.body?.environment}`);
+  }
+
+  return { env: { id: env.id, name: env.name }, runs: linked.map((t) => summary(startRun(t, env.id, {}, req.body?.workItem))) };
 });
 route('GET', '/api/e2e/runs', (req) => {
   const testId = req.query.get('testId');
   const wi = Number(req.query.get('workItem'));
 
-  return runs.filter((r) => (!testId || r.testId === testId) && (!wi || r.workItem?.id === wi)).map(summary);
+  return runs.filter((r) => (!testId || r.testId === testId) && (!wi || r.workItem?.id === wi || r.story?.id === wi)).map(summary);
 });
 route('GET', '/api/e2e/runs/:id', (req) => {
   const r = runs.find((x) => x.id === req.params.id);

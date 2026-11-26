@@ -14,6 +14,9 @@ import { readPageSnapshot } from '../server/e2e/snapshot';
 import { coerce, evaluate, extractValue, getPath, maskSecrets, render } from '../server/e2e/template';
 import type { E2eRun, Step } from '../server/e2e/types';
 import { zip } from '../server/e2e/zip';
+import { environmentFor } from '../server/e2e/routes';
+import { e2eAccess } from '../web/src/pages/e2e/access';
+import type { TaskActions } from '../web/src/types';
 import { urlMatcher } from '../server/e2e/browser';
 import { bus } from '../server/events';
 import { initVault } from '../server/vault';
@@ -389,6 +392,24 @@ describe('runner', () => {
     expect(run.status).toBe('cancelled');
   });
 
+  it("lists a task's tests on its story and records a test task's run on that task", async () => {
+    // Given a test designed on dev task 501 of story 500
+    const test = saveTest({ name: 'Task test', workItem: { id: 501, title: 'Implement refunds' }, story: { id: 500, title: 'Refunds' }, steps: [{ type: 'wait', title: 'Quick', config: { seconds: 0 } }] as Step[] });
+
+    // Then the story lists it with the task's own tests
+    expect(listTests(500).map((t) => t.id)).toEqual([test.id]);
+    expect(listTests(501).map((t) => t.id)).toEqual([test.id]);
+
+    // When the Technical test task 502 runs it
+    const run = await finished(e2eRunner.start(test.id, { envId: 'test', workItem: { id: 502, title: 'Technical test' } }).id);
+
+    // Then the run is evidence of task 502 and still listed on the story
+    expect(run.workItem).toEqual({ id: 502, title: 'Technical test' });
+    expect(run.story?.id).toBe(500);
+    expect(listRuns({ workItemId: 502 }).map((r) => r.id)).toEqual([run.id]);
+    expect(listRuns({ workItemId: 500 }).map((r) => r.id)).toContain(run.id);
+  });
+
   // Starts a real browser (Edge on Windows, the image's Chromium in Docker): ORRERY_E2E_BROWSER=1 npx vitest run test/e2e.test.ts
   it.runIf(process.env.ORRERY_E2E_BROWSER === '1')('pauses an Open page step that the app redirects to its sign-in, then goes on from that page', { timeout: 60_000 }, async () => {
     // Like the partner portal: the page loads, its API answers 401, its script redirects to the identity provider.
@@ -650,5 +671,46 @@ document.getElementById('app').innerHTML = '<div><div><div id="test-admin-primar
     } finally {
       page.close();
     }
+  });
+});
+
+describe('environmentFor', () => {
+  const envs = [
+    { id: 'local', name: 'Local' },
+    { id: 'acme-dev', name: 'Acme DEV' },
+    { id: 'stg', name: 'Acme staging' },
+  ];
+
+  it('picks the environment of a Technical test (dev) and an FA test (staging) by id or name', () => {
+    expect(environmentFor('dev', envs)?.id).toBe('acme-dev');
+    expect(environmentFor('staging', envs)?.id).toBe('stg');
+    expect(environmentFor('dev', [{ id: 'dev', name: 'Anything' }, ...envs])?.id).toBe('dev');
+    expect(environmentFor('dev', [{ id: 'local', name: 'Local' }])).toBeUndefined();
+  });
+});
+
+describe('e2eAccess', () => {
+  const task = { type: 'Task' };
+  const open = { implement: true, test: ['local', 'dev', 'staging'], deploy: ['stg', 'prd'] } as TaskActions;
+  const closed = { ...open, implement: false };
+  const none = { implement: false, test: [], deploy: [] } as TaskActions;
+
+  it('offers the designer on stories, bugs, open dev tasks and tasks that already have tests', () => {
+    expect(e2eAccess({ type: 'User Story' }, undefined, undefined)).toEqual({ kind: 'design' });
+    expect(e2eAccess({ type: 'Bug' }, undefined, undefined)).toEqual({ kind: 'design' });
+    expect(e2eAccess(task, open, undefined)).toEqual({ kind: 'design' });
+    expect(e2eAccess(task, closed, { count: 1 })).toEqual({ kind: 'design' });
+  });
+
+  it("lets Technical and FA test tasks run their story's tests", () => {
+    expect(e2eAccess(task, { ...none, test: ['dev'] }, undefined)).toEqual({ kind: 'run', environment: 'dev' });
+    expect(e2eAccess(task, { ...none, test: ['staging'] }, undefined)).toEqual({ kind: 'run', environment: 'staging' });
+  });
+
+  it('offers nothing on deploy, bookkeeping, closed tasks without tests and context rows', () => {
+    expect(e2eAccess(task, { ...none, deploy: ['stg'] }, undefined)).toBeUndefined();
+    expect(e2eAccess(task, none, undefined)).toBeUndefined();
+    expect(e2eAccess(task, closed, undefined)).toBeUndefined();
+    expect(e2eAccess({ type: 'User Story', context: true }, undefined, undefined)).toBeUndefined();
   });
 });

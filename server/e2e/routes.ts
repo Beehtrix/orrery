@@ -31,11 +31,19 @@ import {
   saveTest,
   setEnvironmentSecret,
   summarize,
+  workItemRef,
 } from './store.js';
 import { DYNAMIC_VARIABLES } from './template.js';
 import type { E2eTest } from './types.js';
 
 const DEFINITION_FORMAT = 'orrery-e2e-test';
+const ENVIRONMENT_NAMES: Record<string, RegExp> = { dev: /\bdev(elop(ment)?)?\b/i, staging: /\b(staging|stg|stage)\b/i };
+
+/** The E2E environment for a Technical test (dev) or FA test (staging): same id, else a name that says so. */
+export function environmentFor(kind: string, envs: { id: string; name: string }[]): { id: string; name: string } | undefined {
+  const re = ENVIRONMENT_NAMES[kind];
+  return envs.find((e) => e.id === kind) ?? (re ? envs.find((e) => re.test(e.id) || re.test(e.name)) : undefined);
+}
 const IMAGE_TYPES = ['image/png', 'image/jpeg', 'image/gif', 'image/webp'];
 const MAX_IMAGES = 5;
 const MAX_IMAGE_BASE64 = 7_000_000;
@@ -191,6 +199,23 @@ export function registerE2eRoutes(app: FastifyInstance): void {
   });
 
   app.post('/api/e2e/parse-curl', async (req) => guard(() => parseCurl(String(body<{ text?: string }>(req).text ?? '').slice(0, 200_000))));
+
+  // Technical and FA test tasks replay the tests of their story and keep the runs as their evidence.
+  app.post('/api/e2e/workitems/:id/run', async (req) => {
+    const storyId = Number(param(req, 'id'));
+    const b = body<{ environment?: string; workItem?: unknown }>(req);
+    const tests = Number.isInteger(storyId) && storyId > 0 ? listTests(storyId) : [];
+    if (!tests.length) {
+      throw new E2eError(404, `#${storyId} has no end-to-end test yet`);
+    }
+    const env = environmentFor(String(b.environment ?? ''), listEnvironments());
+    if (!env) {
+      throw new E2eError(400, `No E2E environment for ${b.environment}: add one named "${b.environment === 'staging' ? 'Staging' : 'Dev'}" in E2E tests > Environments.`);
+    }
+    const workItem = workItemRef(b.workItem);
+
+    return { env, runs: tests.map((t) => summarize(guard(() => e2eRunner.start(t.id, { envId: env.id, workItem })))) };
+  });
 
   // ---------- runs ----------
   app.get('/api/e2e/runs', async (req) => {

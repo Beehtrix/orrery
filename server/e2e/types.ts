@@ -150,6 +150,8 @@ export interface E2eTest {
   description: string;
   tags: string[];
   workItem?: WorkItemRef;
+  /** The user story or bug of the task in `workItem`: its tests include this one. */
+  story?: WorkItemRef;
   /** Inputs with default values; a run can override them. */
   vars: KeyValue[];
   steps: Step[];
@@ -228,6 +230,7 @@ export interface E2eRun {
   status: RunStatus;
   trigger: 'manual' | 'partial';
   workItem?: WorkItemRef;
+  story?: WorkItemRef;
   inputs: Record<string, string>;
   /** The definition the run executed (later edits do not change the evidence). */
   test: E2eTest;
@@ -249,6 +252,7 @@ export interface TestSummary {
   description: string;
   tags: string[];
   workItem?: WorkItemRef;
+  story?: WorkItemRef;
   stepCount: number;
   stepTypes: StepType[];
   updatedAt: number;
@@ -263,6 +267,7 @@ export interface RunSummary {
   status: RunStatus;
   trigger: E2eRun['trigger'];
   workItem?: WorkItemRef;
+  story?: WorkItemRef;
   createdAt: number;
   endedAt?: number;
   passed: number;

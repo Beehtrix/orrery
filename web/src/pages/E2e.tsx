@@ -29,7 +29,7 @@ import { cn, itemRef } from '@/lib/utils';
 import { del, download, get, post, timeAgo, useEvents, useLoad } from '../api';
 import { Designer } from './e2e/Designer';
 import { EnvironmentsPanel } from './e2e/Environments';
-import { type E2eEnvironment, type E2eRun, type E2eTest, EMPTY_HTTP, newId, RUN_STATUS, type RunSummary, type Step, type TestSummary, TYPE_STYLE, type WorkItemRef, duration, PALETTE } from './e2e/model';
+import { type E2eEnvironment, type E2eRun, type E2eTest, EMPTY_HTTP, newId, RUN_STATUS, type RunSummary, type Step, type TestSummary, TYPE_STYLE, type WorkItemHandoff, type WorkItemRef, duration, PALETTE } from './e2e/model';
 import { RunView } from './e2e/RunView';
 
 const ENV_KEY = 'e2e.environment';
@@ -102,7 +102,7 @@ const TEMPLATES: Template[] = [
   },
 ];
 
-function NewTestDialog({ open, onClose, workItem, navigate }: { open: boolean; onClose: () => void; workItem?: WorkItemRef; navigate: (p: string) => void }) {
+function NewTestDialog({ open, onClose, workItem, navigate }: { open: boolean; onClose: () => void; workItem?: WorkItemHandoff; navigate: (p: string) => void }) {
   const [name, setName] = useState('');
   const [template, setTemplate] = useState('blank');
   const [busy, setBusy] = useState(false);
@@ -120,7 +120,8 @@ function NewTestDialog({ open, onClose, workItem, navigate }: { open: boolean; o
       const t = TEMPLATES.find((x) => x.id === template)!;
       const created = await post<E2eTest>('/api/e2e/tests', {
         name: name.trim() || 'Untitled test',
-        workItem,
+        workItem: workItem && { id: workItem.id, title: workItem.title, url: workItem.url },
+        story: workItem?.story,
         steps: t.steps().map((s) => ({ ...s, id: newId() })),
       });
       navigate(`/e2e/tests/${created.id}`);
@@ -143,7 +144,11 @@ function NewTestDialog({ open, onClose, workItem, navigate }: { open: boolean; o
         >
           <DialogHeader>
             <DialogTitle>New end-to-end test</DialogTitle>
-            <DialogDescription>{workItem ? `Linked to ${itemRef(workItem)}; its runs can be posted on the work item.` : 'Design the flow next: steps, checks and evidence.'}</DialogDescription>
+            <DialogDescription>
+              {workItem
+                ? `Linked to ${itemRef(workItem)}${workItem.story ? ` and its story ${itemRef(workItem.story)}` : ''}; its runs can be posted on the work item.`
+                : 'Design the flow next: steps, checks and evidence.'}
+            </DialogDescription>
           </DialogHeader>
           <Input autoFocus value={name} onChange={(e) => setName(e.target.value)} placeholder="Customer places an order and gets billed" aria-label="Test name" />
           <div className="grid grid-cols-2 gap-2">
@@ -194,7 +199,7 @@ function StepTypeIcons({ types }: { types: Step['type'][] }) {
   );
 }
 
-function TestsTab({ navigate, workItem, envId }: { navigate: (p: string) => void; workItem?: WorkItemRef; envId: string }) {
+function TestsTab({ navigate, workItem, envId }: { navigate: (p: string) => void; workItem?: WorkItemHandoff; envId: string }) {
   const tests = useLoad<TestSummary[]>(`/api/e2e/tests${workItem ? `?workItem=${workItem.id}` : ''}`);
   useEvents('e2e.run', () => tests.reload());
   const [q, setQ] = useState('');
@@ -341,6 +346,7 @@ function TestsTab({ navigate, workItem, envId }: { navigate: (p: string) => void
                     ) : (
                       <span className="text-xs text-muted-foreground">-</span>
                     )}
+                    {t.story && <span className="block text-[11px] text-muted-foreground">story {itemRef(t.story)}</span>}
                   </TableCell>
                   <TableCell>
                     {t.lastRun ? (
@@ -484,15 +490,15 @@ function RunsTab({ navigate, testId, workItemId }: { navigate: (p: string) => vo
   );
 }
 
-function useWorkItem(id?: number): WorkItemRef | undefined {
-  const [item, setItem] = useState<WorkItemRef>();
+function useWorkItem(id?: number): WorkItemHandoff | undefined {
+  const [item, setItem] = useState<WorkItemHandoff>();
   useEffect(() => {
     if (!id) {
       setItem(undefined);
       return;
     }
     try {
-      const handed = JSON.parse(sessionStorage.getItem(WORK_ITEM_HANDOFF) ?? 'null') as WorkItemRef | null;
+      const handed = JSON.parse(sessionStorage.getItem(WORK_ITEM_HANDOFF) ?? 'null') as WorkItemHandoff | null;
       if (handed?.id === id) {
         setItem(handed);
         return;

@@ -76,6 +76,7 @@ import {
 import { DeployDialog, type DeployEnv } from "./Deployments";
 import { StartFlowDialog, type StoryForFlow } from "./Flows";
 import { WORK_ITEM_HANDOFF } from "./E2e";
+import { e2eAccess, type E2eSummary } from "./e2e/access";
 import type {
   Iteration,
   ReleaseStatus,
@@ -637,8 +638,14 @@ interface RowContext {
   onFlow: (story: WorkItem) => void;
   flowFor: (storyId: number) => StoryFlow | undefined;
   releaseFor: (id: number) => ReleaseStatus | undefined;
-  e2eFor: (id: number) => { count: number; status?: string } | undefined;
+  e2eFor: (id: number) => E2eSummary | undefined;
   onE2e: (item: WorkItem) => void;
+  storyOf: (item: WorkItem) => WorkItem | undefined;
+  onRunStoryE2e: (
+    task: WorkItem,
+    story: WorkItem,
+    environment: "dev" | "staging",
+  ) => void;
 }
 
 /** The flow of a story, as listed by /api/flows/stories. */
@@ -841,22 +848,23 @@ const E2E_TONE: Record<string, BadgeVariant> = {
   cancelled: "secondary",
 };
 
-/** Count of the end-to-end tests of the item, colored by the last run, shown on the Test trigger. */
-function E2eCount({ item, ctx }: { item: WorkItem; ctx: RowContext }) {
-  const e2e = ctx.e2eFor(item.id);
-  return e2e ? (
+/** Count of the end-to-end tests, colored by the last run, shown on the Test trigger. */
+function E2eCount({ summary }: { summary?: E2eSummary }) {
+  return summary ? (
     <Badge
-      variant={(e2e.status && E2E_TONE[e2e.status]) || "secondary"}
+      variant={(summary.status && E2E_TONE[summary.status]) || "secondary"}
       className="px-1.5 py-0 text-[10px]"
-      title={`${e2e.count} end-to-end test${e2e.count > 1 ? "s" : ""}${e2e.status ? `, last run ${e2e.status}` : ""}`}
+      title={`${summary.count} end-to-end test${summary.count > 1 ? "s" : ""}${summary.status ? `, last run ${summary.status}` : ""}`}
     >
-      {e2e.count}
+      {summary.count}
     </Badge>
   ) : null;
 }
 
 function E2eOption({ item, ctx }: { item: WorkItem; ctx: RowContext }) {
   const e2e = ctx.e2eFor(item.id);
+  const story =
+    item.type.toLowerCase() === "task" ? ctx.storyOf(item) : undefined;
   return (
     <ActionOption
       icon={ListChecksIcon}
@@ -865,15 +873,47 @@ function E2eOption({ item, ctx }: { item: WorkItem; ctx: RowContext }) {
       tag="Designer"
       description={
         e2e
-          ? `${e2e.status ? `Last run ${e2e.status}. ` : ""}Open, edit or run the tests linked to ${itemRef(item)}.`
-          : "Design or record steps across APIs, the browser, messages and databases; replay them on any environment with evidence."
+          ? `${e2e.status ? `Last run ${e2e.status}. ` : ""}Open, edit or run the tests of ${itemRef(item)}${item.type.toLowerCase() === "task" ? "" : " and its tasks"}.`
+          : `Design or record steps across APIs, the browser, messages and databases; replay them on any environment with evidence.${story ? ` Also listed on ${itemRef(story)}.` : ""}`
       }
       onSelect={() => ctx.onE2e(item)}
     />
   );
 }
 
-/** The Test menu of stories and bugs: their tests are end-to-end tests. */
+const ENV_LABEL = { dev: "Dev", staging: "Staging" } as const;
+
+function E2eRunOption({
+  item,
+  ctx,
+  environment,
+}: {
+  item: WorkItem;
+  ctx: RowContext;
+  environment: "dev" | "staging";
+}) {
+  const story = ctx.storyOf(item);
+  const tests = story ? ctx.e2eFor(story.id) : undefined;
+  return (
+    <ActionOption
+      icon={ListChecksIcon}
+      tone="neutral"
+      title="Run the story's E2E tests"
+      tag={ENV_LABEL[environment]}
+      disabled={!story || !tests}
+      description={
+        !story
+          ? "This task has no user story or bug above it."
+          : tests
+            ? `Runs the ${tests.count} end-to-end test${tests.count > 1 ? "s" : ""} of ${itemRef(story)} on ${ENV_LABEL[environment]} and records the runs on ${itemRef(item)} as evidence.`
+            : `${itemRef(story)} has no end-to-end test yet: design them from its Test menu.`
+      }
+      onSelect={() => story && ctx.onRunStoryE2e(item, story, environment)}
+    />
+  );
+}
+
+/** The Test menu of stories and bugs: their tests are end-to-end tests, with the ones of their tasks. */
 function StoryTestMenu({ item, ctx }: { item: WorkItem; ctx: RowContext }) {
   return (
     <DropdownMenu>
@@ -883,7 +923,7 @@ function StoryTestMenu({ item, ctx }: { item: WorkItem; ctx: RowContext }) {
         variant="outline"
         className=""
         title={`Test ${itemRef(item)}`}
-        badge={<E2eCount item={item} ctx={ctx} />}
+        badge={<E2eCount summary={ctx.e2eFor(item.id)} />}
       />
       <DropdownMenuContent align="end" className="w-80">
         <DropdownMenuLabel>Test {itemRef(item)}</DropdownMenuLabel>
@@ -911,6 +951,11 @@ function TaskActionBar({
     runs.some((r) => r.kind === kind && ACTIVE.includes(r.status));
   const test = (body: Record<string, unknown>): void =>
     void act(`/api/workitems/${item.id}/test`, { area: ctx.area, ...body });
+  const own = ctx.e2eFor(item.id);
+  const e2e = e2eAccess(item, actions, own);
+  const story = e2e?.kind === "run" ? ctx.storyOf(item) : undefined;
+  const badge =
+    e2e?.kind === "run" ? (story ? ctx.e2eFor(story.id) : undefined) : own;
   return (
     <>
       <div
@@ -949,7 +994,7 @@ function TaskActionBar({
             </DropdownMenuContent>
           </DropdownMenu>
         )}
-        {(actions.test.length > 0 || !item.context) && (
+        {(actions.test.length > 0 || e2e) && (
           <DropdownMenu>
             <ActionTrigger
               icon={FlaskConicalIcon}
@@ -961,7 +1006,7 @@ function TaskActionBar({
                   ? `A test of ${itemRef(item)} is running`
                   : `Test ${itemRef(item)}`
               }
-              badge={<E2eCount item={item} ctx={ctx} />}
+              badge={<E2eCount summary={badge} />}
             />
             <DropdownMenuContent align="end" className="w-80">
               <DropdownMenuLabel>Test {itemRef(item)}</DropdownMenuLabel>
@@ -1005,10 +1050,15 @@ function TaskActionBar({
                   />
                 </>
               )}
-              {actions.test.length > 0 && !item.context && (
-                <DropdownMenuSeparator />
+              {actions.test.length > 0 && e2e && <DropdownMenuSeparator />}
+              {e2e?.kind === "design" && <E2eOption item={item} ctx={ctx} />}
+              {e2e?.kind === "run" && (
+                <E2eRunOption
+                  item={item}
+                  ctx={ctx}
+                  environment={e2e.environment}
+                />
               )}
-              {!item.context && <E2eOption item={item} ctx={ctx} />}
             </DropdownMenuContent>
           </DropdownMenu>
         )}
@@ -1421,7 +1471,11 @@ export function WorkItemsPage({ navigate }: { navigate: (p: string) => void }) {
   useEvents("flow", (e) => e.topic === "flow" && storyFlows.reload());
   const e2eTests =
     useLoad<
-      { workItem?: { id: number }; lastRun?: { status: string; at: number } }[]
+      {
+        workItem?: { id: number };
+        story?: { id: number };
+        lastRun?: { status: string; at: number };
+      }[]
     >("/api/e2e/tests");
   useEvents("e2e.run", () => e2eTests.reload());
   const repos = settings.data?.repos.map((r) => r.name) ?? [];
@@ -1470,6 +1524,12 @@ export function WorkItemsPage({ navigate }: { navigate: (p: string) => void }) {
     () => (d?.items ?? []).map((w) => overrides.get(w.id) ?? w),
     [d, overrides],
   );
+  const storyOf = (item: WorkItem): WorkItem | undefined => {
+    const parent = item.parentId
+      ? items.find((w) => w.id === item.parentId)
+      : undefined;
+    return parent && parent.type.toLowerCase() !== "task" ? parent : undefined;
+  };
   const types = useMemo(
     () => [...new Set(items.map((w) => w.type))].sort(),
     [items],
@@ -1637,7 +1697,9 @@ export function WorkItemsPage({ navigate }: { navigate: (p: string) => void }) {
     flowFor: (storyId) => storyFlows.data?.find((x) => x.storyId === storyId),
     releaseFor: (id) => releases[id],
     e2eFor: (id) => {
-      const linked = (e2eTests.data ?? []).filter((t) => t.workItem?.id === id);
+      const linked = (e2eTests.data ?? []).filter(
+        (t) => t.workItem?.id === id || t.story?.id === id,
+      );
       const last = linked
         .filter((t) => t.lastRun)
         .sort((x, y) => y.lastRun!.at - x.lastRun!.at)[0];
@@ -1646,13 +1708,48 @@ export function WorkItemsPage({ navigate }: { navigate: (p: string) => void }) {
         ? { count: linked.length, status: last?.lastRun?.status }
         : undefined;
     },
+    storyOf,
     onE2e: (item) => {
+      const story =
+        item.type.toLowerCase() === "task" ? storyOf(item) : undefined;
       sessionStorage.setItem(
         WORK_ITEM_HANDOFF,
-        JSON.stringify({ id: item.id, title: item.title, url: item.url }),
+        JSON.stringify({
+          id: item.id,
+          title: item.title,
+          url: item.url,
+          story: story && { id: story.id, title: story.title, url: story.url },
+        }),
       );
       navigate(`/e2e/workitem/${item.id}`);
     },
+    onRunStoryE2e: (task, story, environment) =>
+      void post<{ env: { name: string }; runs: { id: string }[] }>(
+        `/api/e2e/workitems/${story.id}/run`,
+        {
+          environment,
+          workItem: { id: task.id, key: task.key, title: task.title, url: task.url },
+        },
+      )
+        .then((r) => {
+          setInfo(
+            `Started ${r.runs.length} end-to-end run${r.runs.length > 1 ? "s" : ""} of ${itemRef(story)} on ${r.env.name}, recorded on ${itemRef(task)}.`,
+          );
+          if (r.runs.length === 1) {
+            navigate(`/e2e/runs/${r.runs[0].id}`);
+            return;
+          }
+          sessionStorage.setItem(
+            WORK_ITEM_HANDOFF,
+            JSON.stringify({
+              id: story.id,
+              title: story.title,
+              url: story.url,
+            }),
+          );
+          navigate(`/e2e/workitem/${story.id}`);
+        })
+        .catch((e: Error) => setError(e.message)),
   };
   const iterations = d?.iterations ?? [];
   const groups: [string, Iteration[]][] = [

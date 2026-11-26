@@ -125,12 +125,18 @@ export interface WorkItemRef {
   url?: string;
 }
 
+/** A work item handed to the E2E page; a task carries its user story or bug. */
+export interface WorkItemHandoff extends WorkItemRef {
+  story?: WorkItemRef;
+}
+
 export interface E2eTest {
   id: string;
   name: string;
   description: string;
   tags: string[];
   workItem?: WorkItemRef;
+  story?: WorkItemRef;
   vars: KeyValue[];
   steps: Step[];
   settings: TestSettings;
@@ -206,6 +212,7 @@ export interface E2eRun {
   status: RunStatus;
   trigger: 'manual' | 'partial';
   workItem?: WorkItemRef;
+  story?: WorkItemRef;
   inputs: Record<string, string>;
   test: E2eTest;
   steps: StepResult[];
@@ -225,6 +232,7 @@ export interface TestSummary {
   description: string;
   tags: string[];
   workItem?: WorkItemRef;
+  story?: WorkItemRef;
   stepCount: number;
   stepTypes: StepType[];
   updatedAt: number;
@@ -239,6 +247,7 @@ export interface RunSummary {
   status: RunStatus;
   trigger: 'manual' | 'partial';
   workItem?: WorkItemRef;
+  story?: WorkItemRef;
   createdAt: number;
   endedAt?: number;
   passed: number;

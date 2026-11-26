@@ -168,11 +168,11 @@ export const DEFAULT_SETTINGS: TestSettings = {
   defaultTimeoutSec: 30,
 };
 
-function workItemRef(v: unknown): WorkItemRef | undefined {
+export function workItemRef(v: unknown): WorkItemRef | undefined {
   const w = v as Partial<WorkItemRef> | undefined;
   const id = Number(w?.id);
 
-  return Number.isInteger(id) && id > 0 ? { id, title: w?.title ? text(w.title, 500) : undefined, url: w?.url && /^https:\/\//.test(w.url) ? text(w.url, 2000) : undefined } : undefined;
+  return Number.isInteger(id) && id > 0 ? { id, key: typeof w?.key === 'string' && w.key.trim() ? text(w.key, 50) : undefined, title: w?.title ? text(w.title, 500) : undefined, url: w?.url && /^https:\/\//.test(w.url) ? text(w.url, 2000) : undefined } : undefined;
 }
 
 export function normalizeTest(input: Partial<E2eTest>, existing?: E2eTest): E2eTest {
@@ -203,6 +203,7 @@ export function normalizeTest(input: Partial<E2eTest>, existing?: E2eTest): E2eT
     description: text(input.description ?? existing?.description, 20_000),
     tags: [...new Set((Array.isArray(input.tags) ? input.tags : (existing?.tags ?? [])).map((t) => text(t, 50).trim()).filter(Boolean))].slice(0, 20),
     workItem: 'workItem' in input ? workItemRef(input.workItem) : existing?.workItem,
+    story: 'workItem' in input ? workItemRef(input.story) : existing?.story,
     vars,
     steps: normalized,
     settings: {
@@ -263,9 +264,10 @@ const counts = (r: E2eRun): { passed: number; failed: number; skipped: number; t
   total: r.steps.length,
 });
 
+/** Tests of a work item: linked to it, or to one of its tasks when it is a story. */
 export function listTests(workItemId?: number): TestSummary[] {
   const rows = workItemId
-    ? all<{ data: string }>('SELECT data FROM e2e_tests WHERE work_item_id = ? ORDER BY updated_at DESC', workItemId)
+    ? all<{ data: string }>("SELECT data FROM e2e_tests WHERE work_item_id = ? OR json_extract(data, '$.story.id') = ? ORDER BY updated_at DESC", workItemId, workItemId)
     : all<{ data: string }>('SELECT data FROM e2e_tests ORDER BY updated_at DESC');
   const latest = new Map(
     all<{ test_id: string; data: string }>(
@@ -283,6 +285,7 @@ export function listTests(workItemId?: number): TestSummary[] {
       description: t.description,
       tags: t.tags,
       workItem: t.workItem,
+      story: t.story,
       stepCount: t.steps.length,
       stepTypes: [...new Set(t.steps.map((s) => s.type))],
       updatedAt: t.updatedAt,
@@ -338,6 +341,7 @@ export function summarize(r: E2eRun): RunSummary {
     status: r.status,
     trigger: r.trigger,
     workItem: r.workItem,
+    story: r.story,
     createdAt: r.createdAt,
     endedAt: r.endedAt,
     ...counts(r),
@@ -351,7 +355,7 @@ export function listRuns(filter: { testId?: string; workItemId?: number; limit?:
     : all<{ data: string }>('SELECT data FROM e2e_runs ORDER BY created_at DESC LIMIT ?', filter.workItemId ? 2000 : limit);
   const runs = rows.map((r) => JSON.parse(r.data) as E2eRun);
 
-  return (filter.workItemId ? runs.filter((r) => r.workItem?.id === filter.workItemId).slice(0, limit) : runs).map(summarize);
+  return (filter.workItemId ? runs.filter((r) => r.workItem?.id === filter.workItemId || r.story?.id === filter.workItemId).slice(0, limit) : runs).map(summarize);
 }
 
 export function deleteRun(id: string): void {

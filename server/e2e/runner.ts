@@ -9,7 +9,7 @@ import { type StepOutcome, runCommand, runHttp, runMcp, runRabbitExpect, runRabb
 import { writePageSnapshot } from './snapshot.js';
 import { E2eError, ensureRunDir, environmentValues, getRun, getTest, loadSignIn, newId, pruneRuns, saveRun, saveSignIn, closeInterrupted } from './store.js';
 import { clipDeep, coerce, evaluate, extractValue, maskSecrets, render } from './template.js';
-import type { Artifact, BrowserConfig, CommandConfig, E2eRun, HttpConfig, ManualConfig, McpConfig, RabbitExpectConfig, RabbitPublishConfig, SetConfig, Step, StepResult, WaitConfig } from './types.js';
+import type { Artifact, BrowserConfig, CommandConfig, E2eRun, HttpConfig, ManualConfig, McpConfig, RabbitExpectConfig, RabbitPublishConfig, SetConfig, Step, StepResult, WaitConfig, WorkItemRef } from './types.js';
 
 export interface StartOptions {
   envId: string;
@@ -20,6 +20,8 @@ export interface StartOptions {
   fromStepId?: string;
   /** Partial runs: variables the earlier steps produced in this run are reused. */
   seedFromRunId?: string;
+  /** Records the run on this work item (a Technical or FA test task) instead of the test's own. */
+  workItem?: WorkItemRef;
 }
 
 interface ManualDecision {
@@ -131,7 +133,8 @@ class E2eRunner {
       env: { id: env.id, name: env.name, vars: env.vars.map((v) => ({ key: v.key, value: v.secret ? '' : v.value, secret: v.secret })) },
       status: 'running',
       trigger: only?.length || fromIndex > 0 ? 'partial' : 'manual',
-      workItem: test.workItem,
+      workItem: options.workItem ?? test.workItem,
+      story: options.workItem ? (test.story ?? test.workItem) : test.story,
       inputs,
       test,
       steps: plan.map((s, i) => {
