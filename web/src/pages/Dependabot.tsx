@@ -147,7 +147,8 @@ export function DependabotPage() {
             {d.repos.length === 0 ? (
               <p className="text-sm text-muted-foreground">
                 No repository yet. Add them in{" "}
-                <a href="#/settings">Settings &gt; Repositories</a>.
+                <a href="#/settings/repositories">Settings &gt; Repositories</a>
+                .
               </p>
             ) : (
               <div className="flex flex-col gap-2">

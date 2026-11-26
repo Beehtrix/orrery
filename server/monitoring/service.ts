@@ -216,7 +216,7 @@ function serversWhere(pred: (c: McpServerConfig) => boolean): McpServerConfig[] 
 
 function actionFor(cfg: McpServerConfig, status: McpStatus | undefined): PreflightIssue['action'] {
   const error = status?.error ?? '';
-  if (cfg.catalogId === 'mssql' && /Sign-ins page|Login failed|untrusted domain/i.test(error)) {
+  if (cfg.catalogId === 'mssql' && /Settings > Accounts|Sign-ins page|Login failed|untrusted domain/i.test(error)) {
     return 'windows-signin';
   }
   if (cfg.useGithubAuth || /GitHub/.test(error)) {

@@ -165,13 +165,13 @@ export class UpstreamManager {
     await this.disconnect(e.cfg.name);
     if (e.cfg.useGithubAuth && !githubToken() && !Object.keys(e.cfg.headers).some((h) => h.toLowerCase() === 'authorization')) {
       e.state = 'needs-auth';
-      e.error = 'Sign in with GitHub on the Sign-ins page';
+      e.error = 'Sign in with GitHub in Settings > Accounts';
       this.emit(e.cfg.name);
       return;
     }
     if (e.cfg.catalogId === 'mssql' && ['windows', 'ntlm', 'kerberos'].includes((e.cfg.env.MSSQL_AUTH ?? 'windows').toLowerCase()) && !windowsIdentity()?.password) {
       e.state = 'needs-auth';
-      e.error = 'Sign in with your Windows account on the Sign-ins page';
+      e.error = 'Sign in with your Windows account in Settings > Accounts';
       this.emit(e.cfg.name);
       return;
     }

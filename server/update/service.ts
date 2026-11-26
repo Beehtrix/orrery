@@ -363,7 +363,7 @@ export class UpdateService {
         signal: AbortSignal.timeout(30_000),
       });
       if (res.status === 404) {
-        throw new Error(token ? `Commit ${short(sha)} or ${slug.owner}/${slug.repo} is not on GitHub (local, unpushed build?).` : 'Sign in to GitHub on the Sign-ins page to check for updates.');
+        throw new Error(token ? `Commit ${short(sha)} or ${slug.owner}/${slug.repo} is not on GitHub (local, unpushed build?).` : 'Sign in to GitHub in Settings > Accounts to check for updates.');
       }
       if (!res.ok) {
         throw new Error(`GitHub ${res.status}: ${(await res.text()).slice(0, 200)}`);

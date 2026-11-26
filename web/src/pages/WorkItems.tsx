@@ -1461,8 +1461,8 @@ export function WorkItemsPage({ navigate }: { navigate: (p: string) => void }) {
           title="No work tracking board configured"
           description="Add a board (Azure DevOps, Jira, GitHub, GitLab or Linear) and the repositories agents may work on in Settings > Work tracking."
           action={
-            <Button onClick={() => navigate("/settings")}>
-              <SettingsIcon /> Settings
+            <Button onClick={() => navigate("/settings/azure-devops")}>
+              <SettingsIcon /> Set up Azure DevOps
             </Button>
           }
         />

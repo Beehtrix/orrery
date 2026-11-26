@@ -5,7 +5,6 @@ import {
   ClipboardListIcon,
   CloudIcon,
   GitPullRequestIcon,
-  KeyRoundIcon,
   LockIcon,
   MessageSquareTextIcon,
   MoonIcon,
@@ -18,13 +17,11 @@ import {
   ScrollTextIcon,
   ServerIcon,
   SettingsIcon,
+  ShieldCheckIcon,
   SparklesIcon,
   SunIcon,
-  WandSparklesIcon,
-  WorkflowIcon,
 } from "lucide-react";
 import { type ReactNode, useCallback, useEffect, useState } from "react";
-import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Spinner } from "@/components/ui/spinner";
 import {
@@ -62,7 +59,7 @@ import { MonitoringPage } from "./pages/Monitoring";
 import { ServicesPage } from "./pages/monitoring/Services";
 import { RabbitMqPage } from "./pages/RabbitMq";
 import { AuditPage, LibraryPage, SettingsPage } from "./pages/Settings";
-import { LoginPage, SetupPage, SignInsPage } from "./pages/Setup";
+import { LoginPage, SetupPage } from "./pages/Setup";
 import { WorkItemsPage } from "./pages/WorkItems";
 import type { McpStatus, RunSnapshot } from "./types";
 
@@ -81,7 +78,7 @@ interface NavItem {
 
 const NAV: { group: string; items: NavItem[] }[] = [
   {
-    group: "Workspace",
+    group: "Daily",
     items: [
       { path: "/investigate", label: "Chat", icon: <MessageSquareTextIcon /> },
       {
@@ -97,34 +94,88 @@ const NAV: { group: string; items: NavItem[] }[] = [
           },
         ],
       },
-      { path: "/workitems", label: "Work items", icon: <ClipboardListIcon /> },
-      { path: "/flows", label: "Flows", icon: <RouteIcon /> },
-      { path: "/deployments", label: "Deployments", icon: <RocketIcon /> },
-      {
-        path: "/automations",
-        label: "Automations",
-        icon: <CalendarClockIcon />,
-      },
       {
         path: "/dependabot",
         label: "Dependabot",
         icon: <GitPullRequestIcon />,
       },
+    ],
+  },
+  {
+    group: "Delivery",
+    items: [
+      { path: "/workitems", label: "Work items", icon: <ClipboardListIcon /> },
+      { path: "/flows", label: "Flows", icon: <RouteIcon /> },
+      { path: "/deployments", label: "Deployments", icon: <RocketIcon /> },
+    ],
+  },
+  {
+    group: "Tools",
+    items: [
+      {
+        path: "/automations",
+        label: "Automations",
+        icon: <CalendarClockIcon />,
+      },
       { path: "/rabbitmq", label: "RabbitMQ", icon: <RabbitIcon /> },
-      { path: "/runs", label: "Runs", icon: <WorkflowIcon /> },
     ],
   },
   {
     group: "Configuration",
     items: [
       { path: "/mcp", label: "MCP servers", icon: <PlugIcon /> },
-      { path: "/signins", label: "Sign-ins", icon: <KeyRoundIcon /> },
       { path: "/library", label: "Agents & skills", icon: <BotIcon /> },
-      { path: "/audit", label: "Audit", icon: <ScrollTextIcon /> },
+      { path: "/audit", label: "Audit", icon: <ShieldCheckIcon /> },
       { path: "/settings", label: "Settings", icon: <SettingsIcon /> },
     ],
   },
 ];
+
+/** What a menu item has to say: the most important state as one small badge, every state in its tooltip. */
+interface NavSignal {
+  tone: "error" | "attention" | "ready" | "active";
+  /** Shown in the badge; a spinner when busy without a count, "!" otherwise. */
+  count?: number;
+  busy?: boolean;
+  tooltip: string;
+}
+
+const TONES: Record<NavSignal["tone"], string> = {
+  error: "bg-destructive text-white",
+  attention: "bg-amber-500 text-amber-950",
+  ready: "bg-emerald-500 text-emerald-950",
+  active: "bg-sky-500/15 text-sky-600 dark:text-sky-300",
+};
+
+function NavBadge({ signal: s }: { signal: NavSignal }) {
+  return (
+    <Tooltip>
+      <TooltipTrigger asChild>
+        <span
+          className={cn(
+            "inline-flex h-5 min-w-5 shrink-0 items-center justify-center rounded-full px-1.5 text-[11px] font-semibold tabular-nums",
+            TONES[s.tone],
+          )}
+          aria-label={s.tooltip}
+        >
+          {s.count !== undefined ? (
+            s.count
+          ) : s.busy ? (
+            <Spinner className="size-3" />
+          ) : (
+            "!"
+          )}
+        </span>
+      </TooltipTrigger>
+      <TooltipContent side="right">{s.tooltip}</TooltipContent>
+    </Tooltip>
+  );
+}
+
+const plural = (n: number, one: string, many = `${one}s`): string =>
+  `${n} ${n === 1 ? one : many}`;
+const tooltipOf = (...parts: (string | false | undefined)[]): string =>
+  parts.filter(Boolean).join(" · ");
 
 function useHashPath(): [string, (p: string) => void] {
   const read = (): string =>
@@ -135,6 +186,12 @@ function useHashPath(): [string, (p: string) => void] {
     window.addEventListener("hashchange", on);
     return () => window.removeEventListener("hashchange", on);
   }, []);
+  // Sign-ins moved into Settings; old links and bookmarks land there.
+  useEffect(() => {
+    if (path === "/signins") {
+      window.location.replace("#/settings/accounts");
+    }
+  }, [path]);
   return [path, useCallback((p: string) => (window.location.hash = p), [])];
 }
 
@@ -215,7 +272,7 @@ function Shell() {
       page = <McpServersPage />;
       break;
     case "signins":
-      page = <SignInsPage />;
+      page = <SettingsPage section="accounts" />;
       break;
     case "library":
       page = <LibraryPage />;
@@ -262,49 +319,113 @@ function Shell() {
       d.status === "awaiting-approval" ||
       d.status === "merged",
   ).length;
-  const indicators = (p: string): ReactNode => (
-    <>
-      {p === "/mcp" && failing > 0 && (
-        <Badge variant="destructive">{failing}</Badge>
-      )}
-      {p === "/monitoring" && monitorStatus === "waiting" && (
-        <Badge variant="warning">action</Badge>
-      )}
-      {p === "/monitoring" &&
-        (monitorStatus === "running" || monitorStatus === "checking") && (
-          <Spinner className="size-3.5 text-sky-500" />
-        )}
-      {p === "sessions" && needsInput > 0 && (
-        <Badge variant="warning">{needsInput} waiting</Badge>
-      )}
-      {p === "sessions" && active > 0 && <Badge variant="info">{active}</Badge>}
-      {p === "/runs" && needsInput > 0 && (
-        <Badge variant="warning">{needsInput} waiting</Badge>
-      )}
-      {p === "/runs" && active > 0 && <Badge variant="info">{active}</Badge>}
-      {p === "/deployments" && readyToMerge > 0 && (
-        <Badge variant="success">{readyToMerge} to merge</Badge>
-      )}
-      {p === "/deployments" && deploying > 0 && (
-        <Badge variant="info">{deploying}</Badge>
-      )}
-      {p === "/flows" && flowsNeedYou > 0 && (
-        <Badge variant="warning">{flowsNeedYou} need you</Badge>
-      )}
-      {p === "/flows" && flowsRunning > 0 && (
-        <Badge variant="info">{flowsRunning}</Badge>
-      )}
-      {p === "/dependabot" && !!dependabot.data?.pending && (
-        <Badge variant="warning">{dependabot.data.pending} waiting</Badge>
-      )}
-      {p === "/dependabot" && dependabot.data?.attention && (
-        <Badge variant="destructive">attention</Badge>
-      )}
-      {p === "/dependabot" && dependabot.data?.working && (
-        <Spinner className="size-3.5 text-sky-500" />
-      )}
-    </>
-  );
+  const pending = dependabot.data?.pending ?? 0;
+  const signalOf = (p: string): NavSignal | undefined => {
+    switch (p) {
+      case "sessions":
+        if (needsInput) {
+          return {
+            tone: "attention",
+            count: needsInput,
+            tooltip: tooltipOf(
+              `${plural(needsInput, "session")} waiting for you`,
+              active > 0 && `${active} working`,
+            ),
+          };
+        }
+        return active
+          ? {
+              tone: "active",
+              count: active,
+              tooltip: `${plural(active, "session")} working`,
+            }
+          : undefined;
+      case "/mcp":
+        return failing
+          ? {
+              tone: "error",
+              count: failing,
+              tooltip: `${plural(failing, "server")} failed or ${failing === 1 ? "needs" : "need"} a sign-in`,
+            }
+          : undefined;
+      case "/monitoring":
+        if (monitorStatus === "waiting") {
+          return { tone: "attention", tooltip: "The monitoring run needs you" };
+        }
+        return monitorStatus === "running" || monitorStatus === "checking"
+          ? {
+              tone: "active",
+              busy: true,
+              tooltip: "Monitoring run in progress",
+            }
+          : undefined;
+      case "/flows":
+        if (flowsNeedYou) {
+          return {
+            tone: "attention",
+            count: flowsNeedYou,
+            tooltip: tooltipOf(
+              `${plural(flowsNeedYou, "flow")} ${flowsNeedYou === 1 ? "needs" : "need"} you`,
+              flowsRunning > 0 && `${flowsRunning} running`,
+            ),
+          };
+        }
+        return flowsRunning
+          ? {
+              tone: "active",
+              count: flowsRunning,
+              tooltip: `${plural(flowsRunning, "flow")} running`,
+            }
+          : undefined;
+      case "/deployments":
+        if (readyToMerge) {
+          return {
+            tone: "ready",
+            count: readyToMerge,
+            tooltip: tooltipOf(
+              `${plural(readyToMerge, "release")} ready to merge`,
+              deploying > 0 && `${deploying} in progress`,
+            ),
+          };
+        }
+        return deploying
+          ? {
+              tone: "active",
+              count: deploying,
+              tooltip: `${plural(deploying, "release")} in progress`,
+            }
+          : undefined;
+      case "/dependabot":
+        if (dependabot.data?.attention) {
+          return {
+            tone: "error",
+            tooltip: tooltipOf(
+              "The last run needs attention",
+              pending > 0 && `${plural(pending, "pull request")} waiting`,
+            ),
+          };
+        }
+        if (pending) {
+          return {
+            tone: "attention",
+            count: pending,
+            tooltip: tooltipOf(
+              `${plural(pending, "pull request")} waiting`,
+              dependabot.data?.working && "run in progress",
+            ),
+          };
+        }
+        return dependabot.data?.working
+          ? { tone: "active", busy: true, tooltip: "Run in progress" }
+          : undefined;
+      default:
+        return undefined;
+    }
+  };
+  const indicators = (p: string): ReactNode => {
+    const signal = signalOf(p);
+    return signal && <NavBadge signal={signal} />;
+  };
   return (
     <TooltipProvider>
       <AnnouncementDialog
@@ -398,17 +519,7 @@ function Shell() {
               </div>
             ))}
           </nav>
-          <div className="flex items-center gap-1 border-t border-sidebar-border p-2">
-            <Button
-              variant="ghost"
-              size="sm"
-              className="flex-1 justify-start text-muted-foreground"
-              asChild
-            >
-              <a href="#/setup" className="no-underline hover:no-underline">
-                <WandSparklesIcon /> Setup wizard
-              </a>
-            </Button>
+          <div className="flex items-center justify-end gap-1 border-t border-sidebar-border p-2">
             <ThemeToggle />
             <Tooltip>
               <TooltipTrigger asChild>

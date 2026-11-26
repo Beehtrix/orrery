@@ -12,19 +12,26 @@ import {
   FlaskConicalIcon,
   FolderGitIcon,
   GitBranchIcon,
+  GitPullRequestIcon,
   GlobeIcon,
   InfoIcon,
+  KeyRoundIcon,
   LayoutListIcon,
+  MonitorIcon,
+  PlugIcon,
   PlusIcon,
   RefreshCwIcon,
   RocketIcon,
   SaveIcon,
   ScrollTextIcon,
   SearchIcon,
+  ShieldCheckIcon,
+  SlidersHorizontalIcon,
   SparklesIcon,
   Trash2Icon,
   UploadIcon,
   UsersIcon,
+  WandSparklesIcon,
   XIcon,
 } from "lucide-react";
 import { type ReactNode, useEffect, useRef, useState } from "react";
@@ -77,14 +84,20 @@ import {
   approvedByMe,
   approvers,
   ignorePrs,
-  REVIEWS_SETTINGS,
   type ReviewPr,
   type ReviewWatchView,
 } from "../components/ReviewRequests";
+import { SignIns } from "../components/SignIns";
 import { GithubRepoPicker } from "../components/GithubRepoPicker";
 import { AzureDevOpsAreaFields } from "../components/AreaEditor";
 import { PeoplePicker } from "../components/PeoplePicker";
-import { SaveStatus, useAutoSave } from "@/lib/autosave";
+import {
+  type SaveState,
+  SaveStatus,
+  SaveStatusSlot,
+  useAutoSave,
+  useSaveStatusSlot,
+} from "@/lib/autosave";
 import type {
   AcpAgentId,
   AcpAgentSettings,
@@ -247,7 +260,7 @@ function settingsProblem(v: SettingsView): string | undefined {
 }
 
 export function SettingsForm({
-  sections = ["engine", "ado", "repos", "git", "appearance"],
+  sections = ["engine", "agents", "appearance", "ado", "repos", "git"],
   onSaved,
 }: {
   sections?: string[];
@@ -342,6 +355,8 @@ export function SettingsForm({
     },
     settingsProblem,
   );
+  const inSlot = useSaveStatusSlot(autosave.state, autosave.message);
+  const [openArea, setOpenArea] = useState<number>();
   if (!s) {
     return (
       <div className="flex items-center gap-2 text-sm text-muted-foreground">
@@ -365,13 +380,15 @@ export function SettingsForm({
         }
       }}
     >
-      <div className="sticky top-2 z-10 -mb-4 flex justify-end">
-        <SaveStatus
-          state={autosave.state}
-          message={autosave.message}
-          className="rounded-full border bg-background/90 px-3 py-1 shadow-sm backdrop-blur"
-        />
-      </div>
+      {!inSlot && (
+        <div className="sticky top-2 z-10 -mb-4 flex justify-end">
+          <SaveStatus
+            state={autosave.state}
+            message={autosave.message}
+            className="rounded-full border bg-background/90 px-3 py-1 shadow-sm backdrop-blur"
+          />
+        </div>
+      )}
       {sections.includes("engine") && (
         <EngineSection
           s={s}
@@ -396,11 +413,12 @@ export function SettingsForm({
           <CardHeader>
             <CardTitle className="flex items-center gap-2">
               <FolderGitIcon className="size-4 text-muted-foreground" />{" "}
-              Repositories agents may work on
+              Repositories
             </CardTitle>
             <CardDescription>
-              Cloned into the data volume on first use. https URLs only;
-              authentication uses your sign-ins.
+              The repositories agents may clone and work on, in the data volume
+              on first use. https URLs only; your GitHub or Microsoft sign-in
+              authenticates.
             </CardDescription>
             <CardAction className="flex gap-2">
               <Button
@@ -494,17 +512,73 @@ export function SettingsForm({
           </CardContent>
         </Card>
       )}
+      {sections.includes("agents") && (
+        <Card>
+          <CardHeader>
+            <CardTitle className="flex items-center gap-2">
+              <BotIcon className="size-4 text-muted-foreground" /> Agents
+            </CardTitle>
+            <CardDescription>
+              How much the agents may do on their own.
+            </CardDescription>
+          </CardHeader>
+          <CardContent className="grid gap-4 sm:grid-cols-2">
+            <Field
+              label="Permissions"
+              hint="Balanced asks only for critical actions: forced or foreign git push, deletes outside the working or temp folder, cluster/Azure changes, and MCP changes on stg/prd."
+            >
+              <NativeSelect
+                value={s.permissionLevel}
+                onChange={(e) =>
+                  setS({
+                    ...s,
+                    permissionLevel: e.target
+                      .value as SettingsView["permissionLevel"],
+                  })
+                }
+              >
+                <option value="strict">
+                  Strict: ask for every risky command and MCP change on dev,
+                  stg, prd
+                </option>
+                <option value="balanced">
+                  Balanced: ask only for critical changes
+                </option>
+                <option value="autonomous">
+                  Autonomous: never ask, deny critical changes
+                </option>
+              </NativeSelect>
+            </Field>
+            <Field
+              label="Review and fix cycles before the pull request"
+              hint="How many times a reviewer agent checks the change and a fixer applies its findings."
+            >
+              <Input
+                type="number"
+                min={0}
+                max={5}
+                value={s.maxReviewCycles}
+                onChange={(e) =>
+                  setS({ ...s, maxReviewCycles: Number(e.target.value) })
+                }
+              />
+            </Field>
+          </CardContent>
+        </Card>
+      )}
       {sections.includes("git") && (
         <Card>
           <CardHeader>
             <CardTitle className="flex items-center gap-2">
-              <GitBranchIcon className="size-4 text-muted-foreground" /> Git and
-              agents
+              <GitBranchIcon className="size-4 text-muted-foreground" /> Commits
             </CardTitle>
+            <CardDescription>
+              The author of the agents' commits and the name of their branches.
+            </CardDescription>
           </CardHeader>
           <CardContent>
             <div className="grid gap-4 sm:grid-cols-2">
-              <Field label="Commit author name">
+              <Field label="Author name">
                 <Input
                   value={s.git.userName}
                   onChange={(e) =>
@@ -512,7 +586,7 @@ export function SettingsForm({
                   }
                 />
               </Field>
-              <Field label="Commit author email">
+              <Field label="Author email">
                 <Input
                   value={s.git.userEmail}
                   onChange={(e) =>
@@ -520,49 +594,15 @@ export function SettingsForm({
                   }
                 />
               </Field>
-              <Field label="Branch prefix">
+              <Field
+                label="Branch prefix"
+                hint="Branches are named after the work item: AB#1234, or <prefix>AB#1234."
+              >
                 <Input
                   value={s.branchPrefix}
                   placeholder="(none) -> AB#1234, PROJ-12, issue-12"
                   onChange={(e) => setS({ ...s, branchPrefix: e.target.value })}
                 />
-              </Field>
-              <Field label="Review/fix cycles before the PR">
-                <Input
-                  type="number"
-                  min={0}
-                  max={5}
-                  value={s.maxReviewCycles}
-                  onChange={(e) =>
-                    setS({ ...s, maxReviewCycles: Number(e.target.value) })
-                  }
-                />
-              </Field>
-              <Field
-                label="Agent permissions"
-                hint="Balanced asks only for critical actions: forced or foreign git push, deletes outside the working or temp folder, cluster/Azure changes, and MCP changes on stg/prd."
-              >
-                <NativeSelect
-                  value={s.permissionLevel}
-                  onChange={(e) =>
-                    setS({
-                      ...s,
-                      permissionLevel: e.target
-                        .value as SettingsView["permissionLevel"],
-                    })
-                  }
-                >
-                  <option value="strict">
-                    Strict: ask for every risky command and MCP change on dev,
-                    stg, prd
-                  </option>
-                  <option value="balanced">
-                    Balanced: ask only for critical changes
-                  </option>
-                  <option value="autonomous">
-                    Autonomous: never ask, deny critical changes
-                  </option>
-                </NativeSelect>
               </Field>
             </div>
           </CardContent>
@@ -1353,64 +1393,252 @@ function TrackerSection({
     </Card>
   );
 }
+interface SettingsSection {
+  id: string;
+  /** Former ids, so old links still open the section. */
+  aliases?: string[];
+  label: string;
+  icon: ReactNode;
+  description: string;
+  render: () => ReactNode;
+}
+
+const SETTINGS_GROUPS: { group: string; sections: SettingsSection[] }[] = [
+  {
+    group: "Workspace",
+    sections: [
+      {
+        id: "general",
+        label: "General",
+        icon: <SlidersHorizontalIcon />,
+        description:
+          "The AI engine and model, how much agents may do on their own, and the look of the app.",
+        render: () => (
+          <SettingsForm sections={["engine", "agents", "appearance"]} />
+        ),
+      },
+      {
+        id: "accounts",
+        label: "Accounts",
+        icon: <KeyRoundIcon />,
+        description:
+          "The identities the app signs in with, reused by every agent and MCP server. Servers with their own browser sign-in (Atlassian, Datadog...) sign in from MCP servers.",
+        render: () => <SignIns />,
+      },
+      {
+        id: "work-tracking",
+        aliases: ["azure-devops", "ado"],
+        label: "Work tracking",
+        icon: <LayoutListIcon />,
+        description:
+          "The boards whose sprint you work on, and how agents reach your work tracker.",
+        render: () => <SettingsForm sections={["ado"]} />,
+      },
+      {
+        id: "repositories",
+        label: "Repositories",
+        icon: <FolderGitIcon />,
+        description:
+          "What agents may work on, and how their commits and branches are named.",
+        render: () => <SettingsForm sections={["repos", "git"]} />,
+      },
+    ],
+  },
+  {
+    group: "Workflows",
+    sections: [
+      {
+        id: "deployments",
+        label: "Deployments",
+        icon: <RocketIcon />,
+        description:
+          "How releases are verified after the merge, and announced in Teams.",
+        render: () => <DeploySettings />,
+      },
+      {
+        id: "portals",
+        label: "Test portals",
+        icon: <GlobeIcon />,
+        description:
+          "Vendor portals the tester signs in to, to confirm each result in the vendor UI.",
+        render: () => <PortalSettings />,
+      },
+      {
+        id: "reviews",
+        label: "Team pull requests",
+        icon: <GitPullRequestIcon />,
+        description:
+          "Pull requests of your teammates to review, listed in the Sessions panel and notified.",
+        render: () => <ReviewWatchSettings />,
+      },
+    ],
+  },
+  {
+    group: "This browser",
+    sections: [
+      {
+        id: "notifications",
+        label: "Notifications",
+        icon: <BellIcon />,
+        description:
+          "Which events show a browser notification. Not shown when you are already on the page it is about.",
+        render: () => <NotificationSettings />,
+      },
+      {
+        id: "demo",
+        aliases: ["advanced"],
+        label: "Demo mode",
+        icon: <FlaskConicalIcon />,
+        description:
+          "Present the app with a fictitious team, simulated data and agents, without accounts, VPN or real data.",
+        render: () => <DemoModeSettings />,
+      },
+    ],
+  },
+];
+
+const ALL_SECTIONS = SETTINGS_GROUPS.flatMap((g) => g.sections);
 
 export function SettingsPage({ section }: { section?: string }) {
+  const current =
+    ALL_SECTIONS.find(
+      (s) => s.id === section || (section && s.aliases?.includes(section)),
+    ) ?? ALL_SECTIONS[0];
+  const [save, setSave] = useState<{ state: SaveState; message?: string }>();
+  useEffect(() => setSave(undefined), [current.id]);
   return (
-    <div className="page">
+    <div className="page @container">
       <PageHeader
         title="Settings"
-        description="Engines, work tracking, repositories and git identity used by your agents."
+        actions={
+          <Button variant="outline" size="sm" asChild>
+            <a href="#/setup" className="no-underline hover:no-underline">
+              <WandSparklesIcon /> Setup wizard
+            </a>
+          </Button>
+        }
       />
-      <SettingsForm />
-      <PortalSettings />
-      <DeploySettings />
-      <ReviewWatchSettings
-        focus={`/settings/${section}` === REVIEWS_SETTINGS}
-      />
-      <NotificationSettings />
-      <AdvancedSettings />
+      <div className="grid grid-cols-[minmax(0,1fr)] gap-6 @3xl:grid-cols-[13rem_minmax(0,1fr)] @3xl:gap-10">
+        <nav
+          aria-label="Settings sections"
+          className="@3xl:sticky @3xl:top-4 @3xl:self-start"
+        >
+          <div className="flex gap-1 overflow-x-auto pb-1 @3xl:flex-col @3xl:gap-4 @3xl:overflow-visible @3xl:pb-0">
+            {SETTINGS_GROUPS.map((g) => (
+              <div
+                key={g.group}
+                className="flex gap-1 @3xl:flex-col @3xl:gap-0.5"
+              >
+                <div className="hidden px-2 pb-1 text-[11px] font-medium tracking-wide text-muted-foreground uppercase @3xl:block">
+                  {g.group}
+                </div>
+                {g.sections.map((s) => (
+                  <a
+                    key={s.id}
+                    href={`#/settings/${s.id}`}
+                    aria-current={s.id === current.id ? "page" : undefined}
+                    className={cn(
+                      "flex h-8 shrink-0 items-center gap-2.5 rounded-md px-2 text-sm whitespace-nowrap text-foreground no-underline transition-colors hover:bg-accent hover:no-underline [&>svg]:size-4 [&>svg]:shrink-0 [&>svg]:text-muted-foreground",
+                      s.id === current.id &&
+                        "bg-accent font-medium [&>svg]:text-primary",
+                    )}
+                  >
+                    {s.icon}
+                    {s.label}
+                  </a>
+                ))}
+              </div>
+            ))}
+          </div>
+        </nav>
+        <section
+          aria-labelledby="settings-section-title"
+          className="flex min-w-0 flex-col gap-6"
+        >
+          <div className="flex flex-wrap items-start justify-between gap-x-4 gap-y-1 border-b pb-4">
+            <div className="flex min-w-0 flex-col gap-1">
+              <h2 id="settings-section-title" className="text-lg font-semibold">
+                {current.label}
+              </h2>
+              <p className="max-w-2xl text-sm text-muted-foreground">
+                {current.description}
+              </p>
+            </div>
+            {save && (
+              <SaveStatus
+                state={save.state}
+                message={save.message}
+                className="pt-1"
+              />
+            )}
+          </div>
+          <SaveStatusSlot.Provider value={setSave}>
+            <div key={current.id} className="flex flex-col gap-6">
+              {current.render()}
+            </div>
+          </SaveStatusSlot.Provider>
+        </section>
+      </div>
     </div>
   );
 }
 
-/** Collapsed by default: these options are rarely needed. Opens by itself in demo mode so the way out is in plain sight. */
-function AdvancedSettings() {
+const DEMO_FACTS: { icon: ReactNode; text: string }[] = [
+  {
+    icon: <SparklesIcon />,
+    text: "Every page shows simulated data, and agents run scripted investigations, implementations, tests and releases.",
+  },
+  {
+    icon: <ShieldCheckIcon />,
+    text: "Nothing leaves the browser: no MCP server, Azure DevOps, GitHub or database is called, and your data stays untouched.",
+  },
+  {
+    icon: <MonitorIcon />,
+    text: "Only this browser switches. A banner marks the demo, with a feature tour and Exit demo.",
+  },
+];
+
+function DemoModeSettings() {
   const demo = isDemoMode();
   return (
-    <details open={demo} className="group rounded-xl border bg-card">
-      <summary className="flex cursor-pointer list-none items-center gap-2 px-6 py-4 text-sm font-medium text-muted-foreground select-none hover:text-foreground [&::-webkit-details-marker]:hidden">
-        <ChevronRightIcon className="size-4 transition-transform group-open:rotate-90" />{" "}
-        Advanced
-      </summary>
-      <div className="flex flex-col gap-3 border-t px-6 py-4">
-        <div className="flex items-start justify-between gap-6">
-          <div className="flex flex-col gap-1">
+    <Card className={cn(demo && "border-violet-500/40")}>
+      <CardContent className="flex flex-col gap-5">
+        <label className="flex cursor-pointer items-center justify-between gap-6">
+          <span className="flex flex-col gap-0.5">
             <span className="flex items-center gap-2 text-sm font-medium">
-              <FlaskConicalIcon className="size-4 text-violet-500" /> Demo mode
-              {demo && <Badge variant="info">on</Badge>}
+              Use demo mode {demo && <Badge variant="info">on</Badge>}
             </span>
-            <span className="text-sm text-muted-foreground">
-              Replaces every page with simulated data and agents to showcase the
-              features: monitoring reports, investigations, work items, flows,
-              deployments and more. Nothing is sent to your accounts, MCP
-              servers, Azure DevOps or GitHub, and your real data is left
-              untouched. Only this browser is affected; turn it off at any time.
+            <span className="text-xs text-muted-foreground">
+              {demo
+                ? "Turning it off reloads the app with your real data."
+                : "Turning it on reloads the app on the Chat page."}
             </span>
-          </div>
+          </span>
           <Switch
             aria-label="Demo mode"
             checked={demo}
             onCheckedChange={(on) => setDemoMode(on)}
           />
-        </div>
-      </div>
-    </details>
+        </label>
+        <ul className="flex flex-col gap-2.5 border-t pt-4">
+          {DEMO_FACTS.map((f) => (
+            <li
+              key={f.text}
+              className="flex items-start gap-2.5 text-sm text-muted-foreground [&>svg]:mt-0.5 [&>svg]:size-4 [&>svg]:shrink-0 [&>svg]:text-violet-500"
+            >
+              {f.icon}
+              {f.text}
+            </li>
+          ))}
+        </ul>
+      </CardContent>
+    </Card>
   );
 }
 
 const splitList = (v: string): string[] => v.split(/[\s,]+/).filter(Boolean);
 
-function ReviewWatchSettings({ focus }: { focus: boolean }) {
+function ReviewWatchSettings() {
   const view = useLoad<ReviewWatchView>("/api/reviews");
   const myTeams = useLoad<{ id: string; name: string }[]>("/api/reviews/teams");
   useEvents("reviews", () => view.reload());
@@ -1425,13 +1653,6 @@ function ReviewWatchSettings({ focus }: { focus: boolean }) {
   const [message, setMessage] = useState<string>();
   const [busy, setBusy] = useState(false);
   const [pickingRepos, setPickingRepos] = useState(false);
-  const card = useRef<HTMLDivElement>(null);
-  const ready = !!c;
-  useEffect(() => {
-    if (focus && ready) {
-      card.current?.scrollIntoView({ block: "start" });
-    }
-  }, [focus, ready]);
   useEffect(() => {
     if (view.data && !c) {
       const { teams, authors, repos } = view.data.config;
@@ -1456,6 +1677,7 @@ function ReviewWatchSettings({ focus }: { focus: boolean }) {
       }),
     ),
   );
+  const inSlot = useSaveStatusSlot(autosave.state, autosave.message);
   if (!c) {
     return view.error ? (
       <Alert variant="destructive">
@@ -1486,11 +1708,10 @@ function ReviewWatchSettings({ focus }: { focus: boolean }) {
       setC({ ...c, authors: logins.join(", ") });
     }, "Authors set to the team members. Remove the ones you do not want.");
   return (
-    <Card ref={card} className="scroll-mt-4">
+    <Card>
       <CardHeader>
         <CardTitle className="flex items-center gap-2">
-          <EyeIcon className="size-4 text-muted-foreground" /> Team pull
-          requests
+          <EyeIcon className="size-4 text-muted-foreground" /> What to watch
         </CardTitle>
         <CardDescription>
           Every minute, looks for the open pull requests of the authors below in
@@ -1500,7 +1721,9 @@ function ReviewWatchSettings({ focus }: { focus: boolean }) {
           requests are skipped{d?.me ? ` (${d.me})` : ""}.
         </CardDescription>
         <CardAction className="flex items-center gap-3">
-          <SaveStatus state={autosave.state} message={autosave.message} />
+          {!inSlot && (
+            <SaveStatus state={autosave.state} message={autosave.message} />
+          )}
           <Button
             variant="outline"
             size="sm"
@@ -1650,65 +1873,76 @@ function ReviewWatchSettings({ focus }: { focus: boolean }) {
           <span className="text-xs text-muted-foreground">{message}</span>
         )}
         {d?.config.enabled && d.config.teams.length > 0 && (
-          <div className="flex flex-col gap-2">
-            <span className="text-sm font-medium">
-              Open pull requests ({d.prs.length}){" "}
+          <details className="group/prs rounded-lg border">
+            <summary className="flex cursor-pointer list-none items-center gap-2 px-4 py-3 text-sm select-none hover:bg-muted/40 [&::-webkit-details-marker]:hidden">
+              <ChevronRightIcon className="size-4 text-muted-foreground transition-transform group-open/prs:rotate-90" />
+              <span className="font-medium">
+                Open pull requests ({d.prs.length})
+              </span>
+              {d.ignored.length > 0 && (
+                <span className="text-xs text-muted-foreground">
+                  {d.ignored.length} ignored
+                </span>
+              )}
+              <span className="flex-1" />
               {d.lastCheckAt && (
-                <span className="text-xs font-normal text-muted-foreground">
+                <span className="text-xs text-muted-foreground">
                   checked {timeAgo(d.lastCheckAt)}
                 </span>
               )}
-            </span>
-            {d.prs.length === 0 ? (
-              <p className="text-sm text-muted-foreground">Nothing open.</p>
-            ) : (
-              <ReviewPrTable
-                prs={d.prs}
-                me={d.me}
-                action={(p) => (
-                  <Button
-                    variant="ghost"
-                    size="xs"
-                    disabled={busy}
-                    title="Hide it from the lists and notifications"
-                    onClick={() =>
-                      void act(async () =>
-                        view.setData(await ignorePrs([p.url])),
-                      )
-                    }
-                  >
-                    <EyeOffIcon /> Ignore
-                  </Button>
-                )}
-              />
-            )}
-            {d.ignored.length > 0 && (
-              <details className="group">
-                <summary className="flex cursor-pointer list-none items-center gap-1 text-xs text-muted-foreground select-none">
-                  <ChevronRightIcon className="size-3.5 transition-transform group-open:rotate-90" />{" "}
-                  Ignored ({d.ignored.length})
-                </summary>
+            </summary>
+            <div className="flex flex-col gap-2 border-t p-3">
+              {d.prs.length === 0 ? (
+                <p className="text-sm text-muted-foreground">Nothing open.</p>
+              ) : (
                 <ReviewPrTable
-                  prs={d.ignored}
+                  prs={d.prs}
                   me={d.me}
                   action={(p) => (
                     <Button
                       variant="ghost"
                       size="xs"
                       disabled={busy}
+                      title="Hide it from the lists and notifications"
                       onClick={() =>
                         void act(async () =>
-                          view.setData(await ignorePrs([p.url], false)),
+                          view.setData(await ignorePrs([p.url])),
                         )
                       }
                     >
-                      <EyeIcon /> Restore
+                      <EyeOffIcon /> Ignore
                     </Button>
                   )}
                 />
-              </details>
-            )}
-          </div>
+              )}
+              {d.ignored.length > 0 && (
+                <details className="group">
+                  <summary className="flex cursor-pointer list-none items-center gap-1 text-xs text-muted-foreground select-none">
+                    <ChevronRightIcon className="size-3.5 transition-transform group-open:rotate-90" />{" "}
+                    Ignored ({d.ignored.length})
+                  </summary>
+                  <ReviewPrTable
+                    prs={d.ignored}
+                    me={d.me}
+                    action={(p) => (
+                      <Button
+                        variant="ghost"
+                        size="xs"
+                        disabled={busy}
+                        onClick={() =>
+                          void act(async () =>
+                            view.setData(await ignorePrs([p.url], false)),
+                          )
+                        }
+                      >
+                        <EyeIcon /> Restore
+                      </Button>
+                    )}
+                  />
+                </details>
+              )}
+            </div>
+          </details>
         )}
       </CardContent>
     </Card>
@@ -1793,10 +2027,6 @@ function NotificationSettings() {
           <BellIcon className="size-4 text-muted-foreground" /> Browser
           notifications
         </CardTitle>
-        <CardDescription>
-          Stored in this browser. Not shown when you are already looking at the
-          page the notification is about.
-        </CardDescription>
         <CardAction className="flex gap-2">
           {permission === "default" && (
             <Button
@@ -1929,6 +2159,7 @@ function PortalSettings() {
     () => submit(portals ?? []),
     (list) => portalProblem(list as VendorPortal[]),
   );
+  useSaveStatusSlot(autosave.state, autosave.message);
   if (!portals) {
     return loaded.error ? (
       <Alert variant="destructive">
@@ -1954,7 +2185,6 @@ function PortalSettings() {
       <CardHeader>
         <CardTitle className="flex items-center gap-2">
           <GlobeIcon className="size-4 text-muted-foreground" /> Vendor portals
-          (end-to-end tests)
         </CardTitle>
         <CardDescription>
           Accounts the tester signs in to with the Playwright browser to confirm
@@ -1964,7 +2194,6 @@ function PortalSettings() {
           typing, and gets MFA codes from the app.
         </CardDescription>
         <CardAction className="flex items-center gap-3">
-          <SaveStatus state={autosave.state} message={autosave.message} />
           <Button
             variant="outline"
             size="sm"
@@ -2205,6 +2434,7 @@ function DeploySettings() {
     c && { ...c, argocdToken: undefined, teamsWebhook: undefined },
     () => (c ? send(c) : Promise.resolve()),
   );
+  useSaveStatusSlot(autosave.state, autosave.message);
   if (!c) {
     return loaded.error ? (
       <Alert variant="destructive">
@@ -2223,16 +2453,14 @@ function DeploySettings() {
     <Card>
       <CardHeader>
         <CardTitle className="flex items-center gap-2">
-          <RocketIcon className="size-4 text-muted-foreground" /> Deployments
+          <RocketIcon className="size-4 text-muted-foreground" /> Release
+          pipelines
         </CardTitle>
         <CardDescription>
           Releases go through the {c.repository} pipelines {c.stgPipelineId}{" "}
           (dev to stg) and {c.prdPipelineId} (stg to prd). The rollout is
           checked with Argo CD when configured, otherwise with Datadog.
         </CardDescription>
-        <CardAction>
-          <SaveStatus state={autosave.state} message={autosave.message} />
-        </CardAction>
       </CardHeader>
       <CardContent className="flex flex-col gap-4">
         <div className="grid gap-4 sm:grid-cols-2">

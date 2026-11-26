@@ -35,7 +35,7 @@ let cache: { token: string; at: number; repos: GithubRepo[] } | undefined;
 export async function listGithubRepos(refresh = false): Promise<GithubRepo[]> {
   const token = githubToken();
   if (!token) {
-    throw new Error('Sign in to GitHub on the Sign-ins page first.');
+    throw new Error('Sign in to GitHub in Settings > Accounts first.');
   }
   if (!refresh && cache?.token === token && Date.now() - cache.at < CACHE_MS) {
     return cache.repos;
@@ -77,7 +77,7 @@ export async function listGithubRepos(refresh = false): Promise<GithubRepo[]> {
 export async function listGithubOrgs(refresh = false): Promise<string[]> {
   const token = githubToken();
   if (!token) {
-    throw new Error('Sign in to GitHub on the Sign-ins page first.');
+    throw new Error('Sign in to GitHub in Settings > Accounts first.');
   }
   const [repos, member] = await Promise.all([
     listGithubRepos(refresh),

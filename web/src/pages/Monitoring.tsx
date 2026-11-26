@@ -662,7 +662,7 @@ function Setup({ initial, onSaved, onCancel }: { initial?: MonitoringConfig; onS
 function IssueAction({ issue, onDone }: { issue: Issue; onDone: () => void }) {
   if (issue.action === 'github-signin' || issue.action === 'azure-signin' || issue.action === 'windows-signin') {
     return (
-      <Button size="xs" onClick={() => (window.location.hash = '/signins')}>
+      <Button size="xs" onClick={() => (window.location.hash = '/settings/accounts')}>
         Sign in
       </Button>
     );

@@ -1,9 +1,19 @@
 import { CheckIcon, CircleAlertIcon, CloudIcon } from 'lucide-react';
-import { type ReactNode, useCallback, useEffect, useRef, useState } from 'react';
+import { createContext, type ReactNode, useCallback, useContext, useEffect, useRef, useState } from 'react';
 import { Spinner } from '@/components/ui/spinner';
 import { cn } from '@/lib/utils';
 
 export type SaveState = 'idle' | 'pending' | 'saving' | 'saved' | 'invalid' | 'error';
+
+/** A page that shows one save status for the forms inside it (Settings sections). */
+export const SaveStatusSlot = createContext<((s: { state: SaveState; message?: string }) => void) | undefined>(undefined);
+
+/** Sends the status to the enclosing SaveStatusSlot; false when there is none and the form shows its own. */
+export function useSaveStatusSlot(state: SaveState, message?: string): boolean {
+  const report = useContext(SaveStatusSlot);
+  useEffect(() => report?.({ state, message }), [report, state, message]);
+  return !!report;
+}
 
 const SAVE_DELAY_MS = 800;
 

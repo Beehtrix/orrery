@@ -23,6 +23,7 @@ import {
   PlusIcon,
   RouteIcon,
   SearchIcon,
+  TableIcon,
   Trash2Icon,
   WandSparklesIcon,
   WrenchIcon,
@@ -748,6 +749,12 @@ export function SessionsPanel({
       />
       <div className="flex h-14 shrink-0 items-center gap-0.5 border-b pr-2 pl-4">
         <span className="flex-1 text-sm font-semibold">Sessions</span>
+        <HeaderButton
+          label="All runs, as a table"
+          onClick={() => navigate("/runs")}
+        >
+          <TableIcon />
+        </HeaderButton>
         <HeaderButton
           label={prefs.showArchived ? "Hide archived" : "Show archived"}
           pressed={prefs.showArchived}

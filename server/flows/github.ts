@@ -86,7 +86,7 @@ export function parsePrUrl(url: string): PrRef | undefined {
 async function gh<T>(path: string, init: { method?: string; body?: unknown } = {}): Promise<T> {
   const token = githubToken();
   if (!token) {
-    throw new Error('Sign in to GitHub on the Sign-ins page first.');
+    throw new Error('Sign in to GitHub in Settings > Accounts first.');
   }
   const res = await fetch(`https://api.github.com${path}`, {
     method: init.method ?? 'GET',

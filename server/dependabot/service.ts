@@ -103,7 +103,7 @@ function resolveArea(name?: string): TrackerArea {
 async function openPulls(owner: string, repo: string): Promise<Parameters<typeof dependabotPrs>[1]> {
   const token = githubToken();
   if (!token) {
-    throw new Error('Sign in to GitHub on the Sign-ins page first.');
+    throw new Error('Sign in to GitHub in Settings > Accounts first.');
   }
   const res = await fetch(`https://api.github.com/repos/${encodeURIComponent(owner)}/${encodeURIComponent(repo)}/pulls?state=open&per_page=100`, {
     headers: { Authorization: `Bearer ${token}`, Accept: 'application/vnd.github+json', 'X-GitHub-Api-Version': '2022-11-28', 'User-Agent': 'orrery' },

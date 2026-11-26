@@ -20,11 +20,12 @@ export const DEMO_TOUR: { path: string; title: string; hint: string }[] = [
 /** Always visible in demo mode, so nobody mistakes simulated data for real data. */
 export function DemoBanner({ navigate }: { navigate: (p: string) => void }) {
   return (
-    <div role="status" className="relative z-10 flex shrink-0 flex-wrap items-center gap-2 border-b border-violet-500/30 bg-violet-500/10 px-4 py-1.5 text-sm">
-      <FlaskConicalIcon className="size-4 text-violet-500" />
-      <span className="font-medium">Demo mode</span>
-      <span className="text-muted-foreground">Simulated data and agents. Nothing reaches your accounts, servers or Azure DevOps.</span>
-      <span className="flex-1" />
+    <div role="status" className="relative z-10 flex shrink-0 items-center gap-2 border-b border-violet-500/30 bg-violet-500/10 px-4 py-1.5 text-sm">
+      <FlaskConicalIcon className="size-4 shrink-0 text-violet-500" />
+      <span className="shrink-0 font-medium">Demo mode</span>
+      <span className="min-w-0 flex-1 truncate text-muted-foreground" title="Simulated data and agents. Nothing reaches your accounts, servers or Azure DevOps.">
+        Simulated data and agents. Nothing reaches your accounts, servers or Azure DevOps.
+      </span>
       <DropdownMenu>
         <DropdownMenuTrigger asChild>
           <Button variant="outline" size="sm">

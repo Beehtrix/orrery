@@ -13,7 +13,7 @@ export function isDemoMode(): boolean {
 }
 
 /** Switches mode and reloads, so no page keeps data from the other mode. */
-export function setDemoMode(on: boolean, landing = on ? '/investigate' : '/settings'): void {
+export function setDemoMode(on: boolean, landing = on ? '/investigate' : '/settings/demo'): void {
   if (on) {
     localStorage.setItem(STORAGE_KEY, '1');
   } else {

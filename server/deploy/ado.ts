@@ -55,7 +55,7 @@ async function ado<T>(url: string, init: { method?: string; body?: unknown; cont
 async function github<T>(path: string, raw = false): Promise<T> {
   const token = githubToken();
   if (!token) {
-    throw new Error('Sign in to GitHub on the Sign-ins page first.');
+    throw new Error('Sign in to GitHub in Settings > Accounts first.');
   }
   const res = await fetch(`https://api.github.com${path}`, {
     headers: { Authorization: `Bearer ${token}`, Accept: raw ? 'application/vnd.github.raw' : 'application/vnd.github+json', 'X-GitHub-Api-Version': '2022-11-28', 'User-Agent': 'orrery' },
