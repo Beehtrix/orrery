@@ -217,7 +217,7 @@ export const rolloutStart = (d: Pick<Deployment, 'mergedAt' | 'updatedAt' | 'cre
 /** Sign-off members of the area (the default one when not given). */
 function signOffOf(areaName?: string): Person[] | undefined {
   const areas = settings.get<TrackerArea[]>('tracker.areas', []);
-  const area = areas.find((a) => a.name === areaName) ?? areas.find((a) => a.name === settings.get<string>('ado.activeArea', '')) ?? areas[0];
+  const area = areas.find((a) => a.name === areaName) ?? areas.find((a) => a.name === settings.get<string>('tracker.activeArea', '')) ?? areas[0];
   return area?.signOff?.length ? area.signOff.map((p) => ({ name: p.name, email: p.email })) : undefined;
 }
 

@@ -239,7 +239,7 @@ export function WatchReleaseForm({
             onChange={setWorkItem}
             suggestions={[{ label: `Waiting for deploy to ${ENV_LABEL[preview.env].toLowerCase()} this sprint`, items: suggestions.data?.items ?? [] }]}
             loadingSuggestions={suggestions.loading}
-            emptyHint="Nothing to suggest. Search by AB# id or title, or leave it empty."
+            emptyHint="Nothing to suggest. Search by id, key or title, or leave it empty."
           />
         </section>
       )}
