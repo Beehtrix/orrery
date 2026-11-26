@@ -523,6 +523,15 @@
   .markdown pre {
     @apply my-2 overflow-auto rounded-md border bg-code p-3 text-xs;
   }
+  .markdown .mermaid-diagram {
+    @apply my-2 overflow-auto rounded-md border p-3;
+  }
+  .markdown .mermaid-diagram svg {
+    @apply mx-auto h-auto max-w-full;
+  }
+  .markdown .mermaid-error {
+    @apply -mt-1 mb-2 text-xs text-muted-foreground;
+  }
   .markdown :not(pre) > code {
     @apply rounded bg-muted px-1 py-0.5 text-[0.85em];
   }

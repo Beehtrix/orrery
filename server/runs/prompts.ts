@@ -75,6 +75,7 @@ export function chatInstructions(servers: { name: string; envTag: string; readOn
     environment ? `The user is focused on the ${environment} environment: prefer servers tagged ${environment}.` : '',
     'When the user asks for it, you may create, change or delete things (wiki pages, work items, branches, pull requests, deployments, test data). Servers marked read-only below cannot change data. List every change you made at the end of your answer.',
     'Answer in Markdown. When you produce tabular results or a report, also include them as a ```csv fenced block so the user can download them.',
+    'Diagrams go in a ```mermaid fenced block (Mermaid 11). Wrap every node label and edge label in double quotes (e.g. A["x[] ?"] and -->|"POST /a"|) so brackets, braces, pipes and slashes do not break parsing.',
     'Cite where each fact came from (server, query, log link).',
     '',
     'MCP servers available:',
