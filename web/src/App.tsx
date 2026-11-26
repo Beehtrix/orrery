@@ -20,6 +20,7 @@ import {
   ShieldCheckIcon,
   SparklesIcon,
   SunIcon,
+  WorkflowIcon,
 } from "lucide-react";
 import { type ReactNode, useCallback, useEffect, useState } from "react";
 import { Button } from "@/components/ui/button";
@@ -81,6 +82,7 @@ const NAV: { group: string; items: NavItem[] }[] = [
     group: "Daily",
     items: [
       { path: "/investigate", label: "Chat", icon: <MessageSquareTextIcon /> },
+      { path: "/runs", label: "Runs", icon: <WorkflowIcon /> },
       {
         path: "/monitoring",
         label: "Monitoring",
@@ -323,12 +325,14 @@ function Shell() {
   const signalOf = (p: string): NavSignal | undefined => {
     switch (p) {
       case "sessions":
+      case "/runs": {
+        const noun = p === "/runs" ? "run" : "session";
         if (needsInput) {
           return {
             tone: "attention",
             count: needsInput,
             tooltip: tooltipOf(
-              `${plural(needsInput, "session")} waiting for you`,
+              `${plural(needsInput, noun)} waiting for you`,
               active > 0 && `${active} working`,
             ),
           };
@@ -337,9 +341,10 @@ function Shell() {
           ? {
               tone: "active",
               count: active,
-              tooltip: `${plural(active, "session")} working`,
+              tooltip: `${plural(active, noun)} working`,
             }
           : undefined;
+      }
       case "/mcp":
         return failing
           ? {
