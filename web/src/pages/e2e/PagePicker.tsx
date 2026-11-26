@@ -21,7 +21,12 @@ const KINDS: { id: 'all' | PageElement['kind']; label: string }[] = [
 
 const ICON: Record<PageElement['kind'], typeof TypeIcon> = { text: TypeIcon, heading: HeadingIcon, field: TextCursorInputIcon, button: MousePointerClickIcon, link: LinkIcon };
 
-const haystack = (e: PageElement): string => `${e.text} ${e.value ?? ''} ${e.label ?? ''} ${e.context ?? ''} ${e.selector} ${e.tag}`.toLowerCase();
+const haystack = (e: PageElement): string => {
+  const text = `${e.text} ${e.value ?? ''} ${e.label ?? ''} ${e.context ?? ''} ${e.selector} ${e.tag}`.toLowerCase();
+
+  // "primarycontact" finds "Primary Contact" too.
+  return `${text} ${text.replace(/[\s_-]+/g, '')}`;
+};
 
 /** What to assert on for an element: a field's value, otherwise its text. */
 export const checkOf = (e: PageElement): { path: 'text' | 'value'; expected: string } => (e.kind === 'field' ? { path: 'value', expected: e.value ?? '' } : { path: 'text', expected: e.text });
@@ -48,7 +53,8 @@ export function PagePicker({
   const [source, setSource] = useState<string>();
   const [q, setQ] = useState('');
   const [kind, setKind] = useState<(typeof KINDS)[number]['id']>('all');
-  const current = sources.find((s) => s.stepId === source) ?? sources[0];
+  // A page kept before it finished rendering has no elements: start on the nearest one that has some.
+  const current = sources.find((s) => s.stepId === source) ?? sources.find((s) => s.elements > 0) ?? sources[0];
   const snapshot = useLoad<PageSnapshot>(open && current ? `/api/e2e/runs/${current.runId}/steps/${current.stepId}/page` : undefined);
   const shown = useMemo(() => {
     const words = q.toLowerCase().split(/\s+/).filter(Boolean);
@@ -80,7 +86,7 @@ export function PagePicker({
                 <NativeSelect size="sm" value={current.stepId} onChange={(e) => setSource(e.target.value)} className="w-64" aria-label="Page after the step">
                   {sources.map((s) => (
                     <option key={s.stepId} value={s.stepId}>
-                      Page after step {s.index + 1}: {s.title}
+                      Page after step {s.index + 1}: {s.title} ({s.elements})
                     </option>
                   ))}
                 </NativeSelect>
@@ -113,7 +119,13 @@ export function PagePicker({
             {snapshot.loading && !snapshot.data && <Spinner />}
             {snapshot.data && (
               <div className="max-h-[50vh] overflow-y-auto rounded-md border" role="listbox" aria-label="Elements of the page">
-                {shown.length === 0 && <div className="p-4 text-sm text-muted-foreground">Nothing matches. Elements hidden on the page are not listed.</div>}
+                {shown.length === 0 && (
+                  <div className="p-4 text-sm text-muted-foreground">
+                    {snapshot.data.elements.length === 0
+                      ? 'This page was kept before it showed anything (it was still loading). Pick another page above, or run the test again.'
+                      : 'Nothing matches. Elements hidden on the page are not listed.'}
+                  </div>
+                )}
                 {shown.map((e, i) => {
                   const Icon = ICON[e.kind];
                   const main = e.kind === 'field' ? (e.value ? e.value : '(empty)') : e.text;

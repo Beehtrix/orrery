@@ -475,6 +475,45 @@ describe('runner', () => {
     }
   });
 
+  it.runIf(process.env.ORRERY_E2E_BROWSER === '1')('keeps the page of a script-rendered app once it shows, with selectors anchored to a stable id', { timeout: 60_000 }, async () => {
+    // Like the partner portal: an empty shell at `load`, the content comes from an API a moment later.
+    const page = createServer((req, res) => {
+      if (req.url === '/api/profile') {
+        setTimeout(() => {
+          res.writeHead(200, { 'Content-Type': 'application/json' });
+          res.end('{"name":"Jordan Lee"}');
+        }, 800);
+        return;
+      }
+      res.writeHead(200, { 'Content-Type': 'text/html' });
+      res.end(`<title></title><div id="app"></div><script>fetch('/api/profile').then(r => r.json()).then(p => {
+document.title = 'Show Partner';
+document.getElementById('app').innerHTML = '<div><div><div id="test-admin-primarycontact-block"><h4>Primary Contact</h4><div><div><div><address><span>' + p.name + '</span><span>mail</span></address></div></div></div></div></div></div><div><address><span>Other</span></address></div>';
+});</script>`);
+    });
+    await new Promise<void>((r) => page.listen(0, '127.0.0.1', r));
+    const url = `http://127.0.0.1:${(page.address() as AddressInfo).port}`;
+    try {
+      const test = saveTest({
+        name: 'Rendered later',
+        vars: [{ key: 'site', value: url }],
+        steps: [
+          { type: 'browser', title: 'Open', config: { action: 'navigate', url: '{{site}}/' } },
+          { type: 'browser', title: 'Whole page', config: { action: 'read' }, assertions: [{ id: 'a', path: 'visible', op: 'eq', expected: 'true' }] },
+        ] as Step[],
+      });
+      const run = await finished(e2eRunner.start(test.id, { envId: 'test' }).id);
+      expect(run.steps.map((s) => s.status)).toEqual(['passed', 'passed']);
+      const snapshot = readPageSnapshot(runDir(run.id), run.steps[0].stepId)!;
+      expect(snapshot.title).toBe('Show Partner');
+      const name = snapshot.elements.find((e) => e.text === 'Jordan Lee')!;
+      expect(name).toMatchObject({ context: 'Primary Contact' });
+      expect(name.selector).toMatch(/^#test-admin-primarycontact-block /);
+    } finally {
+      page.close();
+    }
+  });
+
   it.runIf(process.env.ORRERY_E2E_BROWSER === '1')('waits for a sign-in in the live browser, then reuses it in the next run', { timeout: 60_000 }, async () => {
     const site = createServer((req, res) => {
       const signedIn = /session=ok/.test(req.headers.cookie ?? '');

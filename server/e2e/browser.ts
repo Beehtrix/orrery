@@ -11,6 +11,8 @@ const LOGIN_PATH = /(log-?in|sign-?in|auth|oauth|oidc|saml|sso|adfs|\/hrd\b|\/co
 const LOGIN_HOST = /(^|\.)(login|signin|auth|sso|adfs|idp|id|account|accounts)\.|microsoftonline\.com$|okta\.com$|auth0\.com$|b2clogin\.com$/i;
 const RETURN_PARAM = /[?&](returnurl|return_url|returnto|redirect_uri|redirect_url|continue|goto|next)=/i;
 const REDIRECT_SETTLE_MS = 5000;
+const SPA_SETTLE_MS = 5000;
+const SNAPSHOT_SETTLE_MS = 6000;
 
 export interface SignInCheck {
   startUrl: string;
@@ -206,6 +208,10 @@ export class BrowserSession {
           throw new Error('The navigate action needs a URL');
         }
         await page.goto(c.url, { waitUntil: c.waitUntil ?? 'load' });
+        // Single-page apps render after `load`: give their API calls a moment so screenshots and the page snapshot show the content.
+        if (!c.waitUntil || c.waitUntil === 'load') {
+          await page.waitForLoadState('networkidle', { timeout: SPA_SETTLE_MS }).catch(() => undefined);
+        }
         break;
       case 'click':
         await locator().click();
@@ -269,6 +275,7 @@ export class BrowserSession {
     if (wholePage) {
       // Check element without an element: assertions on `text` look at everything the page shows.
       out.text = (await page.locator('body').innerText({ timeout: 3000 }).catch(() => undefined))?.trim();
+      out.visible = !!out.text;
     }
     if (selector?.trim()) {
       const all = page.locator(selector);
@@ -287,13 +294,18 @@ export class BrowserSession {
     return out;
   }
 
-  /** The visible elements of the page now, each with a selector that finds exactly it. */
+  /** The visible elements of the page now, each with a selector that finds exactly it; waits while the page is still (nearly) empty. */
   async snapshot(): Promise<PageSnapshot | undefined> {
     const page = this.page;
     if (!page || page.isClosed()) {
       return undefined;
     }
-    const data = (await page.evaluate(SNAPSHOT_SCRIPT).catch(() => undefined)) as Omit<PageSnapshot, 'capturedAt'> | undefined;
+    const take = async (): Promise<Omit<PageSnapshot, 'capturedAt'> | undefined> => (await page.evaluate(SNAPSHOT_SCRIPT).catch(() => undefined)) as Omit<PageSnapshot, 'capturedAt'> | undefined;
+    let data = await take();
+    for (const until = Date.now() + SNAPSHOT_SETTLE_MS; (data?.elements.length ?? 0) === 0 && Date.now() < until; ) {
+      await page.waitForTimeout(500).catch(() => undefined);
+      data = (await take()) ?? data;
+    }
 
     return data && { ...data, capturedAt: Date.now() };
   }

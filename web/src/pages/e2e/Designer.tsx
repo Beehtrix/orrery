@@ -716,7 +716,7 @@ export function Designer({ testId, navigate }: { testId: string; navigate: (p: s
     return order.flatMap((i) => {
       const r = test.steps[i].type === 'browser' ? resultOf(test.steps[i].id) : undefined;
 
-      return r?.result.page ? [{ stepId: test.steps[i].id, title: test.steps[i].title, runId: r.runId, index: i }] : [];
+      return r?.result.page ? [{ stepId: test.steps[i].id, title: test.steps[i].title, runId: r.runId, index: i, elements: r.result.page.elements }] : [];
     });
   };
   const addCheck = (afterIndex: number, el: PageElement): void => {

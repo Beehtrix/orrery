@@ -273,6 +273,7 @@ export interface PageSource {
   title: string;
   runId: string;
   index: number;
+  elements: number;
 }
 
 export interface E2eMeta {

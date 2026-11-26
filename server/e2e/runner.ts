@@ -554,7 +554,7 @@ class E2eRunner {
 
   private async capturePage(result: StepResult, browser: BrowserSession, dir: string, stepId: string, secure: <T>(v: T) => T): Promise<void> {
     try {
-      const snapshot = await withTimeout(browser.snapshot(), 8000, 'Page snapshot');
+      const snapshot = await withTimeout(browser.snapshot(), 12_000, 'Page snapshot');
       if (snapshot) {
         writePageSnapshot(dir, stepId, secure(snapshot));
         result.page = { elements: snapshot.elements.length, truncated: snapshot.truncated };

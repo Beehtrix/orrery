@@ -45,21 +45,44 @@ export const SNAPSHOT_SCRIPT = String.raw`(() => {
   const stable = (v) => !!v && v.length < 60 && !/\d{4,}|[0-9a-f]{8}-[0-9a-f]{4}|^:r|^ember|^react-|^mui-|^radix-|^headlessui/i.test(v);
   const count = (sel) => { try { return document.querySelectorAll(sel).length; } catch (e) { return 0; } };
   const q = (v) => v.replace(/\\/g, '\\\\').replace(/"/g, '\\"');
+  const step = (cur) => {
+    let part = cur.tagName.toLowerCase();
+    const parent = cur.parentElement;
+    if (parent) {
+      const same = Array.prototype.filter.call(parent.children, (c) => c.tagName === cur.tagName);
+      if (same.length > 1) part += ':nth-of-type(' + (same.indexOf(cur) + 1) + ')';
+    }
+    return part;
+  };
+  // Shortest path under the nearest ancestor with a stable id (#contact-block address > span), so it survives changes elsewhere.
+  const anchored = (el) => {
+    const chain = [];
+    let cur = el;
+    for (let i = 0; cur && cur !== document.body && i < 12; i++) {
+      const parent = cur.parentElement;
+      chain.unshift(step(cur));
+      if (parent && parent.id && stable(parent.id) && count('#' + CSS.escape(parent.id)) === 1) {
+        const anchor = '#' + CSS.escape(parent.id);
+        for (let k = chain.length - 1; k >= 0; k--) {
+          const tail = chain.slice(k);
+          for (const sel of [anchor + ' ' + tail.join(' > '), anchor + ' > ' + chain.join(' > ')]) {
+            if (count(sel) === 1 && document.querySelector(sel) === el) return sel;
+          }
+        }
+      }
+      cur = parent;
+    }
+    return '';
+  };
   const cssPath = (el) => {
     const parts = [];
     let cur = el;
     while (cur && cur.nodeType === 1 && cur !== document.documentElement) {
       if (cur.id && stable(cur.id) && count('#' + CSS.escape(cur.id)) === 1) { parts.unshift('#' + CSS.escape(cur.id)); break; }
-      let part = cur.tagName.toLowerCase();
-      const parent = cur.parentElement;
-      if (parent) {
-        const same = Array.prototype.filter.call(parent.children, (c) => c.tagName === cur.tagName);
-        if (same.length > 1) part += ':nth-of-type(' + (same.indexOf(cur) + 1) + ')';
-      }
-      parts.unshift(part);
+      parts.unshift(step(cur));
       const sel = parts.join(' > ');
       if (count(sel) === 1) return sel;
-      cur = parent;
+      cur = cur.parentElement;
     }
     return parts.join(' > ');
   };
@@ -119,7 +142,7 @@ export const SNAPSHOT_SCRIPT = String.raw`(() => {
       const xp = '//*[normalize-space(.)="' + label + '"]/following-sibling::*[1]';
       if (xpathCount(xp, el)) return 'xpath=' + xp;
     }
-    return cssPath(el);
+    return anchored(el) || cssPath(el);
   };
   const out = [];
   const seen = new Set();

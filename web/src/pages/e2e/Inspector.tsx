@@ -895,7 +895,7 @@ export function Inspector({
       <PagePicker
         open={!!picking}
         onClose={() => setPicking(undefined)}
-        sources={picking === 'check' && result?.page && runId ? [{ stepId: step.id, title: step.title, runId, index }] : pageSources}
+        sources={picking === 'check' && result?.page && runId ? [{ stepId: step.id, title: step.title, runId, index, elements: result.page.elements }] : pageSources}
         title={picking === 'check' ? 'Add a check from the page' : 'Pick an element of the page'}
         hint={
           picking === 'check'
