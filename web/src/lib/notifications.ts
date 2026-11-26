@@ -1,7 +1,7 @@
 import { useSyncExternalStore } from 'react';
 import { post, useEvents } from '../api';
 
-export type NotificationKind = 'agentInput' | 'prReady' | 'deployment' | 'flow' | 'dependabot' | 'review';
+export type NotificationKind = 'agentInput' | 'prReady' | 'deployment' | 'flow' | 'dependabot' | 'review' | 'update';
 
 export const NOTIFICATION_KINDS: { kind: NotificationKind; label: string; hint: string }[] = [
   { kind: 'agentInput', label: 'An agent needs you', hint: 'A run asks a question or a permission, or a flow step needs your action.' },
@@ -10,6 +10,7 @@ export const NOTIFICATION_KINDS: { kind: NotificationKind; label: string; hint: 
   { kind: 'flow', label: 'Flow completed', hint: 'Every step of a flow is done.' },
   { kind: 'dependabot', label: 'Dependabot', hint: 'The daily Dependabot run linked the pull requests to a sprint task, or needs attention.' },
   { kind: 'review', label: 'Team review requested', hint: 'A pull request waits for a review of a team you watch (Settings > Team review requests).' },
+  { kind: 'update', label: 'Orrery updates', hint: 'New commits on main of the app repository, and the outcome of an in-app update.' },
 ];
 
 interface AppNotification {
@@ -57,10 +58,11 @@ const STYLE: Record<NotificationKind | 'brand', { color: [string, string]; label
   flow: { color: ['#6366f1', '#4f46e5'], label: 'Flow' },
   dependabot: { color: ['#8b5cf6', '#7c3aed'], label: 'Dependabot' },
   review: { color: ['#f43f5e', '#e11d48'], label: 'Review requested' },
+  update: { color: ['#14b8a6', '#0d9488'], label: 'Update' },
   brand: { color: ['#6366f1', '#4f46e5'], label: 'Orrery' },
 };
 
-// Lucide glyphs (24x24, stroke): message-circle-question, git-merge, rocket, circle-check, git-pull-request, eye.
+// Lucide glyphs (24x24, stroke): message-circle-question, git-merge, rocket, circle-check, git-pull-request, eye, download.
 const GLYPHS: Record<NotificationKind, { paths: string[]; circles?: [number, number, number][] }> = {
   agentInput: { paths: ['M7.9 20A9 9 0 1 0 4 16.1L2 22Z', 'M9.09 9a3 3 0 0 1 5.83 1c0 2-3 3-3 3', 'M12 17h.01'] },
   prReady: { paths: ['M6 21V9a9 9 0 0 0 9 9'], circles: [[18, 18, 3], [6, 6, 3]] },
@@ -75,6 +77,7 @@ const GLYPHS: Record<NotificationKind, { paths: string[]; circles?: [number, num
   flow: { paths: ['m9 12 2 2 4-4'], circles: [[12, 12, 10]] },
   dependabot: { paths: ['M13 6h3a2 2 0 0 1 2 2v7', 'M6 9v12'], circles: [[18, 18, 3], [6, 6, 3]] },
   review: { paths: ['M2.062 12.348a1 1 0 0 1 0-.696 10.75 10.75 0 0 1 19.876 0 1 1 0 0 1 0 .696 10.75 10.75 0 0 1-19.876 0'], circles: [[12, 12, 3]] },
+  update: { paths: ['M12 15V3', 'M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4', 'm7 10 5 5 5-5'] },
 };
 
 const icons = new Map<string, string>();

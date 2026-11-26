@@ -40,6 +40,7 @@ import {
 } from "@/components/SessionsPanel";
 import { ReviewRequests, useReviewRequests } from "@/components/ReviewRequests";
 import { UsageWidget } from "@/components/UsageWidget";
+import { UpdateBanner } from "@/components/UpdateBanner";
 import { BurndownBackground } from "@/components/BurndownBackground";
 import { cn } from "@/lib/utils";
 import { useBrowserNotifications } from "@/lib/notifications";
@@ -438,6 +439,7 @@ function Shell() {
           <header className="relative z-20 flex h-11 shrink-0 items-center justify-end gap-2 border-b bg-background/80 px-4 backdrop-blur">
             <UsageWidget />
           </header>
+          <UpdateBanner activeRuns={active} />
           <main className="min-h-0 flex-1 overflow-auto">{page}</main>
         </div>
         {sessions.open && sessions.side === "right" && sessionsPanel}

@@ -23,6 +23,8 @@ import { rabbitmq } from './rabbitmq/service.js';
 import { registerReviewRoutes } from './reviews/routes.js';
 import { reviews } from './reviews/service.js';
 import { upstream } from './mcp/upstream.js';
+import { registerUpdateRoutes } from './update/routes.js';
+import { updates } from './update/service.js';
 import { autoImport, registerRoutes } from './routes.js';
 import { runs } from './runs/manager.js';
 import { installLiveTool } from './runs/live.js';
@@ -71,6 +73,7 @@ async function main(): Promise<void> {
   registerDependabotRoutes(app);
   registerReviewRoutes(app);
   registerRabbitRoutes(app);
+  registerUpdateRoutes(app);
   registerGateway(app);
   registerBridge(app);
 
@@ -97,6 +100,7 @@ async function main(): Promise<void> {
   flows.init();
   dependabot.init();
   reviews.init();
+  updates.init();
   await autoImport();
 
   if (windowsIdentity()?.password) {
@@ -121,6 +125,7 @@ async function main(): Promise<void> {
     flows.shutdown();
     dependabot.shutdown();
     reviews.shutdown();
+    updates.shutdown();
     void rabbitmq.shutdown();
     runs.reportActive(true);
   });
@@ -134,6 +139,7 @@ async function main(): Promise<void> {
     flows.shutdown();
     dependabot.shutdown();
     reviews.shutdown();
+    updates.shutdown();
     await rabbitmq.shutdown();
     await runs.shutdown();
     await upstream.shutdown();

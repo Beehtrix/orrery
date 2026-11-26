@@ -124,6 +124,11 @@ COPY --from=build /src/node_modules ./node_modules
 COPY --from=build /src/dist ./dist
 COPY assets ./assets
 
+# Commit the image was built from; the update check compares it with origin/main. Last, so it never busts the cache above.
+ARG GIT_SHA=
+ENV ORRERY_COMMIT=${GIT_SHA}
+LABEL org.opencontainers.image.revision=${GIT_SHA}
+
 USER node
 VOLUME ["/data"]
 EXPOSE 8181
