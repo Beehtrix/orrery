@@ -6,7 +6,22 @@ import type { BrowserConfig, TestSettings } from './types.js';
 
 const MAX_LOGS = 200;
 const FRAME_REUSE_MS = 150;
-const LOGIN_PATH = /(log-?in|sign-?in|auth|oauth|saml|sso|adfs)/i;
+const LOGIN_PATH = /(log-?in|sign-?in|auth|oauth|oidc|saml|sso|adfs|\/hrd\b|\/connect\/|\/account\/)/i;
+const LOGIN_HOST = /(^|\.)(login|signin|auth|sso|adfs|idp|id|account|accounts)\.|microsoftonline\.com$|okta\.com$|auth0\.com$|b2clogin\.com$/i;
+const RETURN_PARAM = /[?&](returnurl|return_url|returnto|redirect_uri|redirect_url|continue|goto|next)=/i;
+const REDIRECT_SETTLE_MS = 5000;
+
+export interface SignInCheck {
+  startUrl: string;
+  doneUrl?: string;
+  doneSelector?: string;
+  /** Signed in once back on the page that was asked for (same host and path). */
+  samePage?: boolean;
+  /** With samePage: only that, not the general "back on the site" rule. */
+  strict?: boolean;
+}
+
+const samePath = (a: URL, b: URL): boolean => a.host === b.host && a.pathname.replace(/\/+$/, '') === b.pathname.replace(/\/+$/, '');
 
 export interface LiveFrame {
   data: Buffer;
@@ -102,6 +117,7 @@ export class BrowserSession {
   private context?: BrowserContext;
   private page?: Page;
   private logs: string[] = [];
+  private authRejectedAt?: number;
   private lastFrame?: { at: number; frame: Promise<LiveFrame | undefined> };
 
   constructor(
@@ -144,6 +160,9 @@ export class BrowserSession {
     p.on('pageerror', (e) => this.log(`page error: ${e.message}`));
     p.on('requestfailed', (r) => this.log(`request failed: ${r.method()} ${r.url()} (${r.failure()?.errorText ?? 'failed'})`));
     p.on('response', (r) => {
+      if ((r.status() === 401 || r.status() === 403) && r.frame() === p.mainFrame()) {
+        this.authRejectedAt = Date.now();
+      }
       if (r.status() >= 400 && !r.url().includes('favicon')) {
         this.log(`HTTP ${r.status()}: ${r.request().method()} ${r.url()}`);
       }
@@ -167,6 +186,9 @@ export class BrowserSession {
 
   async run(c: BrowserConfig, timeoutMs: number): Promise<BrowserOutput> {
     const page = await this.ensure();
+    if (c.action === 'navigate') {
+      this.authRejectedAt = undefined;
+    }
     page.setDefaultTimeout(timeoutMs);
     page.setDefaultNavigationTimeout(timeoutMs);
     const locator = (): ReturnType<Page['locator']> => {
@@ -338,12 +360,24 @@ export class BrowserSession {
    * Signed in when the URL matches `doneUrl` or `doneSelector` is visible; without either, when the page is back on the
    * start page's site, not on a sign-in path, and shows no password field.
    */
-  async signedIn(check: { startUrl: string; doneUrl?: string; doneSelector?: string }): Promise<boolean> {
+  async signedIn(check: SignInCheck): Promise<boolean> {
     const page = this.page;
     if (!page || page.isClosed()) {
       return false;
     }
     const url = page.url();
+    let here: URL;
+    try {
+      here = new URL(url);
+    } catch {
+      return false;
+    }
+    if (check.samePage && samePath(here, new URL(check.startUrl))) {
+      return true;
+    }
+    if (check.strict) {
+      return false;
+    }
     if (check.doneUrl?.trim() && urlMatcher(check.doneUrl).test(url)) {
       return true;
     }
@@ -357,13 +391,7 @@ export class BrowserSession {
     if (check.doneUrl?.trim()) {
       return false;
     }
-    let here: URL;
-    try {
-      here = new URL(url);
-    } catch {
-      return false;
-    }
-    if (here.host !== new URL(check.startUrl).host || LOGIN_PATH.test(here.pathname)) {
+    if (here.host !== new URL(check.startUrl).host || LOGIN_PATH.test(here.pathname) || RETURN_PARAM.test(here.search)) {
       return false;
     }
     const password = await page
@@ -373,6 +401,52 @@ export class BrowserSession {
       .catch(() => false);
 
     return !password && (await page.evaluate(() => document.readyState).catch(() => '')) === 'complete';
+  }
+
+  /**
+   * After opening `requested`: did the app send the browser to a sign-in page? Apps that check the session in script
+   * (a 401 from their API, then a redirect) get a moment to redirect.
+   */
+  async landedOnSignIn(requested: string): Promise<boolean> {
+    const page = this.page;
+    if (!page || page.isClosed()) {
+      return false;
+    }
+    let asked: URL;
+    try {
+      asked = new URL(requested);
+    } catch {
+      return false;
+    }
+    const isSignIn = async (): Promise<boolean> => {
+      const here = new URL(page.url());
+      if (samePath(here, asked)) {
+        return false;
+      }
+      if (LOGIN_PATH.test(here.pathname) || RETURN_PARAM.test(here.search) || (here.host !== asked.host && LOGIN_HOST.test(here.host))) {
+        return true;
+      }
+
+      return page
+        .locator('input[type=password]')
+        .first()
+        .isVisible()
+        .catch(() => false);
+    };
+    if (await isSignIn()) {
+      return true;
+    }
+    if (!this.authRejectedAt || Date.now() - this.authRejectedAt > 30_000) {
+      return false;
+    }
+    for (const until = Date.now() + REDIRECT_SETTLE_MS; Date.now() < until; ) {
+      await page.waitForTimeout(300).catch(() => undefined);
+      if (await isSignIn()) {
+        return true;
+      }
+    }
+
+    return false;
   }
 
   async close(): Promise<void> {

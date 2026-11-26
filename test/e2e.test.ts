@@ -371,6 +371,55 @@ describe('runner', () => {
   });
 
   // Starts a real browser (Edge on Windows, the image's Chromium in Docker): ORRERY_E2E_BROWSER=1 npx vitest run test/e2e.test.ts
+  it.runIf(process.env.ORRERY_E2E_BROWSER === '1')('pauses an Open page step that the app redirects to its sign-in, then goes on from that page', { timeout: 60_000 }, async () => {
+    // Like the partner portal: the page loads, its API answers 401, its script redirects to the identity provider.
+    const site = createServer((req, res) => {
+      const signedIn = /session=ok/.test(req.headers.cookie ?? '');
+      if (req.url === '/bff/user') {
+        res.writeHead(signedIn ? 200 : 401, { 'Content-Type': 'application/json' });
+        res.end(signedIn ? '{"name":"me"}' : '{}');
+      } else if (req.url?.startsWith('/oidc/done')) {
+        res.writeHead(302, { 'Set-Cookie': 'session=ok; Path=/', Location: '/partners/araxco/profile' });
+        res.end();
+      } else if (req.url?.startsWith('/oidc/hrd')) {
+        res.writeHead(200, { 'Content-Type': 'text/html' });
+        res.end('<title>Sign in</title><button>Continue with Microsoft</button>');
+      } else {
+        res.writeHead(200, { 'Content-Type': 'text/html' });
+        res.end(
+          `<title>Profile</title><h1>Loading</h1><script>fetch('/bff/user').then(r => { if (r.status === 401) { setTimeout(() => location.href = '/oidc/hrd?ReturnUrl=' + encodeURIComponent(location.pathname), 300); } else { document.querySelector('h1').textContent = 'Profile'; } })</script>`,
+        );
+      }
+    });
+    await new Promise<void>((r) => site.listen(0, '127.0.0.1', r));
+    const url = `http://127.0.0.1:${(site.address() as AddressInfo).port}`;
+    saveEnvironments([...listEnvironments().filter((e) => e.id !== 'portal'), { id: 'portal', name: 'Portal', description: '', vars: [{ key: 'baseUrl', value: url, secret: false }] }]);
+    try {
+      const test = saveTest({
+        name: 'Protected page',
+        steps: [
+          { type: 'browser', title: 'Open the profile', config: { action: 'navigate', url: '{{baseUrl}}/partners/araxco/profile' } },
+          { type: 'browser', title: 'Profile shows', config: { action: 'read', selector: 'h1' }, assertions: [{ id: 'a', path: 'text', op: 'eq', expected: 'Profile' }] },
+        ] as Step[],
+      });
+      const first = e2eRunner.start(test.id, { envId: 'portal' });
+      for (let i = 0; i < 150 && getRun(first.id).status !== 'waiting'; i++) {
+        await new Promise((r) => setTimeout(r, 100));
+      }
+      expect(getRun(first.id).steps[0].signIn).toMatchObject({ waiting: true });
+      await e2eRunner.liveInput(first.id, { type: 'navigate', url: `${url}/oidc/done` });
+      const done = await finished(first.id);
+      expect(done.steps.map((s) => s.status)).toEqual(['passed', 'passed']);
+      expect(done.steps[0].output).toMatchObject({ url: `${url}/partners/araxco/profile` });
+
+      const second = await finished(e2eRunner.start(test.id, { envId: 'portal' }).id);
+      expect(second.steps.map((s) => s.status)).toEqual(['passed', 'passed']);
+      expect(second.steps[0].signIn).toBeUndefined();
+    } finally {
+      site.close();
+    }
+  });
+
   it.runIf(process.env.ORRERY_E2E_BROWSER === '1')('waits for a sign-in in the live browser, then reuses it in the next run', { timeout: 60_000 }, async () => {
     const site = createServer((req, res) => {
       const signedIn = /session=ok/.test(req.headers.cookie ?? '');

@@ -70,6 +70,7 @@ export interface BrowserConfig {
   doneUrl?: string;
   doneSelector?: string;
   keepSession?: boolean;
+  signIn?: 'auto' | 'off';
 }
 
 export interface McpConfig {

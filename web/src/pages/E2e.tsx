@@ -68,14 +68,12 @@ const TEMPLATES: Template[] = [
   {
     id: 'ui',
     name: 'User journey in the browser',
-    description: 'Open the app, sign in with the username and password (secret) of the environment, check the screen.',
+    description: 'Sign in (you, in the live browser, once per environment), open a page and check what it shows.',
     icon: <GlobeIcon />,
     steps: () => [
-      { type: 'browser', title: 'Open the app', config: { action: 'navigate', url: '{{baseUrl}}/' }, assertions: [], extract: [] },
-      { type: 'browser', title: 'Email', config: { action: 'fill', selector: 'input[type=email]', value: '{{username}}' }, assertions: [], extract: [] },
-      { type: 'browser', title: 'Password', config: { action: 'fill', selector: 'input[type=password]', value: '{{password}}' }, assertions: [], extract: [] },
-      { type: 'browser', title: 'Sign in', config: { action: 'click', selector: 'role=button[name="Sign in"]' }, assertions: [], extract: [] },
-      { type: 'browser', title: 'Home page shows', config: { action: 'read', selector: 'h1' }, assertions: [a('visible', 'eq', 'true')], extract: [] },
+      { type: 'browser', title: 'Sign in', config: { action: 'login', url: '{{baseUrl}}/' }, assertions: [], extract: [] },
+      { type: 'browser', title: 'Open the page', config: { action: 'navigate', url: '{{baseUrl}}/' }, assertions: [], extract: [] },
+      { type: 'browser', title: 'Page shows', config: { action: 'read', selector: 'h1' }, assertions: [a('visible', 'eq', 'true')], extract: [] },
     ],
   },
   {

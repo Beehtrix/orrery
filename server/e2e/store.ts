@@ -111,6 +111,7 @@ function config(type: Step['type'], c: Record<string, unknown>): StepConfig {
         doneUrl: c.doneUrl ? text(c.doneUrl, 2000) : undefined,
         doneSelector: c.doneSelector ? text(c.doneSelector, 2000) : undefined,
         keepSession: c.keepSession === false ? false : undefined,
+        signIn: c.signIn === 'off' ? 'off' : undefined,
       };
     case 'mcp':
       return { server: text(c.server, 100), tool: text(c.tool, 200), args: text(c.args ?? '{}') };

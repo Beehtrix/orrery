@@ -62,6 +62,8 @@ export interface BrowserConfig {
   doneSelector?: string;
   /** Sign-in: keep the cookies and storage for the next runs on the environment (default true). */
   keepSession?: boolean;
+  /** Open page: pause for an interactive sign-in when the app redirects to a sign-in page (default auto). */
+  signIn?: 'auto' | 'off';
 }
 
 export interface McpConfig {

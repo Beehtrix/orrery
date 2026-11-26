@@ -398,6 +398,15 @@ function BrowserForm({ c, set }: { c: BrowserConfig; set: (c: BrowserConfig) => 
           <VarInput value={c.url ?? ''} onChange={(url) => set({ ...c, url })} placeholder={c.action === 'navigate' ? '{{baseUrl}}/orders' : '**/orders/**'} mono />
         </Field>
       )}
+      {c.action === 'navigate' && (
+        <label className="flex items-start gap-2 text-sm">
+          <Switch checked={c.signIn !== 'off'} onCheckedChange={(on) => set({ ...c, signIn: on ? undefined : 'off' })} className="mt-0.5" />
+          <span>
+            Pause for me to sign in when the page sends me to a sign-in page
+            <span className="block text-xs text-muted-foreground">The run shows its browser live; once you are signed in it goes on from this page. The sign-in is kept for the next runs on the environment.</span>
+          </span>
+        </label>
+      )}
       {(c.action === 'navigate' || (c.action === 'wait' && !c.selector)) && (
         <Field label="Wait until">
           <NativeSelect size="sm" value={c.waitUntil ?? (c.action === 'navigate' ? 'load' : 'networkidle')} onChange={(e) => set({ ...c, waitUntil: e.target.value as BrowserConfig['waitUntil'] })}>
