@@ -11,7 +11,7 @@ beforeAll(() => {
   const dir = mkdtempSync(path.join(tmpdir(), 'orrery-models-'));
   initVault(path.join(dir, 'master.key'));
   openDb(path.join(dir, 'app.db'));
-  settings.set('engine.models.v2.copilot', {
+  settings.set('engine.models.v3.copilot', {
     models: [
       { id: 'gpt-5.6-sol', name: 'GPT-5.6 Sol', efforts: ['low', 'medium', 'high', 'xhigh'], defaultEffort: 'medium' },
       { id: 'claude-x', name: 'Claude X' },

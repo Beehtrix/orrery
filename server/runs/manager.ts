@@ -19,13 +19,14 @@ import {
 } from '../trackers/estimate.js';
 import { isOpenState, refOf, branchRef } from '../trackers/common.js';
 import { TRACKER_MCP, normalizeArea, trackerContext, trackerFor } from '../trackers/index.js';
+import { boardLabel } from '../trackers/profiles.js';
 import type { FieldUpdate, TeamMember, Tracker, WorkItem, WorkItemSnapshot, WorkItemState, WorkItemViewKind } from '../trackers/types.js';
 import type { AppToolHost } from '../app-api/tools.js';
 import { config, paths } from '../config.js';
 import { all, one, run as dbRun } from '../db.js';
 import { registerBridgeHandlers } from '../engine/bridge.js';
-import { codingAgent, engineFor, isAcpEngine } from '../engine/registry.js';
-import type { EngineId, EngineSession, PermissionCall, PromptImage, ReviewResult } from '../engine/types.js';
+import { codingAgent, defaultEngineId, engineFor, isAcpEngine } from '../engine/registry.js';
+import type { EngineSession, PermissionCall, PromptImage, ReviewResult } from '../engine/types.js';
 import { bus, notify } from '../events.js';
 import { prLabels } from '../flows/github.js';
 import { ensureBranchCheckout, ensureHostCheckout, ensureHostTestCheckout, ensureRepo, ensureTestCheckout, firstRemoteBranch, repoPath, toHostPath, vscodeContainerUrl, vscodeUrlFor } from '../git.js';
@@ -36,7 +37,7 @@ import { upstream } from '../mcp/upstream.js';
 import { fixCoderPrompt, fixPublisherPrompt, fixReviewerPrompt } from '../monitoring/prompt.js';
 import { testPortalsFor } from '../portals.js';
 import type { Finding } from '../monitoring/types.js';
-import { type TrackerArea, type EngineSettings, type RepoConfig, defaults, settings } from '../settings.js';
+import { type TrackerArea, type RepoConfig, defaults, settings } from '../settings.js';
 import { errorMessage, newId } from '../util.js';
 import { internalHeaders, notifySupervisor, ownedByOther, selfOwner, supervised } from '../worker.js';
 import { decide, PERMISSION_LEVELS, type PermissionLevel } from './permission.js';
@@ -97,7 +98,6 @@ export interface AutomationSpec {
   name: string;
   prompt: string;
   agent?: string;
-  engine?: EngineId;
   servers: string[];
   writePolicy: 'deny' | 'ask' | 'allow';
   timeoutMinutes: number;
@@ -401,10 +401,6 @@ export class RunManager {
     this.publishTimers.set(run.id, entry);
   }
 
-  private engineSettings(): EngineSettings {
-    return settings.get<EngineSettings>('engine', defaults.engine);
-  }
-
   /** Enabled servers, optionally narrowed to an environment (servers without a tag always apply). */
   defaultServers(environment?: string): string[] {
     return upstream
@@ -595,8 +591,8 @@ export class RunManager {
 
   // ---------- Investigate chat ----------
 
-  createChat(input: { message: string; images?: ImageInput[]; servers?: string[]; environment?: string; engine?: EngineId; model?: string; effort?: string }): Run {
-    const engine = input.engine ?? this.engineSettings().default;
+  createChat(input: { message: string; images?: ImageInput[]; servers?: string[]; environment?: string; model?: string; effort?: string }): Run {
+    const engine = defaultEngineId();
     const servers = input.servers?.length ? input.servers : this.defaultServers(input.environment);
     const title = (input.message || 'Image').replace(/\s+/g, ' ').slice(0, 80);
     const run = this.create('chat', title, { engine, servers, environment: input.environment, model: input.model, effort: input.effort, aliases: this.aliases() });
@@ -781,7 +777,8 @@ export class RunManager {
   }
 
   async loadWorkItems(area: TrackerArea, view?: WorkItemViewKind, iterationId?: string): Promise<WorkItemSnapshot> {
-    return this.tracker(area).load(view, iterationId);
+    const loaded = await this.tracker(area).load(view, iterationId);
+    return { ...loaded, board: { name: area.name, provider: area.provider, label: boardLabel(normalizeArea(area)) } };
   }
 
   async workItemStates(area: TrackerArea, type: string): Promise<WorkItemState[]> {
@@ -1315,7 +1312,7 @@ export class RunManager {
   // ---------- Automations ----------
 
   startAutomation(spec: AutomationSpec, lastRunAt?: number, onEnd?: (run: Run) => Promise<void>): Run {
-    const engine = spec.engine ?? this.engineSettings().default;
+    const engine = defaultEngineId();
     const servers = spec.servers.length ? spec.servers : this.defaultServers();
     const run = this.create('automation', `${spec.name} - ${new Date().toISOString().slice(0, 16).replace('T', ' ')}`, {
       engine,

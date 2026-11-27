@@ -3,7 +3,7 @@ import { upstream } from '../../mcp/upstream.js';
 import type { McpToolInfo } from '../../mcp/types.js';
 import { settings } from '../../settings.js';
 import { type ArtifactLink, type Iteration, type WorkItemState, asArray, buildBacklogWiql, extractIds, isOpenState, parseArtifactLinks, parseHyperlinks, parseIterations, parseStates, parseWorkItems, pickCurrentIteration, sameUrl, sortByRank } from './parse.js';
-import type { WorkItem, WorkItemSnapshot, WorkItemSource, WorkItemViewKind } from '../types.js';
+import type { WorkItem, BoardLoad, WorkItemSource, WorkItemViewKind } from '../types.js';
 import type { TrackerArea } from '../../settings.js';
 
 /** The configured Azure DevOps MCP server: the "ado.server" setting, else the first azure-devops catalog server. */
@@ -148,7 +148,7 @@ export class WorkItemService {
     this.orgUrl = `https://dev.azure.com/${area.organization}`;
   }
 
-  async load(view: WorkItemViewKind = 'sprint', iterationId?: string): Promise<WorkItemSnapshot> {
+  async load(view: WorkItemViewKind = 'sprint', iterationId?: string): Promise<BoardLoad> {
     const iterations = await this.iterations();
     const current = pickCurrentIteration(iterations) ?? (iterations.length === 1 ? iterations[0] : undefined);
     const iteration = view === 'sprint' ? (iterationId ? iterations.find((i) => i.id === iterationId) : current) : undefined;
@@ -163,12 +163,10 @@ export class WorkItemService {
     const missingParents = view === 'sprint' ? [...new Set(roots.map((w) => w.parentId).filter((p): p is number => !!p && !known.has(p)))] : [];
     const parents = missingParents.length ? (await this.hydrate(missingParents, 'backlog')).map((p) => ({ ...p, context: true })) : [];
     return {
-      team: { project: this.area.project, team: this.area.team, areaPath: this.area.areaPath, currentIterationPath: current?.path, currentIterationName: current?.name },
       view,
       iteration,
       iterations,
       items: sortByRank([...parents, ...roots, ...children]),
-      source: 'mcp',
     };
   }
 

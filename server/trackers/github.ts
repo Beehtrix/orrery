@@ -1,6 +1,6 @@
 import { htmlToText, requestJson, sameUrl } from './common.js';
 import { requireToken } from './credentials.js';
-import type { ArtifactLink, FieldUpdate, Iteration, TeamMember, Tracker, TrackerArea, WorkItem, WorkItemSnapshot, WorkItemSource, WorkItemState, WorkItemViewKind } from './types.js';
+import type { ArtifactLink, FieldUpdate, Iteration, TeamMember, Tracker, TrackerArea, WorkItem, BoardLoad, WorkItemSource, WorkItemState, WorkItemViewKind } from './types.js';
 
 const API = 'https://api.github.com';
 const PER_PAGE = 100;
@@ -76,8 +76,16 @@ export class GitHubTracker implements Tracker {
     return all.slice(0, max);
   }
 
-  async load(view: WorkItemViewKind = 'sprint', iterationId?: string): Promise<WorkItemSnapshot> {
-    const iterations = await this.iterations();
+  async load(view: WorkItemViewKind = 'sprint', iterationId?: string): Promise<BoardLoad> {
+    const iterations = await this.iterations().catch((e: unknown) => {
+      // The first call of a load: a 404 here means the repository itself is not there for this token.
+      if (/\b404\b/.test(String(e))) {
+        throw new Error(
+          `GitHub repository ${this.area.organization}/${this.area.project} was not found, or your GitHub sign-in cannot read it. Check the owner and repository of the board in Settings > Work tracking.`,
+        );
+      }
+      throw e;
+    });
     const current = iterations.find((i) => i.timeFrame === 'current');
     const iteration = view === 'sprint' ? (iterationId ? iterations.find((i) => i.id === iterationId) : current) : undefined;
     if (view === 'sprint' && iterationId && !iteration) {
@@ -100,12 +108,10 @@ export class GitHubTracker implements Tracker {
     }
 
     return {
-      team: { project: this.area.project, team: this.area.team, areaPath: this.area.areaPath, currentIterationPath: current?.path, currentIterationName: current?.name },
       view,
       iteration,
       iterations,
       items,
-      source: 'rest',
     };
   }
 

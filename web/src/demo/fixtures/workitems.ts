@@ -804,12 +804,11 @@ route('GET', '/api/workitems', (req) => {
       : all.filter((w) => w.iterationPath === iteration.path).map((w) => view(w, 'sprint'));
   const snapshot: WorkItemSnapshot = {
     area,
-    team: { project: PROJECT, team: TEAM, currentIterationName: SPRINT.name },
+    board: { name: area, provider: 'azure-devops', label: `${PROJECT} / ${TEAM}` },
     view: view_,
     iteration: view_ === 'sprint' ? iteration : undefined,
     iterations: ITERATIONS,
     items,
-    source: 'rest',
   };
   return snapshot;
 });

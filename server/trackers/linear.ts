@@ -1,7 +1,7 @@
 import { categoryOf, htmlToText, requestJson, sameUrl, sortByRank } from './common.js';
 import { requireToken } from './credentials.js';
 import { keepTypes } from './github.js';
-import type { ArtifactLink, FieldUpdate, Iteration, TeamMember, Tracker, TrackerArea, WorkItem, WorkItemSnapshot, WorkItemSource, WorkItemState, WorkItemViewKind } from './types.js';
+import type { ArtifactLink, FieldUpdate, Iteration, TeamMember, Tracker, TrackerArea, WorkItem, BoardLoad, WorkItemSource, WorkItemState, WorkItemViewKind } from './types.js';
 
 const API = 'https://api.linear.app/graphql';
 const PAGE = 250;
@@ -88,7 +88,7 @@ export class LinearTracker implements Tracker {
     return this.team;
   }
 
-  async load(view: WorkItemViewKind = 'sprint', iterationId?: string): Promise<WorkItemSnapshot> {
+  async load(view: WorkItemViewKind = 'sprint', iterationId?: string): Promise<BoardLoad> {
     const iterations = await this.iterations();
     const current = iterations.find((i) => i.timeFrame === 'current');
     const iteration = view === 'sprint' ? (iterationId ? iterations.find((i) => i.id === iterationId) : current) : undefined;
@@ -125,12 +125,10 @@ export class LinearTracker implements Tracker {
     }
 
     return {
-      team: { project: this.area.project, team: this.area.team, areaPath: this.area.areaPath, currentIterationPath: current?.path, currentIterationName: current?.name },
       view,
       iteration,
       iterations,
       items: sortByRank(items),
-      source: 'rest',
     };
   }
 

@@ -175,13 +175,9 @@ class OpenAiSession implements EngineSession {
   }
 
   private async complete(endpoint: string, model: string, authHeader: ApiConnection['authHeader'], apiKey?: string): Promise<ChatMessage> {
-    const headers: Record<string, string> = { 'Content-Type': 'application/json' };
-    if (apiKey && authHeader !== 'none') {
-      headers[authHeader === 'api-key' ? 'api-key' : 'Authorization'] = authHeader === 'api-key' ? apiKey : `Bearer ${apiKey}`;
-    }
     const res = await fetch(endpoint, {
       method: 'POST',
-      headers,
+      headers: { 'Content-Type': 'application/json', ...apiHeaders(endpoint, authHeader, apiKey) },
       signal: this.abort?.signal,
       body: JSON.stringify({ model, messages: this.messages, tools: this.tools.length ? this.tools : undefined, stream: true }),
     });
@@ -255,21 +251,56 @@ export const API_PRESETS: Record<ApiPreset, { label: string; endpoint: string; a
   custom: { label: 'Other OpenAI-compatible endpoint', endpoint: '', authHeader: 'bearer', model: '', help: 'Any /chat/completions endpoint with tool calling.' },
 };
 
+/** Authentication headers of a connection. Anthropic's own API also wants its key and version in dedicated headers. */
+export function apiHeaders(endpoint: string, authHeader: ApiConnection['authHeader'], key?: string): Record<string, string> {
+  if (!key || authHeader === 'none') {
+    return {};
+  }
+  const headers: Record<string, string> = authHeader === 'api-key' ? { 'api-key': key } : { Authorization: `Bearer ${key}` };
+  if (/^https:\/\/api\.anthropic\.com\//i.test(endpoint)) {
+    headers['x-api-key'] = key;
+    headers['anthropic-version'] = '2023-06-01';
+  }
+  return headers;
+}
+
 /** Models the endpoint lists at /models (OpenAI, Ollama, LM Studio, OpenRouter...); empty when it has no such list. */
 export async function listApiModels(conn: ApiConnection): Promise<string[]> {
-  const url = conn.endpoint.replace(/\/chat\/completions\/?(\?.*)?$/, '/models$1');
+  let url = conn.endpoint.replace(/\/chat\/completions\/?(\?.*)?$/, '/models$1');
   if (url === conn.endpoint) {
     return [];
   }
-  const key = secrets.get(apiKeySecret(conn.id));
-  const headers: Record<string, string> = key && conn.authHeader !== 'none' ? (conn.authHeader === 'api-key' ? { 'api-key': key } : { Authorization: `Bearer ${key}` }) : {};
-  const res = await fetch(url, { headers, signal: AbortSignal.timeout(15_000) });
+  if (/^https:\/\/api\.anthropic\.com\//i.test(url) && !url.includes('?')) {
+    // Anthropic lists 20 models unless asked for more.
+    url += '?limit=1000';
+  }
+  const res = await fetch(url, { headers: apiHeaders(conn.endpoint, conn.authHeader, secrets.get(apiKeySecret(conn.id))), signal: AbortSignal.timeout(15_000) });
   if (!res.ok) {
     throw new Error(`${conn.name}: ${res.status} ${(await res.text()).slice(0, 200)}`);
   }
   const body = (await res.json()) as { data?: { id?: string }[]; models?: { name?: string }[] };
 
   return [...(body.data ?? []).map((m) => m.id ?? ''), ...(body.models ?? []).map((m) => m.name ?? '')].filter(Boolean).sort();
+}
+
+/**
+ * Proves the endpoint, key and model work with a tiny chat completion. Used for endpoints that have no model list,
+ * where listing cannot tell a wrong key from a right one.
+ */
+export async function probeApiConnection(conn: ApiConnection): Promise<void> {
+  if (!conn.model) {
+    throw new Error(`${conn.name}: the endpoint lists no models. Type the model name to test it.`);
+  }
+  const res = await fetch(conn.endpoint, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', ...apiHeaders(conn.endpoint, conn.authHeader, secrets.get(apiKeySecret(conn.id))) },
+    signal: AbortSignal.timeout(20_000),
+    // No token cap: the parameter is named differently across endpoints and models, and the answer is one word.
+    body: JSON.stringify({ model: conn.model, messages: [{ role: 'user', content: 'Reply with the single word OK.' }] }),
+  });
+  if (!res.ok) {
+    throw new Error(`${conn.name}: ${res.status} ${(await res.text()).slice(0, 200)}`);
+  }
 }
 
 export function apiEngine(conn: ApiConnection): Engine {

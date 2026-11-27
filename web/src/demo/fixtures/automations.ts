@@ -122,7 +122,6 @@ function validate(input: Partial<Automation>, id: string): Saved {
     trigger,
     prompt: input.prompt,
     agent: input.agent || undefined,
-    engine: input.engine,
     servers: input.servers ?? [],
     writePolicy: input.writePolicy ?? 'deny',
     timeoutMinutes: Math.max(1, Math.min(600, input.timeoutMinutes ?? 30)),

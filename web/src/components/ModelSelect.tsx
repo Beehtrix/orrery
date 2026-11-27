@@ -130,12 +130,10 @@ export function useModelChoice(
   };
 }
 
-/** Coding runs use the coding agent: the configured one, else the default engine when it is an agent, else Copilot. */
-export function codingAgent(s: SettingsView): string {
+/** Coding runs use the default engine when it is an agent; with an API connection as default, the coding agent of the settings stands in. */
+export function codingAgent(s: SettingsView): string | undefined {
   const isAgent = (id: string): boolean => s.acpAgents.some((a) => a.id === id);
-  return (
-    s.engine.coder ?? (isAgent(s.engine.default) ? s.engine.default : "copilot")
-  );
+  return isAgent(s.engine.default) ? s.engine.default : s.engine.coder;
 }
 
 /** Model choice for implement-like runs, on the coding agent's model list. */
@@ -143,11 +141,7 @@ export function useCodingModelChoice(): ModelChoice {
   const settings = useLoad<SettingsView>("/api/settings");
   return useModelChoice(
     "implement",
-    settings.data
-      ? codingAgent(settings.data)
-      : settings.error
-        ? "copilot"
-        : null,
+    settings.data ? (codingAgent(settings.data) ?? null) : null,
   );
 }
 
@@ -173,6 +167,7 @@ export function useModelName(id?: string, engine = ""): string | undefined {
 }
 
 const EFFORT_LABELS: Record<string, string> = {
+  default: "Default effort",
   none: "No reasoning",
   minimal: "Minimal",
   low: "Low",
@@ -180,6 +175,7 @@ const EFFORT_LABELS: Record<string, string> = {
   high: "High",
   xhigh: "Extra High",
   max: "Max",
+  ultra: "Ultra",
 };
 
 export const effortLabel = (effort: string): string =>
@@ -238,6 +234,10 @@ export function ModelSelect({
   variant?: "default" | "ghost";
 }) {
   const { model, setModel, models, defaultId, error } = choice;
+  if (models && !models.length) {
+    // The engine is connected but does not list models: it runs with its own default.
+    return null;
+  }
   return (
     <NativeSelect
       className={className}

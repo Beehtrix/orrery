@@ -83,6 +83,7 @@ import type {
   RunSnapshot,
   SettingsView,
   TaskActions,
+  TrackerProfile,
   WorkItem,
   WorkItemSnapshot,
   WorkItemState,
@@ -104,14 +105,17 @@ interface Person {
   name: string;
   email: string;
 }
-const DONE_STATES = new Set([
-  "done",
-  "closed",
-  "removed",
-  "completed",
-  "resolved",
-]);
-const isDone = (w: WorkItem): boolean => DONE_STATES.has(w.state.toLowerCase());
+/** Done or dropped, from the category of the state in the tracker's workflow (the name when the category is unknown). */
+const isDone = (w: WorkItem): boolean =>
+  w.stateCategory
+    ? ["completed", "removed", "resolved"].includes(w.stateCategory.toLowerCase())
+    : /^(done|closed|removed|completed|resolved)$/i.test(w.state);
+
+/** Nobody started it yet (New, Approved, To Do, Open, Backlog...): a flow may start on it. */
+const isNotStarted = (w: WorkItem): boolean =>
+  w.stateCategory
+    ? w.stateCategory.toLowerCase() === "proposed"
+    : /^(new|approved|to do|open|backlog|todo)$/i.test(w.state);
 
 const TYPE_STYLE: Record<string, { icon: ReactNode; color: string }> = {
   "user story": { icon: <BookOpenIcon />, color: "text-sky-500" },
@@ -390,8 +394,6 @@ function StateSelect({
 }) {
   const [states, setStates] = useState<WorkItemState[]>();
   const [saving, setSaving] = useState(false);
-  const [asking, setAsking] = useState<string>();
-  const [hours, setHours] = useState("");
   useEffect(() => {
     let live = true;
     loadStates(area, item.type)
@@ -406,25 +408,23 @@ function StateSelect({
     ? `#${current.color}`
     : (STATE_COLORS[(current?.category ?? "").toLowerCase()] ??
       (isDone(item) ? "#339933" : "#b2b2b2"));
-  const change = async (
-    state: string,
-    completedWork?: number,
-  ): Promise<void> => {
+  const change = async (state: string): Promise<void> => {
     if (state === item.state) {
       return;
     }
     setSaving(true);
     try {
-      const closing = isClosing(state);
       const updated = await put<WorkItem | undefined>(
         `/api/workitems/${item.id}/state`,
-        { area, state, completedWork, closing },
+        { area, state },
       );
       onChanged({
         ...item,
         ...(updated ?? {}),
         state: updated?.state ?? state,
-        ...(completedWork ? { completedWork } : {}),
+        stateCategory:
+          updated?.stateCategory ??
+          states?.find((s) => s.name === state)?.category,
       });
     } catch (e) {
       onError(`${itemRef(item)}: ${(e as Error).message}`);
@@ -432,81 +432,8 @@ function StateSelect({
       setSaving(false);
     }
   };
-  const isClosing = (state: string): boolean =>
-    item.type.toLowerCase() === "task" &&
-    (states?.find((s) => s.name === state)?.category?.toLowerCase() ===
-      "completed" ||
-      /^(closed|done)$/i.test(state));
-  // Closing a task nobody logged time on: ask for the time first.
-  const needsTime = (state: string): boolean =>
-    isClosing(state) && !item.completedWork;
-  const pick = (state: string): void => {
-    if (needsTime(state)) {
-      setHours(String(item.originalEstimate ?? item.remainingWork ?? ""));
-      setAsking(state);
-    } else {
-      void change(state);
-    }
-  };
-  const parsedHours = Number(hours);
-  const validHours =
-    hours.trim() !== "" &&
-    Number.isFinite(parsedHours) &&
-    parsedHours > 0 &&
-    parsedHours <= 1000;
-  const confirmTime = (): void => {
-    if (asking && validHours) {
-      const state = asking;
-      setAsking(undefined);
-      void change(state, parsedHours);
-    }
-  };
   return (
     <>
-      <Dialog open={!!asking} onOpenChange={(o) => !o && setAsking(undefined)}>
-        <DialogContent className="max-w-sm">
-          <form
-            className="flex flex-col gap-4"
-            onSubmit={(e) => {
-              e.preventDefault();
-              confirmTime();
-            }}
-          >
-            <DialogHeader>
-              <DialogTitle>How much time did you put on it?</DialogTitle>
-              <DialogDescription>
-                {itemRef(item)} {item.title} has no completed work. Enter the
-                hours spent, then it moves to {asking}.
-              </DialogDescription>
-            </DialogHeader>
-            <div className="flex items-center gap-2">
-              <Input
-                type="number"
-                min="0"
-                step="0.25"
-                autoFocus
-                aria-label="Hours spent"
-                value={hours}
-                onChange={(e) => setHours(e.target.value)}
-                className="w-28"
-              />
-              <span className="text-sm text-muted-foreground">hours</span>
-            </div>
-            <DialogFooter>
-              <Button
-                type="button"
-                variant="outline"
-                onClick={() => setAsking(undefined)}
-              >
-                Cancel
-              </Button>
-              <Button type="submit" disabled={!validHours}>
-                Move to {asking}
-              </Button>
-            </DialogFooter>
-          </form>
-        </DialogContent>
-      </Dialog>
       <DropdownMenu>
         <DropdownMenuTrigger asChild>
           <Button
@@ -537,7 +464,7 @@ function StateSelect({
             </div>
           )}
           {states?.map((s) => (
-            <DropdownMenuItem key={s.name} onSelect={() => pick(s.name)}>
+            <DropdownMenuItem key={s.name} onSelect={() => void change(s.name)}>
               <span
                 className="size-2.5 shrink-0 rounded-full"
                 style={{
@@ -623,6 +550,8 @@ function CopyMenu({
 
 interface RowContext {
   area: string;
+  /** How the board's tracker names sprints and child items. */
+  profile?: TrackerProfile;
   repo: string;
   hostWorkspace: string | null;
   expanded: Set<number>;
@@ -669,8 +598,6 @@ const FLOW_LABEL: Record<
   failed: { label: "failed", variant: "destructive" },
 };
 
-/** Story states (lower case) a flow may start from; mirrors STORY_START_STATES of the server. */
-const FLOW_START_STATES = ["approved", "new"];
 
 /** Used when the server sent no actions for a task (older payload), so nothing gets hidden by mistake. */
 const ALL_TASK_ACTIONS: TaskActions = {
@@ -1130,10 +1057,12 @@ function TaskActionBar({
 
 function SubtaskDialog({
   item,
+  profile,
   onClose,
   onStart,
 }: {
   item: WorkItem;
+  profile?: TrackerProfile;
   onClose: () => void;
   onStart: (instructions: string) => void;
 }) {
@@ -1158,9 +1087,10 @@ function SubtaskDialog({
           <Alert>
             <AlertDescription>
               Starting this launches an agent right away. It reads the item and
-              the relevant code, proposes the granular tasks with their hours
-              and discusses them with you in the run. Nothing is created in
-              Azure DevOps until you approve the split.
+              the relevant code, proposes the{" "}
+              {(profile?.child.plural ?? "tasks").toLowerCase()} and discusses
+              them with you in the run. Nothing is created in{" "}
+              {profile?.label ?? "the tracker"} until you approve the split.
             </AlertDescription>
           </Alert>
           <div className="flex flex-col gap-1.5">
@@ -1186,7 +1116,7 @@ function SubtaskDialog({
                   onStart(instructions.trim());
                 }
               }}
-              placeholder="For example: one task per repository, keep the backend and the UI separate, the API contract is already agreed, count 2 h for the migration."
+              placeholder="For example: one task per repository, keep the backend and the UI separate, the API contract is already agreed."
             />
             <span className="text-xs text-muted-foreground">
               The agent takes these into account when it splits the item.
@@ -1301,7 +1231,7 @@ function TreeRow({
             </span>
             {item.context && (
               <Badge variant="outline" className="shrink-0 py-0 text-[10px]">
-                not in sprint
+                not in {(ctx.profile?.sprint.singular ?? "sprint").toLowerCase()}
               </Badge>
             )}
             {progress && progress.total > 0 && (
@@ -1357,7 +1287,7 @@ function TreeRow({
                 variant="outline"
                 size="xs"
                 onClick={() => setSubtasking(true)}
-                title="Have an agent split this item into child tasks with you"
+                title={`Have an agent split this item into ${(ctx.profile?.child.plural ?? "tasks").toLowerCase()} with you`}
               >
                 <ListTreeIcon /> Subtask
               </Button>
@@ -1382,14 +1312,12 @@ function TreeRow({
                 ) : (
                   <Button
                     size="xs"
-                    disabled={
-                      !FLOW_START_STATES.includes(item.state.toLowerCase())
-                    }
+                    disabled={!isNotStarted(item)}
                     onClick={() => ctx.onFlow(item)}
                     title={
-                      FLOW_START_STATES.includes(item.state.toLowerCase())
-                        ? "Run the tasks of this story as a flow: implement, review, merge, test, deploy"
-                        : `A flow only starts on an Approved or New story (this one is ${item.state})`
+                      isNotStarted(item)
+                        ? `Run the ${(ctx.profile?.child.plural ?? "tasks").toLowerCase()} of this item as a flow: implement, review, merge, test, deploy`
+                        : `A flow only starts on an item nobody started yet (this one is ${item.state})`
                     }
                   >
                     <RouteIcon /> Flow
@@ -1414,6 +1342,7 @@ function TreeRow({
       {subtasking && (
         <SubtaskDialog
           item={item}
+          profile={ctx.profile}
           onClose={() => setSubtasking(false)}
           onStart={(instructions) => {
             setSubtasking(false);
@@ -1455,6 +1384,13 @@ export function WorkItemsPage({ navigate }: { navigate: (p: string) => void }) {
   const [estimating, setEstimating] = useState(false);
   const chosen =
     area || settings.data?.activeArea || settings.data?.areas[0]?.name;
+  const board = settings.data?.areas.find((a) => a.name === chosen);
+  const profile = board
+    ? settings.data?.trackers.find((t) => t.kind === board.provider)?.profile
+    : undefined;
+  // What this tracker calls a sprint and a child item: Sprint, Milestone, Cycle; Task, Sub-task, Sub-issue.
+  const sprintTerm = profile?.sprint ?? { singular: "Sprint", plural: "Sprints" };
+  const childTerm = profile?.child ?? { singular: "Task", plural: "Tasks" };
   const url = chosen
     ? `/api/workitems?area=${encodeURIComponent(chosen)}&view=${view}${view === "sprint" && iteration ? `&iteration=${encodeURIComponent(iteration)}` : ""}${refresh ? `&refresh=${refresh}` : ""}`
     : undefined;
@@ -1600,10 +1536,10 @@ export function WorkItemsPage({ navigate }: { navigate: (p: string) => void }) {
         <EmptyState
           icon={<LayoutListIcon />}
           title="No work tracking board configured"
-          description="Add a board (Azure DevOps, Jira, GitHub, GitLab or Linear) and the repositories agents may work on in Settings > Work tracking."
+          description={`Add a board (${settings.data.trackers.map((t) => t.label).join(", ")}) and the repositories agents may work on in Settings > Work tracking.`}
           action={
-            <Button onClick={() => navigate("/settings/azure-devops")}>
-              <SettingsIcon /> Set up Azure DevOps
+            <Button onClick={() => navigate("/settings/work-tracking")}>
+              <SettingsIcon /> Add a board
             </Button>
           }
         />
@@ -1663,6 +1599,7 @@ export function WorkItemsPage({ navigate }: { navigate: (p: string) => void }) {
   };
   const ctx: RowContext = {
     area: chosen ?? "",
+    profile,
     repo,
     hostWorkspace: settings.data?.hostWorkspace ?? null,
     expanded: expandedSet,
@@ -1781,7 +1718,7 @@ export function WorkItemsPage({ navigate }: { navigate: (p: string) => void }) {
         description={
           d ? (
             <>
-              {d.team.project} / {d.team.team}
+              {d.board.label}
               {d.view === "sprint" && selectedIteration
                 ? ` · ${selectedIteration.name}`
                 : d.view === "backlog"
@@ -1789,7 +1726,7 @@ export function WorkItemsPage({ navigate }: { navigate: (p: string) => void }) {
                   : ""}
             </>
           ) : (
-            "Sprints and backlog of your work tracker."
+            `${sprintTerm.plural} and backlog of your work tracker.`
           )
         }
         actions={
@@ -1824,19 +1761,26 @@ export function WorkItemsPage({ navigate }: { navigate: (p: string) => void }) {
             onValueChange={(v) => setView(v as "sprint" | "backlog")}
           >
             <TabsList>
-              <TabsTrigger value="sprint">Sprint</TabsTrigger>
+              <TabsTrigger value="sprint">{sprintTerm.singular}</TabsTrigger>
               <TabsTrigger value="backlog">Backlog</TabsTrigger>
             </TabsList>
           </Tabs>
-          {view === "sprint" && (
+          {view === "sprint" && (!d || iterations.length > 0) && (
             <NativeSelect
               className="w-72"
               value={iteration || selectedIteration?.id || ""}
               onChange={(e) => setIteration(e.target.value)}
-              title="Sprint"
+              title={sprintTerm.singular}
             >
               {!iterations.length && (
-                <option value="">Loading sprints...</option>
+                <option value="">
+                  Loading {sprintTerm.plural.toLowerCase()}...
+                </option>
+              )}
+              {iterations.length > 0 && !selectedIteration && !iteration && (
+                <option value="">
+                  No current {sprintTerm.singular.toLowerCase()}: pick one
+                </option>
               )}
               {groups.map(
                 ([label, list]) =>
@@ -1852,18 +1796,19 @@ export function WorkItemsPage({ navigate }: { navigate: (p: string) => void }) {
               )}
             </NativeSelect>
           )}
-          {view === "sprint" && (
+          {view === "sprint" && selectedIteration && (
             <Button
               variant="outline"
               disabled={estimating || !d}
-              title="Task the sprint: user stories are split into dev tasks with hours (a placeholder Implementation task while a story has no description), other items get one Implementation task. Stories already tasked by Orrery are skipped."
+              title={`Agents split the open items of this ${sprintTerm.singular.toLowerCase()} into ${childTerm.plural.toLowerCase()} (an Implementation ${childTerm.singular.toLowerCase()} while an item has no description). Items already split by Orrery are skipped.`}
               onClick={() =>
                 confirm(
-                  "Task this sprint without asking you?\n\nUser stories are split into dev tasks with hours, process task efforts are set and the Tasking task is set to Removed. Stories without a description get a placeholder Implementation task. Bugs and other items get one Implementation task.\n\nStories already tasked by Orrery (marker comment) are skipped.",
+                  `Split the items of this ${sprintTerm.singular.toLowerCase()} into ${childTerm.plural.toLowerCase()} without asking you?\n\nEach open item gets its ${childTerm.plural.toLowerCase()} from an agent; one without a description gets a placeholder Implementation ${childTerm.singular.toLowerCase()}.\n\nItems already split by Orrery (marker comment) are skipped.`,
                 ) && void estimateSprint()
               }
             >
-              {estimating ? <Spinner /> : <ListTreeIcon />} Estimate sprint
+              {estimating ? <Spinner /> : <ListTreeIcon />} Split{" "}
+              {sprintTerm.singular.toLowerCase()}
             </Button>
           )}
           <div className="relative min-w-52 flex-1">
@@ -1907,20 +1852,7 @@ export function WorkItemsPage({ navigate }: { navigate: (p: string) => void }) {
             <span className="flex items-center gap-2">
               {snapshot.loading && <Spinner className="size-3" />}
               {stats.topDone}/{stats.top} items done · {stats.tasksDone}/
-              {stats.tasks} tasks done
-              {d.source && (
-                <Badge
-                  variant={d.source === "rest" ? "success" : "secondary"}
-                  className="py-0 text-[10px]"
-                  title={
-                    d.source === "rest"
-                      ? "Read with the work tracker API"
-                      : "Read through the work tracker MCP server (slower)"
-                  }
-                >
-                  {d.source === "rest" ? "REST API" : "MCP"}
-                </Badge>
-              )}
+              {stats.tasks} {childTerm.plural.toLowerCase()} done
             </span>
           )}
           <div className="ml-auto flex items-center gap-2">
@@ -2012,7 +1944,11 @@ export function WorkItemsPage({ navigate }: { navigate: (p: string) => void }) {
                     : hideDone && items.length
                       ? 'Everything here is done (turn off "Hide done" to see it)'
                       : view === "sprint"
-                        ? "No work item in this sprint"
+                        ? iterations.length === 0
+                          ? `This board has no ${sprintTerm.plural.toLowerCase()}: see its backlog`
+                          : selectedIteration
+                            ? `No work item in this ${sprintTerm.singular.toLowerCase()}`
+                            : `No current ${sprintTerm.singular.toLowerCase()}: pick one above`
                         : "The backlog is empty"
                 }
               />

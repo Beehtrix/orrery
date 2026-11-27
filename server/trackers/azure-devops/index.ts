@@ -1,6 +1,6 @@
 import { settings } from '../../settings.js';
 import { errorMessage } from '../../util.js';
-import type { ArtifactLink, FieldKey, FieldUpdate, Iteration, TeamMember, Tracker, TrackerArea, WorkItem, WorkItemSnapshot, WorkItemState, WorkItemViewKind } from '../types.js';
+import type { ArtifactLink, FieldKey, FieldUpdate, TeamMember, Tracker, TrackerArea, WorkItem, BoardLoad, WorkItemState, WorkItemViewKind } from '../types.js';
 import { AdoRestClient, RestWorkItemService } from './rest.js';
 import { AdoClient, WorkItemService, adoServerName } from './workItems.js';
 
@@ -51,7 +51,7 @@ export class AzureDevOpsTracker implements Tracker {
     return viaMcp(this.mcp());
   }
 
-  load(view?: WorkItemViewKind, iterationId?: string): Promise<WorkItemSnapshot> {
+  load(view?: WorkItemViewKind, iterationId?: string): Promise<BoardLoad> {
     return this.either(
       (s) => s.load(view, iterationId),
       (s) => s.load(view, iterationId),
@@ -151,7 +151,4 @@ export class AzureDevOpsTracker implements Tracker {
     return this.rest.me();
   }
 
-  burndown(iteration: Iteration): Promise<{ date: string; remaining: number }[]> {
-    return this.rest.burndown(iteration);
-  }
 }

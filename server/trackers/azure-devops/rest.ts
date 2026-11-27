@@ -2,7 +2,7 @@ import { secrets } from '../../settings.js';
 import { execText } from '../../util.js';
 import type { TrackerArea } from '../../settings.js';
 import { type ArtifactLink, type Iteration, type WorkItemState, buildBacklogWiql, isOpenState, parseArtifactLinks, parseHyperlinks, parseStates, parseWorkItems, sameUrl, sortByRank } from './parse.js';
-import type { TeamMember, WorkItem, WorkItemSnapshot, WorkItemSource, WorkItemViewKind } from '../types.js';
+import type { TeamMember, WorkItem, BoardLoad, WorkItemSource, WorkItemViewKind } from '../types.js';
 
 const API = 'api-version=7.1';
 const PREVIEW = 'api-version=7.1-preview.1';
@@ -93,33 +93,6 @@ export class AdoRestClient {
       `${this.org}/${this.project}/${this.team}/_apis/work/teamsettings/iterations?${API}`,
     );
     return r.value.map((i) => ({ id: i.id, name: i.name, path: i.path, timeFrame: i.attributes?.timeFrame?.toLowerCase(), startDate: i.attributes?.startDate, finishDate: i.attributes?.finishDate }));
-  }
-
-  /** Daily sum of the Remaining Work of the sprint's tasks, from Azure DevOps Analytics (the data of the board's burndown). */
-  async burndown(iteration: Iteration): Promise<{ date: string; remaining: number }[]> {
-    if (!iteration.path || !iteration.startDate) {
-      return [];
-    }
-    const quote = (s: string): string => `'${s.replace(/'/g, "''")}'`;
-    const dateSk = (iso: string): string => iso.slice(0, 10).replace(/-/g, '');
-    const today = new Date().toISOString();
-    const end = iteration.finishDate && iteration.finishDate < today ? iteration.finishDate : today;
-    const filters = [
-      `Iteration/IterationPath eq ${quote(iteration.path)}`,
-      `WorkItemType eq 'Task'`,
-      `State ne 'Removed'`,
-      `DateSK ge ${dateSk(iteration.startDate)}`,
-      `DateSK le ${dateSk(end)}`,
-      ...(this.area.areaPath ? [`startswith(Area/AreaPath,${quote(this.area.areaPath)})`] : []),
-    ];
-    const apply = `filter(${filters.join(' and ')})/groupby((DateSK),aggregate(RemainingWork with sum as Remaining))`;
-    const r = await this.request<{ value: { DateSK: number; Remaining: number | null }[] }>(
-      `https://analytics.dev.azure.com/${encodeURIComponent(this.area.organization)}/${this.project}/_odata/v4.0-preview/WorkItemSnapshot?$apply=${encodeURIComponent(apply)}&$orderby=DateSK`,
-    );
-    return r.value.map((v) => {
-      const d = String(v.DateSK);
-      return { date: `${d.slice(0, 4)}-${d.slice(4, 6)}-${d.slice(6, 8)}`, remaining: v.Remaining ?? 0 };
-    });
   }
 
   async iterationIds(iterationId: string): Promise<number[]> {
@@ -260,41 +233,6 @@ export class AdoRestClient {
       .sort((a, b) => a.name.localeCompare(b.name));
   }
 
-  /** Organizations the signed-in user belongs to. */
-  async organizations(): Promise<string[]> {
-    const me = await this.request<{ id: string }>(`https://app.vssps.visualstudio.com/_apis/profile/profiles/me?${API}`);
-    const r = await this.request<{ value: { accountName: string }[] }>(`https://app.vssps.visualstudio.com/_apis/accounts?memberId=${encodeURIComponent(me.id)}&${API}`);
-    return r.value.map((a) => a.accountName).sort((a, b) => a.localeCompare(b));
-  }
-
-  async projects(): Promise<string[]> {
-    const r = await this.request<{ value: { name: string }[] }>(`${this.org}/_apis/projects?${API}&$top=1000`);
-    return r.value.map((p) => p.name).sort((a, b) => a.localeCompare(b));
-  }
-
-  async teams(): Promise<string[]> {
-    const r = await this.request<{ value: { name: string }[] }>(`${this.org}/_apis/projects/${this.project}/teams?${API}&$top=1000`);
-    return r.value.map((t) => t.name).sort((a, b) => a.localeCompare(b));
-  }
-
-  /** The team's area paths (its default first), the work item types of its backlogs and the Task states. */
-  async teamOptions(): Promise<{ project: string; team: string; areaPaths: string[]; defaultAreaPath?: string; workItemTypes: string[]; taskStates: string[] }> {
-    const [fields, backlogs, taskStates] = await Promise.all([
-      this.request<{ defaultValue?: string; values?: { value: string }[] }>(`${this.org}/${this.project}/${this.team}/_apis/work/teamsettings/teamfieldvalues?${API}`),
-      this.request<{ value: { type?: string; workItemTypes?: { name: string }[] }[] }>(`${this.org}/${this.project}/${this.team}/_apis/work/backlogs?${PREVIEW}`),
-      this.states('Task').catch(() => []),
-    ]);
-    const areaPaths = (fields.values ?? []).map((v) => v.value);
-    return {
-      project: this.area.project,
-      team: this.area.team,
-      areaPaths: fields.defaultValue ? [fields.defaultValue, ...areaPaths.filter((p) => p !== fields.defaultValue)] : areaPaths,
-      defaultAreaPath: fields.defaultValue,
-      workItemTypes: [...new Set(backlogs.value.filter((b) => b.type !== 'portfolio').flatMap((b) => (b.workItemTypes ?? []).map((t) => t.name)))],
-      taskStates: taskStates.map((s) => s.name),
-    };
-  }
-
   /** Active users of the organization whose name or e-mail starts with the text, like the Azure DevOps people picker. */
   async searchPeople(text: string): Promise<TeamMember[]> {
     const r = await this.request<{ results?: { identities?: { displayName?: string; mail?: string; signInAddress?: string; active?: boolean; localId?: string }[] }[] }>(
@@ -323,7 +261,7 @@ export class RestWorkItemService {
     private readonly area: TrackerArea,
   ) {}
 
-  async load(view: WorkItemViewKind = 'sprint', iterationId?: string): Promise<WorkItemSnapshot> {
+  async load(view: WorkItemViewKind = 'sprint', iterationId?: string): Promise<BoardLoad> {
     const iterations = await this.rest.iterations();
     const current = iterations.find((i) => i.timeFrame === 'current');
     const iteration = view === 'sprint' ? (iterationId ? iterations.find((i) => i.id === iterationId) : current) : undefined;
@@ -339,12 +277,10 @@ export class RestWorkItemService {
     const missing = view === 'sprint' ? [...new Set(kept.map((w) => w.parentId).filter((p): p is number => !!p && !known.has(p)))] : [];
     const parents = missing.length ? (await this.rest.getBatch(missing, 'backlog')).map((p) => ({ ...p, context: true })) : [];
     return {
-      team: { project: this.area.project, team: this.area.team, areaPath: this.area.areaPath, currentIterationPath: current?.path, currentIterationName: current?.name },
       view,
       iteration,
       iterations,
       items: sortByRank([...parents, ...kept, ...children.filter((c) => c.state.toLowerCase() !== 'removed')]),
-      source: 'rest',
     };
   }
 

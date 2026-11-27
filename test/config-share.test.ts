@@ -102,7 +102,7 @@ describe('configuration import', () => {
         { key: 'bad', data: { url: 'ftp://nope' } },
       ],
       rabbitmq: [{ key: 'stg broker', data: { host: 'rabbit.stg', mgmtPort: 15672, amqpPort: 5672, username: 'u', tls: false, forward: { enabled: false, commands: '' } } }],
-      general: [{ key: 'general', data: { engine: { default: 'copilot' }, permissionLevel: 'strict', maxReviewCycles: 2, burndownBackground: true, branchPrefix: 'ab/' } }],
+      general: [{ key: 'general', data: { engine: { default: 'copilot' }, permissionLevel: 'strict', maxReviewCycles: 2, branchPrefix: 'ab/' } }],
     });
 
     // When importing both repositories, the broker, and not the general settings

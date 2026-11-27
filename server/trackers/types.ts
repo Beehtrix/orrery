@@ -6,8 +6,8 @@ export type TrackerKind = 'azure-devops' | 'jira' | 'github' | 'gitlab' | 'linea
 export const TRACKER_KINDS: TrackerKind[] = ['azure-devops', 'jira', 'github', 'gitlab', 'linear'];
 
 /**
- * One board the user works on. Field meaning per provider:
- * - azure-devops: organization, project, team, areaPath
+ * One board the user works on. Field meaning per provider (see TRACKER_PROFILES for the form):
+ * - azure-devops: organization, project, team (areaPath only on boards saved before it was dropped from the settings)
  * - jira: organization = site URL (https://acme.atlassian.net), project = project key, team = board id (optional)
  * - github: organization = owner, project = repository
  * - gitlab: organization = base URL (default https://gitlab.com), project = project path (group/name)
@@ -26,7 +26,7 @@ export interface TrackerArea {
   signOff?: { name: string; email: string }[];
 }
 
-/** State categories shared by every provider (Azure DevOps names). */
+/** State categories shared by every provider: not started, in progress, waiting for verification, done, dropped. */
 export type StateCategory = 'Proposed' | 'InProgress' | 'Resolved' | 'Completed' | 'Removed';
 
 export interface WorkItemState {
@@ -63,7 +63,7 @@ export type FieldUpdate = Partial<Record<FieldKey, string>>;
 
 export interface Tracker {
   readonly kind: TrackerKind;
-  load(view?: WorkItemViewKind, iterationId?: string): Promise<WorkItemSnapshot>;
+  load(view?: WorkItemViewKind, iterationId?: string): Promise<BoardLoad>;
   item(id: number): Promise<WorkItem | undefined>;
   items(ids: number[]): Promise<WorkItem[]>;
   children(id: number): Promise<WorkItem[]>;
@@ -83,7 +83,6 @@ export interface Tracker {
   /** Items of the board by id or words of the title, most recently changed first. */
   findItems?(text: string, limit?: number): Promise<WorkItem[]>;
   me(): Promise<TeamMember | undefined>;
-  burndown?(iteration: Iteration): Promise<{ date: string; remaining: number }[]>;
 }
 
 export interface WorkItem {
@@ -93,6 +92,8 @@ export interface WorkItem {
   type: string;
   title: string;
   state: string;
+  /** Category of the state, from the tracker's workflow; set on the items the Work items page lists. */
+  stateCategory?: StateCategory | string;
   iterationPath?: string;
   areaPath?: string;
   parentId?: number;
@@ -121,21 +122,23 @@ export interface IterationInfo {
   finishDate?: string;
 }
 
-export interface TeamContext {
-  project: string;
-  team: string;
-  areaPath: string;
-  currentIterationPath?: string;
-  currentIterationName?: string;
-}
-
-export interface WorkItemSnapshot {
-  team: TeamContext;
+/** What a tracker reads for one view of a board. */
+export interface BoardLoad {
   view: WorkItemViewKind;
+  /** The sprint shown (the current one unless another was asked for); none in the backlog or without sprints. */
   iteration?: IterationInfo;
   iterations: IterationInfo[];
   /** Flat list; the tree comes from parentId. */
   items: WorkItem[];
-  /** How the data was read: Azure DevOps REST API (fast) or the Azure DevOps MCP server. */
-  source?: 'rest' | 'mcp';
+}
+
+/** The board a view belongs to, named the tracker's way. */
+export interface BoardInfo {
+  name: string;
+  provider: TrackerKind;
+  label: string;
+}
+
+export interface WorkItemSnapshot extends BoardLoad {
+  board: BoardInfo;
 }

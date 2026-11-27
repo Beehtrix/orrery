@@ -26,14 +26,14 @@ Coding runs need an agent with a shell and files; chat and automations can also 
 | Engine                                                                        | Kind                          | Sign-in                                                                              |
 | ----------------------------------------------------------------------------- | ----------------------------- | ------------------------------------------------------------------------------------ |
 | GitHub Copilot CLI                                                            | ACP agent                     | GitHub sign-in or a fine-grained PAT with _Copilot Requests_                         |
-| Claude Code (`@zed-industries/claude-code-acp`)                               | ACP agent                     | `ANTHROPIC_API_KEY` in Settings, or `claude` login                                   |
-| OpenAI Codex (`@zed-industries/codex-acp`)                                    | ACP agent                     | `OPENAI_API_KEY` in Settings, or `codex` login                                       |
+| Claude Code (`@agentclientprotocol/claude-agent-acp`)                         | ACP agent                     | `ANTHROPIC_API_KEY` in Settings, or `claude` login                                   |
+| OpenAI Codex (`@agentclientprotocol/codex-acp`)                               | ACP agent                     | `OPENAI_API_KEY` in Settings, or `codex` login                                       |
 | Gemini CLI (`gemini --experimental-acp`)                                      | ACP agent                     | `GEMINI_API_KEY` in Settings, or `gemini` login                                      |
 | Custom ACP agent                                                              | ACP agent                     | Any command that speaks the [Agent Client Protocol](https://agentclientprotocol.com) |
 | Azure AI Foundry / Azure OpenAI, OpenAI, Anthropic, GitHub Models, OpenRouter | OpenAI-compatible API         | API key per connection                                                               |
 | Ollama, LM Studio                                                             | OpenAI-compatible API (local) | None (pick a model that supports tool calls)                                         |
 
-Settings > Engines picks the default engine for chats and the **coding agent** used by implement, review, test and tasking runs. ACP agents see MCP servers only through the app gateway; API engines call MCP tools in-process, so the same policy and audit apply.
+An engine is switched on in Settings > Engines only after its connection test passes (signed in, or the API key accepted), and its models are listed from that test. The **default engine** is the engine of every AI feature (chats, investigations, automations, monitoring, implement, review, test and tasking runs) and its models are the ones offered everywhere. Coding runs need a shell, so when the default is an API connection they use the **coding agent** chosen there instead. ACP agents see MCP servers only through the app gateway; API engines call MCP tools in-process, so the same policy and audit apply.
 
 ## Work trackers
 

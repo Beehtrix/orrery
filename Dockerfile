@@ -84,7 +84,7 @@ RUN apt-get update \
 # Coding agents driven over ACP (GitHub Copilot CLI, Claude Code, Codex, Gemini CLI), the Snyk CLI (official Snyk MCP:
 # `snyk mcp -t stdio`) and the Playwright MCP server with its matching Chromium.
 ENV PLAYWRIGHT_BROWSERS_PATH=/ms-playwright
-RUN npm install -g --no-audit --no-fund @github/copilot @zed-industries/claude-code-acp @zed-industries/codex-acp @google/gemini-cli snyk \
+RUN npm install -g --no-audit --no-fund @github/copilot @agentclientprotocol/claude-agent-acp @agentclientprotocol/codex-acp @google/gemini-cli snyk \
  && if [ "$INSTALL_PLAYWRIGHT" = "true" ]; then \
       npm install -g --no-audit --no-fund @playwright/mcp \
       && PW_CLI="$(find /usr/local/lib/node_modules/@playwright/mcp -path '*/node_modules/playwright/cli.js' | head -n1)" \

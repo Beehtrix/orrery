@@ -190,23 +190,6 @@ function Editor({
               ))}
             </NativeSelect>
           </Field>
-          <Field label="Engine">
-            <NativeSelect
-              value={a.engine ?? ""}
-              onChange={(e) => set({ engine: e.target.value || undefined })}
-            >
-              <option value="">default</option>
-              {a.engine &&
-                !settings.data?.engines.some((x) => x.id === a.engine) && (
-                  <option value={a.engine}>{a.engine}</option>
-                )}
-              {settings.data?.engines.map((x) => (
-                <option key={x.id} value={x.id}>
-                  {x.label}
-                </option>
-              ))}
-            </NativeSelect>
-          </Field>
           <Field label="When the agent wants to change something">
             <NativeSelect
               value={a.writePolicy}

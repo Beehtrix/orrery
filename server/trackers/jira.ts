@@ -1,6 +1,6 @@
 import { categoryOf, hoursFromSeconds, htmlToText, requestJson, sameUrl, sortByRank } from './common.js';
 import { jiraEmail, requireToken } from './credentials.js';
-import type { ArtifactLink, FieldUpdate, Iteration, TeamMember, Tracker, TrackerArea, WorkItem, WorkItemSnapshot, WorkItemSource, WorkItemState, WorkItemViewKind } from './types.js';
+import type { ArtifactLink, FieldUpdate, Iteration, TeamMember, Tracker, TrackerArea, WorkItem, BoardLoad, WorkItemSource, WorkItemState, WorkItemViewKind } from './types.js';
 
 const FIELDS = ['summary', 'status', 'issuetype', 'parent', 'assignee', 'description', 'timeoriginalestimate', 'timeestimate', 'timespent'];
 const PAGE = 100;
@@ -78,7 +78,7 @@ export class JiraTracker implements Tracker {
     return requestJson<T>('Jira', url, this.headers(), { method, body });
   }
 
-  async load(view: WorkItemViewKind = 'sprint', iterationId?: string): Promise<WorkItemSnapshot> {
+  async load(view: WorkItemViewKind = 'sprint', iterationId?: string): Promise<BoardLoad> {
     const iterations = await this.iterations();
     const current = iterations.find((i) => i.timeFrame === 'current');
     const iteration = view === 'sprint' ? (iterationId ? iterations.find((i) => i.id === iterationId) : current) : undefined;
@@ -99,12 +99,10 @@ export class JiraTracker implements Tracker {
     const parents = missing.length ? (await this.items(missing)).map((p) => ({ ...p, rank: undefined, context: true })) : [];
 
     return {
-      team: { project: this.area.project, team: this.area.team, areaPath: this.area.areaPath, currentIterationPath: current?.path, currentIterationName: current?.name },
       view,
       iteration,
       iterations,
       items: sortByRank([...parents, ...roots, ...children]),
-      source: 'rest',
     };
   }
 

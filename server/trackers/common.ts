@@ -46,6 +46,15 @@ export function categoryOf(kind: string): StateCategory {
   return ['completed', 'done', 'closed'].includes(k) ? 'Completed' : 'InProgress';
 }
 
+/**
+ * Work on the item has not started: its state is in the "not started" category of the tracker's workflow
+ * (New, Approved, To Do, Open, Backlog...), or, without the workflow, its name says so.
+ */
+export function isNotStarted(state: string, workflow: { name: string; category?: string }[] = []): boolean {
+  const known = workflow.find((s) => s.name.toLowerCase() === state.toLowerCase());
+  return (known?.category ?? categoryOf(state)) === 'Proposed' || (!known && /^(approved|ready|selected for development)$/i.test(state));
+}
+
 /** Plain text of an HTML fragment, for trackers that store Markdown. */
 export function htmlToText(html: string): string {
   return html

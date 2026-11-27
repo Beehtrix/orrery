@@ -51,7 +51,7 @@ function ErrorAlert({ children }: { children: ReactNode }) {
   );
 }
 
-function ConsoleView({
+export function ConsoleView({
   state,
   onClose,
 }: {

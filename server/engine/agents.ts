@@ -41,19 +41,19 @@ export const ACP_AGENTS: Record<AcpAgentId, AcpAgentDef> = {
   claude: {
     id: 'claude',
     label: 'Claude Code',
-    bin: { command: 'claude-code-acp', args: [] },
-    npx: '@zed-industries/claude-code-acp',
+    // The maintained adapter; @zed-industries/claude-code-acp is deprecated and its bundled CLI defaults to a retired model.
+    bin: { command: 'claude-agent-acp', args: [] },
+    npx: '@agentclientprotocol/claude-agent-acp',
     apiKeyEnv: ['ANTHROPIC_API_KEY'],
-    modelEnv: 'ANTHROPIC_MODEL',
-    docs: 'https://github.com/zed-industries/claude-code-acp',
+    docs: 'https://github.com/agentclientprotocol/claude-agent-acp',
   },
   codex: {
     id: 'codex',
     label: 'OpenAI Codex',
     bin: { command: 'codex-acp', args: [] },
-    npx: '@zed-industries/codex-acp',
+    npx: '@agentclientprotocol/codex-acp',
     apiKeyEnv: ['OPENAI_API_KEY', 'CODEX_API_KEY'],
-    docs: 'https://github.com/zed-industries/codex-acp',
+    docs: 'https://github.com/agentclientprotocol/codex-acp',
   },
   gemini: {
     id: 'gemini',
@@ -74,6 +74,9 @@ export const ACP_AGENTS: Record<AcpAgentId, AcpAgentDef> = {
 };
 
 export const acpApiKeySecret = (id: AcpAgentId): string => `engine.${id}.apiKey`;
+
+/** An API key is stored for the agent: the session signs in with it through the protocol. */
+export const acpHasApiKey = (def: AcpAgentDef): boolean => def.apiKeyEnv.length > 0 && !!secrets.get(acpApiKeySecret(def.id));
 
 function agentSettings(id: AcpAgentId): AcpAgentSettings {
   return settings.get<EngineSettings>('engine', defaults.engine).acp?.[id] ?? {};
@@ -160,6 +163,7 @@ export function acpEngine(def: AcpAgentDef): Engine {
         env,
         extraEnv: nugetEnv,
         mcpServers,
+        authWithApiKey: acpHasApiKey(def),
         model: def.modelFlag || def.modelEnv ? undefined : model,
         reasoningEffort: o.effort,
         preamble,

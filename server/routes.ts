@@ -4,18 +4,17 @@ import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
 import { taskActions, withTaskActions } from './trackers/taskActions.js';
 import { TRACKER_LABELS, jiraEmail, normalizeArea, searchPeople, searchWorkItems, trackerFor, trackerTokenKey } from './trackers/index.js';
 import { TRACKER_KINDS, type TrackerKind } from './trackers/types.js';
-import { AdoRestClient } from './trackers/azure-devops/rest.js';
-import { isOpenState, refOf } from './trackers/common.js';
+import { categoryOf, isOpenState, refOf } from './trackers/common.js';
+import { TRACKER_PROFILES } from './trackers/profiles.js';
 import { createSession, destroySession, isAuthenticated, passphraseSet, setPassphrase, verifyPassphrase } from './auth.js';
 import { AUTOMATION_TEMPLATES, type Automation, scheduler } from './automations.js';
 import { config } from './config.js';
 import { all } from './db.js';
 import { deployTaskEnv, deployTaskTitle, findDeployTask, releases } from './deploy/releases.js';
-import { chooseEffort, chooseModel, effortAfterSwitch, engineModels, lastModels } from './engine/models.js';
+import { checkEngine, chooseEffort, chooseModel, effortAfterSwitch, engineModels, lastModels } from './engine/models.js';
 import { ACP_AGENTS, acpApiKeySecret } from './engine/agents.js';
 import { API_PRESETS, apiKeySecret } from './engine/openai.js';
-import { codingAgent, engineSettings, isAcpEngine, listEngines, parseEngineId } from './engine/registry.js';
-import type { EngineId } from './engine/types.js';
+import { codingAgent, configuredEngineIds, consumeVerified, defaultEngineId, engineSettings, isAcpEngine, listEngines } from './engine/registry.js';
 import { type AppEvent, bus, notify } from './events.js';
 import { prLabels } from './flows/github.js';
 import { configureGit } from './git.js';
@@ -155,7 +154,31 @@ function reconnectAfterSignIn(kind: 'windows' | 'github' | 'all' = 'all'): void 
 }
 
 const workItemCache = new Map<string, { at: number; data: unknown }>();
-const burndownCache = new Map<string, { at: number; data: unknown }>();
+// State categories per board and item type, read from the tracker's workflow (they rarely change).
+const stateCategoryCache = new Map<string, { at: number; categories: Promise<Map<string, string>> }>();
+
+/** The items with the category of their state: the tracker's workflow when it can be read, else a guess from the name. */
+async function withStateCategories(a: TrackerArea, items: WorkItem[]): Promise<WorkItem[]> {
+  const byType = new Map<string, Map<string, string>>();
+  await Promise.all(
+    [...new Set(items.map((w) => w.type))].map(async (type) => {
+      const key = `${a.name}|${a.provider}|${type}`;
+      let entry = stateCategoryCache.get(key);
+      if (!entry || Date.now() - entry.at > 30 * 60_000) {
+        entry = {
+          at: Date.now(),
+          categories: runs
+            .workItemStates(a, type)
+            .then((states) => new Map(states.filter((st) => st.category).map((st) => [st.name.toLowerCase(), String(st.category)])))
+            .catch(() => new Map<string, string>()),
+        };
+        stateCategoryCache.set(key, entry);
+      }
+      byType.set(type, await entry.categories);
+    }),
+  );
+  return items.map((w) => ({ ...w, stateCategory: byType.get(w.type)?.get(w.state.toLowerCase()) ?? categoryOf(w.state) }));
+}
 
 const hitOf = (w: Pick<WorkItem, 'id' | 'title' | 'type' | 'state'> & { key?: string; url?: string }): { id: number; key?: string; title: string; type: string; state: string; url?: string } => ({
   id: w.id,
@@ -187,12 +210,12 @@ function settingsView(): Record<string, unknown> {
   return {
     engine,
     engines: listEngines(),
-    acpAgents: Object.values(ACP_AGENTS).map((d) => ({ id: d.id, label: d.label, docs: d.docs, apiKeyEnv: d.apiKeyEnv, apiKeySet: secrets.has(acpApiKeySecret(d.id)) })),
+    acpAgents: Object.values(ACP_AGENTS).map((d) => ({ id: d.id, label: d.label, docs: d.docs, apiKeyEnv: d.apiKeyEnv, apiKeySet: secrets.has(acpApiKeySecret(d.id)), signIn: !!d.login })),
     apiPresets: API_PRESETS,
     apiKeysSet: Object.fromEntries((engine.apis ?? []).map((c) => [c.id, secrets.has(apiKeySecret(c.id))])),
     areas: settings.get<TrackerArea[]>('tracker.areas', defaults.areas).map(normalizeArea),
     activeArea: settings.get<string>('tracker.activeArea', ''),
-    trackers: TRACKER_KINDS.map((kind) => ({ kind, label: TRACKER_LABELS[kind], tokenSet: secrets.has(trackerTokenKey(kind)) })),
+    trackers: TRACKER_KINDS.map((kind) => ({ kind, label: TRACKER_LABELS[kind], tokenSet: secrets.has(trackerTokenKey(kind)), profile: TRACKER_PROFILES[kind] })),
     jiraEmail: jiraEmail(),
     trackerServer: settings.get<string | null>('tracker.server', null),
     repos: settings.get<RepoConfig[]>('repos', defaults.repos),
@@ -200,7 +223,6 @@ function settingsView(): Record<string, unknown> {
     branchPrefix: settings.get<string>('git.branchPrefix', ''),
     maxReviewCycles: settings.get<number>('agents.maxReviewCycles', 1),
     permissionLevel: permissionLevel(),
-    burndownBackground: settings.get<boolean>('ui.burndownBackground', true),
     agents: agentNames(),
     version: config.version,
     inContainer: config.inContainer,
@@ -552,14 +574,13 @@ export function registerRoutes(app: FastifyInstance): void {
   });
 
   app.post('/api/chat', { bodyLimit: WITH_IMAGES_LIMIT }, async (req) => {
-    const b = body<{ message: string; images?: unknown; servers?: string[]; environment?: string; engine?: EngineId; model?: string; effort?: string }>(req);
+    // The engine is always the default one of Settings > Engines.
+    const b = body<{ message: string; images?: unknown; servers?: string[]; environment?: string; model?: string; effort?: string }>(req);
     const pasted = images(b.images);
-    let engine: EngineId | undefined;
     let model: string | undefined;
     let effort: string | undefined;
     try {
-      engine = parseEngineId(b.engine);
-      const chosen = engine ?? engineSettings().default;
+      const chosen = defaultEngineId();
       model = chooseModel('chat', b.model, chosen);
       effort = isAcpEngine(chosen) ? chooseEffort(model, b.effort, chosen) : undefined;
     } catch (e) {
@@ -570,7 +591,6 @@ export function registerRoutes(app: FastifyInstance): void {
       images: pasted,
       servers: Array.isArray(b.servers) ? b.servers.filter((s) => upstream.config(s)) : undefined,
       environment: ['dev', 'stg', 'prd', 'local'].includes(b.environment ?? '') ? b.environment : undefined,
-      engine,
       model,
       effort,
     });
@@ -598,6 +618,15 @@ export function registerRoutes(app: FastifyInstance): void {
     } catch (e) {
       throw new HttpError(502, `Could not list the models of ${engine}: ${errorMessage(e)}`);
     }
+  });
+
+  /** Connection test of a saved engine: signed in (agents) or key accepted (API connections), and the models it offers. */
+  app.post('/api/engines/:id/check', async (req) => {
+    const id = param(req, 'id');
+    if (!configuredEngineIds().includes(id)) {
+      throw new HttpError(400, 'Unknown engine: save the settings first');
+    }
+    return checkEngine(id);
   });
 
   app.post('/api/runs/:id/message', { bodyLimit: WITH_IMAGES_LIMIT }, async (req) => {
@@ -750,26 +779,8 @@ export function registerRoutes(app: FastifyInstance): void {
     }
     try {
       const snapshot = await runs.loadWorkItems(a, view, q.iteration || undefined);
-      const data = { area: a.name, ...snapshot, items: snapshot.items.map(withTaskActions) };
+      const data = { area: a.name, ...snapshot, items: (await withStateCategories(a, snapshot.items)).map(withTaskActions) };
       workItemCache.set(key, { at: Date.now(), data });
-      return data;
-    } catch (e) {
-      throw new HttpError(502, errorMessage(e));
-    }
-  });
-
-  app.get('/api/workitems/burndown', async (req) => {
-    const q = query(req);
-    const a = area(q.area);
-    const cached = burndownCache.get(a.name);
-    if (cached && !q.refresh && Date.now() - cached.at < 10 * 60_000) {
-      return cached.data;
-    }
-    try {
-      const tracker = trackerFor(a);
-      const sprint = tracker.burndown ? (await tracker.load('sprint')).iteration : undefined;
-      const data = { area: a.name, sprint: sprint ?? null, points: sprint && tracker.burndown ? await tracker.burndown(sprint) : [] };
-      burndownCache.set(a.name, { at: Date.now(), data });
       return data;
     } catch (e) {
       throw new HttpError(502, errorMessage(e));
@@ -786,25 +797,14 @@ export function registerRoutes(app: FastifyInstance): void {
   });
 
   app.put('/api/workitems/:id/state', async (req) => {
-    const b = body<{ area?: string; state: string; completedWork?: number; closing?: boolean }>(req);
+    const b = body<{ area?: string; state: string }>(req);
     const a = area(b.area);
     const fields: FieldUpdate = { state: str(b.state, 'state', 100) };
-    if (b.completedWork !== undefined) {
-      const hours = Number(b.completedWork);
-      if (!Number.isFinite(hours) || hours <= 0 || hours > 1000) {
-        throw new HttpError(400, 'completedWork must be a number of hours between 0 and 1000');
-      }
-      fields.completedWork = String(hours);
-    }
-    // Some processes want 0 on close, others an empty field: updateWorkItem clears it on InvalidNotEmpty.
-    if (b.closing || b.completedWork !== undefined) {
-      fields.remainingWork = '0';
-    }
     try {
       const item = await runs.updateWorkItem(a, Number(param(req, 'id')), fields);
       releases.invalidate([Number(param(req, 'id')), ...(item?.parentId ? [item.parentId] : [])]);
       [...workItemCache.keys()].filter((k) => k.startsWith(`${a.name}|`)).forEach((k) => workItemCache.delete(k));
-      return item && withTaskActions(item);
+      return item && withTaskActions((await withStateCategories(a, [item]))[0]);
     } catch (e) {
       throw new HttpError(502, errorMessage(e));
     }
@@ -906,23 +906,37 @@ export function registerRoutes(app: FastifyInstance): void {
     }
   });
 
-  // Choices for the area settings, read with the user's Azure DevOps sign-in.
-  const adoOptions = async <T>(req: FastifyRequest, need: ('organization' | 'project' | 'team')[], read: (c: AdoRestClient) => Promise<T>): Promise<T> => {
-    const q = query(req);
-    const scope = { organization: '', project: '', team: '' };
-    for (const key of need) {
-      scope[key] = str(q[key], key, 200);
-    }
+  /**
+   * Connection test of a board, saved or not: reads its sprints and items with the stored token and reports what it found,
+   * so the settings can offer its item types and task states.
+   */
+  app.post('/api/boards/check', async (req) => {
+    let board: TrackerArea;
     try {
-      return await read(new AdoRestClient({ ...scope, name: '', provider: 'azure-devops', areaPath: '', workItemTypes: [], stateAfterPullRequest: '' }));
+      board = normalizeArea(validateArea({ ...body<{ board: Partial<TrackerArea> }>(req).board, name: 'check', signOff: [] }));
     } catch (e) {
-      throw new HttpError(502, errorMessage(e));
+      throw new HttpError(400, errorMessage(e));
     }
-  };
-  app.get('/api/ado/organizations', async (req) => adoOptions(req, [], (c) => c.organizations()));
-  app.get('/api/ado/projects', async (req) => adoOptions(req, ['organization'], (c) => c.projects()));
-  app.get('/api/ado/teams', async (req) => adoOptions(req, ['organization', 'project'], (c) => c.teams()));
-  app.get('/api/ado/team-options', async (req) => adoOptions(req, ['organization', 'project', 'team'], (c) => c.teamOptions()));
+    const profile = TRACKER_PROFILES[board.provider];
+    try {
+      const tracker = trackerFor(board);
+      const [sprint, backlog] = await Promise.all([tracker.load('sprint'), tracker.load('backlog')]);
+      const items = [...sprint.items, ...backlog.items];
+      const types = [...new Set(items.filter((w) => w.type.toLowerCase() !== 'task').map((w) => w.type))].sort();
+      const childType = items.find((w) => w.type.toLowerCase() === 'task')?.type ?? 'Task';
+      const taskStates = profile.states === 'workflow' ? (await tracker.states(childType).catch(() => [])).map((st) => st.name) : [];
+      const sprintName = profile.sprint.singular.toLowerCase();
+      const message = [
+        sprint.iterations.length
+          ? `${sprint.iterations.length} ${sprint.iterations.length === 1 ? sprintName : profile.sprint.plural.toLowerCase()}${sprint.iteration ? `, current: ${sprint.iteration.name}` : `, none current`}`
+          : `no ${profile.sprint.plural.toLowerCase()} (only the backlog is listed)`,
+        `${backlog.items.length} open item${backlog.items.length === 1 ? '' : 's'} in the backlog`,
+      ].join('; ');
+      return { ok: true, message: `Connected: ${message}.`, types, taskStates };
+    } catch (e) {
+      return { ok: false, message: errorMessage(e), types: [], taskStates: [] };
+    }
+  });
 
   app.get('/api/people', async (req) => {
     const text = (query(req).q ?? '').trim();
@@ -1127,10 +1141,15 @@ export function registerRoutes(app: FastifyInstance): void {
       branchPrefix?: string;
       maxReviewCycles?: number;
       permissionLevel?: PermissionLevel;
-      burndownBackground?: boolean;
     }>(req);
     if (b.engine) {
-      settings.set('engine', validEngineSettings(b.engine));
+      const next = validEngineSettings(b.engine);
+      try {
+        consumeVerified(engineSettings(), next);
+      } catch (e) {
+        throw new HttpError(400, errorMessage(e));
+      }
+      settings.set('engine', next);
     }
     for (const [id, key] of Object.entries(b.apiKeys ?? {})) {
       if (key !== MASK && (engineSettings().apis ?? []).some((c) => c.id === id)) {
@@ -1177,9 +1196,6 @@ export function registerRoutes(app: FastifyInstance): void {
         throw new HttpError(400, 'Unknown permission level');
       }
       settings.set('agents.permissionLevel', b.permissionLevel);
-    }
-    if (b.burndownBackground !== undefined) {
-      settings.set('ui.burndownBackground', Boolean(b.burndownBackground));
     }
     workItemCache.clear();
     return settingsView();

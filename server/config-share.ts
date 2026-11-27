@@ -186,7 +186,6 @@ interface General {
   engine: EngineSettings;
   permissionLevel: PermissionLevel;
   maxReviewCycles: number;
-  burndownBackground: boolean;
   branchPrefix: string;
 }
 
@@ -204,7 +203,6 @@ const general: Section<General> = {
           engine,
           permissionLevel: settings.get<PermissionLevel>('agents.permissionLevel', 'balanced'),
           maxReviewCycles: settings.get<number>('agents.maxReviewCycles', 1),
-          burndownBackground: settings.get<boolean>('ui.burndownBackground', true),
           branchPrefix: settings.get<string>('git.branchPrefix', ''),
         } satisfies General,
         secrets: nonEmpty({
@@ -224,7 +222,6 @@ const general: Section<General> = {
       engine: validEngineSettings(obj(d.engine ?? {}, 'engine') as unknown as EngineSettings),
       permissionLevel: level,
       maxReviewCycles: Math.max(0, Math.min(5, Number(d.maxReviewCycles) || 0)),
-      burndownBackground: d.burndownBackground !== false,
       branchPrefix: String(d.branchPrefix ?? '').replace(/[^\w./-]/g, ''),
     };
   },
@@ -252,7 +249,6 @@ const general: Section<General> = {
     settings.set('engine', t.engine);
     settings.set('agents.permissionLevel', t.permissionLevel);
     settings.set('agents.maxReviewCycles', t.maxReviewCycles);
-    settings.set('ui.burndownBackground', t.burndownBackground);
     settings.set('git.branchPrefix', t.branchPrefix);
     for (const [name, value] of Object.entries(s)) {
       if (name.startsWith('api:')) {

@@ -92,8 +92,7 @@ import {
   youFirst,
 } from "../components/ReviewRequests";
 import { SignIns } from "../components/SignIns";
-import { AzureDevOpsAreaFields } from "../components/AreaEditor";
-import { PeoplePicker } from "../components/PeoplePicker";
+import { TrackerSection, boardProblem } from "../components/BoardSettings";
 import {
   type GithubRepo,
   GithubRepoPicker,
@@ -107,8 +106,13 @@ import {
   useAutoSave,
   useSaveStatusSlot,
 } from "@/lib/autosave";
+import {
+  EngineConnection,
+  useEngineCheck,
+} from "../components/EngineConnection";
 import type {
   AcpAgentId,
+  AcpAgentInfo,
   AcpAgentSettings,
   ApiConnection,
   ApiPreset,
@@ -117,8 +121,6 @@ import type {
   RepoConfig,
   SettingsView,
   TestEnvironment,
-  TrackerArea,
-  TrackerKind,
   VendorPortal,
 } from "../types";
 
@@ -130,90 +132,6 @@ interface ModelsList {
   defaultId?: string;
   error?: string;
 }
-
-interface TrackerFieldSpec {
-  label: string;
-  placeholder: string;
-}
-
-interface TrackerSpec {
-  organization?: TrackerFieldSpec;
-  project: TrackerFieldSpec;
-  team?: TrackerFieldSpec;
-  areaPath?: TrackerFieldSpec;
-  stateAfterPullRequest: boolean;
-  types: string;
-  token: { label: string; hint: string };
-}
-
-const TRACKERS: Record<TrackerKind, TrackerSpec> = {
-  "azure-devops": {
-    organization: { label: "Organization", placeholder: "my-organization" },
-    project: { label: "Project", placeholder: "My Project" },
-    team: { label: "Team", placeholder: "My Team" },
-    areaPath: { label: "Area path", placeholder: "My Project\\My Team" },
-    stateAfterPullRequest: true,
-    types: "User Story, Bug, Task",
-    token: {
-      label: "Azure DevOps personal access token",
-      hint: "Optional: without it, your Azure sign-in is used (also for git).",
-    },
-  },
-  jira: {
-    organization: {
-      label: "Site URL",
-      placeholder: "https://acme.atlassian.net",
-    },
-    project: { label: "Project key", placeholder: "PROJ" },
-    team: { label: "Board id (optional)", placeholder: "42" },
-    stateAfterPullRequest: true,
-    types: "Story, Bug, Task",
-    token: {
-      label: "Jira API token",
-      hint: "Jira Cloud: an API token from your Atlassian account, with the account email below.",
-    },
-  },
-  github: {
-    organization: { label: "Owner", placeholder: "my-org" },
-    project: { label: "Repository", placeholder: "my-repo" },
-    stateAfterPullRequest: false,
-    types: "bug, enhancement",
-    token: {
-      label: "GitHub token",
-      hint: "Optional: falls back to the GitHub sign-in.",
-    },
-  },
-  gitlab: {
-    organization: { label: "GitLab URL", placeholder: "https://gitlab.com" },
-    project: { label: "Project path", placeholder: "group/name" },
-    stateAfterPullRequest: false,
-    types: "bug, feature",
-    token: {
-      label: "GitLab personal access token",
-      hint: "Needs the api scope.",
-    },
-  },
-  linear: {
-    project: { label: "Team key", placeholder: "ENG" },
-    stateAfterPullRequest: false,
-    types: "Bug, Feature",
-    token: {
-      label: "Linear personal API key",
-      hint: "Linear settings > Security & access > Personal API keys.",
-    },
-  },
-};
-
-const NEW_BOARD: TrackerArea = {
-  name: "My board",
-  provider: "github",
-  organization: "",
-  project: "",
-  team: "",
-  areaPath: "",
-  workItemTypes: [],
-  stateAfterPullRequest: "",
-};
 
 /** Inputs keep trailing separators while typing; empty entries are dropped on save. */
 function cleanEngine(e: EngineSettings): EngineSettings {
@@ -246,15 +164,9 @@ function cleanEngine(e: EngineSettings): EngineSettings {
 }
 
 function settingsProblem(v: SettingsView): string | undefined {
-  if (
-    v.areas.some(
-      (a) =>
-        !a.name.trim() ||
-        !a.project.trim() ||
-        (a.provider !== "linear" && !a.organization.trim()),
-    )
-  ) {
-    return "every board needs a name, an organization and a project.";
+  const board = v.areas.map((a) => boardProblem(v, a)).find(Boolean);
+  if (board) {
+    return board;
   }
   if (
     v.repos.some(
@@ -269,7 +181,7 @@ function settingsProblem(v: SettingsView): string | undefined {
 }
 
 export function SettingsForm({
-  sections = ["engine", "agents", "appearance", "ado", "repos", "git"],
+  sections = ["engine", "agents", "ado", "repos", "git"],
   onSaved,
 }: {
   sections?: string[];
@@ -337,7 +249,6 @@ export function SettingsForm({
         branchPrefix: v.branchPrefix,
         maxReviewCycles: v.maxReviewCycles,
         permissionLevel: v.permissionLevel,
-        burndownBackground: v.burndownBackground,
       });
       // Typed secrets become the stored mask; anything typed meanwhile stays.
       const masked = (cur: string, was?: string): string =>
@@ -406,6 +317,7 @@ export function SettingsForm({
           setApiKeys={setApiKeys}
           acpKeys={acpKeys}
           setAcpKeys={setAcpKeys}
+          flush={autosave.flush}
         />
       )}
       {sections.includes("ado") && (
@@ -415,6 +327,7 @@ export function SettingsForm({
           tokens={trackerTokens}
           setTokens={setTrackerTokens}
           servers={servers.data}
+          flush={autosave.flush}
         />
       )}
       {sections.includes("repos") && (
@@ -617,27 +530,6 @@ export function SettingsForm({
           </CardContent>
         </Card>
       )}
-      {sections.includes("appearance") && (
-        <Card>
-          <CardHeader>
-            <CardTitle className="flex items-center gap-2">
-              <EyeIcon className="size-4 text-muted-foreground" /> Appearance
-            </CardTitle>
-          </CardHeader>
-          <CardContent>
-            <Label className="font-normal">
-              <Switch
-                checked={s.burndownBackground}
-                onCheckedChange={(burndownBackground) =>
-                  setS({ ...s, burndownBackground })
-                }
-              />{" "}
-              Show the sprint burndown chart in the background (Azure DevOps
-              boards)
-            </Label>
-          </CardContent>
-        </Card>
-      )}
       {message && (
         <Alert variant="info">
           <InfoIcon />
@@ -648,38 +540,194 @@ export function SettingsForm({
   );
 }
 
-/** Model of an agent other than Copilot: free text, with the agent's list as suggestions once it is saved. */
-function AgentModelInput({
-  engine,
+/**
+ * A coding agent: switch, connection (test, sign in or API key) and, once connected, the models the agent offers
+ * with its default model. Before that the model is free text.
+ */
+function AgentCard({
+  a,
+  on,
   listed,
-  value,
-  onChange,
+  settings,
+  model,
+  onModel,
+  onSettings,
+  onToggle,
+  apiKey,
+  onApiKey,
+  flush,
+  isDefault,
+  onUseDefault,
 }: {
-  engine: string;
+  a: AcpAgentInfo;
+  on: boolean;
   listed: boolean;
-  value: string;
-  onChange: (v: string) => void;
+  settings: AcpAgentSettings;
+  model: string;
+  onModel: (model: string) => void;
+  onSettings: (patch: Partial<AcpAgentSettings>) => void;
+  onToggle: (on: boolean) => void;
+  apiKey: string;
+  onApiKey: (key: string) => void;
+  flush: () => Promise<void>;
+  isDefault: boolean;
+  onUseDefault: () => void;
 }) {
-  const models = useLoad<ModelsList>(
-    listed ? `/api/models?engine=${encodeURIComponent(engine)}` : undefined,
+  const { check, checking, run } = useEngineCheck(a.id, flush);
+  // Switched on but not connected yet: the panel asks for the sign-in or key, and the agent is enabled by the first
+  // successful test.
+  const [connecting, setConnecting] = useState(false);
+  useEffect(() => {
+    if (check?.ok && connecting && !on) {
+      setConnecting(false);
+      onToggle(true);
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [check]);
+  // The list of a previous session (cached by the server) shows until a test replaces it.
+  const cached = useLoad<ModelsList>(
+    on && listed ? `/api/models?engine=${encodeURIComponent(a.id)}` : undefined,
   );
-  const listId = `models-${engine.replace(/[^\w-]/g, "-")}`;
+  const list = check?.ok ? check : cached.data;
+  const models = list?.models ?? [];
+  const defaultName = a.id === "copilot" ? "Copilot default" : "Agent default";
   return (
-    <>
-      <Input
-        value={value}
-        list={listId}
-        placeholder="Agent default"
-        onChange={(e) => onChange(e.target.value)}
-      />
-      <datalist id={listId}>
-        {models.data?.models.map((m) => (
-          <option key={m.id} value={m.id}>
-            {m.name}
-          </option>
-        ))}
-      </datalist>
-    </>
+    <div className="flex flex-col gap-4 rounded-lg border p-4">
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <Label className="cursor-pointer font-normal">
+          <Switch
+            checked={on || connecting}
+            disabled={isDefault}
+            title={isDefault ? "The default engine cannot be switched off: pick another default first." : undefined}
+            onCheckedChange={(next) => {
+              if (!next) {
+                setConnecting(false);
+                onToggle(false);
+              } else if (!on) {
+                setConnecting(true);
+              }
+            }}
+          />
+          <span className="font-medium">{a.label}</span>
+          {a.id === "copilot" && (
+            <span className="text-xs text-muted-foreground">
+              uses your GitHub sign-in
+            </span>
+          )}
+          {connecting && !on && (
+            <span className="text-xs text-muted-foreground">
+              switched on once the connection works
+            </span>
+          )}
+        </Label>
+        <a
+          href={a.docs}
+          target="_blank"
+          rel="noreferrer"
+          className="inline-flex items-center gap-1 text-xs text-muted-foreground hover:text-foreground"
+        >
+          Docs <ExternalLinkIcon className="size-3" />
+        </a>
+      </div>
+      {(on || connecting) && (
+        <>
+            <EngineConnection
+              check={check}
+              checking={checking}
+              onTest={run}
+              autoTest={connecting && !on}
+              signInKind={a.signIn ? a.id : undefined}
+              isDefault={isDefault}
+              onUseDefault={onUseDefault}
+              needsHint={
+                a.signIn
+                  ? "Use Sign in to authenticate this agent."
+                  : a.apiKeyEnv.length
+                    ? "Paste an API key below, or sign in once with the agent's own CLI in a terminal."
+                    : "Sign in with the agent's own CLI in a terminal."
+              }
+            >
+              {a.apiKeyEnv.length > 0 && (
+                <Field
+                  label="API key (optional)"
+                  hint={`${apiKey === MASK ? "A key is stored. " : apiKey ? "Saved when you leave the field or test the connection. " : "No key stored. "}Passed as ${a.apiKeyEnv.join(" / ")}. Signing in with the agent's own CLI login also works.`}
+                >
+                  <Input
+                    type="password"
+                    autoComplete="new-password"
+                    value={apiKey}
+                    placeholder={a.apiKeySet ? "Stored" : "Not set"}
+                    onChange={(e) => onApiKey(e.target.value)}
+                  />
+                </Field>
+              )}
+            </EngineConnection>
+          <div className="grid gap-4 sm:grid-cols-2">
+            <Field
+              label={a.id === "copilot" ? "Model (fallback)" : "Model (optional)"}
+              hint={
+                a.id === "copilot"
+                  ? "Used when no model was picked yet. Implement and Investigate remember your last choice."
+                  : models.length
+                    ? undefined
+                    : "Test the connection to list the models."
+              }
+            >
+              {models.length ? (
+                <NativeSelect
+                  value={model}
+                  onChange={(e) => onModel(e.target.value)}
+                >
+                  <option value="">
+                    {defaultName}
+                    {list?.defaultId ? ` (${list.defaultId})` : ""}
+                  </option>
+                  {model && !models.some((m) => m.id === model) && (
+                    <option value={model}>{model}</option>
+                  )}
+                  {models.map((m) => (
+                    <option key={m.id} value={m.id}>
+                      {m.name}
+                    </option>
+                  ))}
+                </NativeSelect>
+              ) : (
+                <Input
+                  value={model}
+                  placeholder={defaultName}
+                  onChange={(e) => onModel(e.target.value)}
+                />
+              )}
+            </Field>
+            <Field
+              label={a.id === "custom" ? "Command" : "Command (optional)"}
+              hint={
+                a.id === "custom"
+                  ? "Starts an agent that speaks ACP over stdio."
+                  : "Overrides the default command, for example a local install path."
+              }
+            >
+              <Input
+                className="font-mono"
+                value={settings.command ?? ""}
+                placeholder={a.id === "custom" ? "my-agent" : "default"}
+                onChange={(e) => onSettings({ command: e.target.value })}
+              />
+            </Field>
+            <Field label="Arguments (optional)" hint="Space-separated.">
+              <Input
+                className="font-mono"
+                value={(settings.args ?? []).join(" ")}
+                placeholder="--acp"
+                onChange={(e) =>
+                  onSettings({ args: e.target.value.split(" ") })
+                }
+              />
+            </Field>
+          </div>
+        </>
+      )}
+    </div>
   );
 }
 
@@ -690,6 +738,10 @@ function ApiConnectionRow({
   apiKey,
   onChange,
   onKey,
+  flush,
+  isDefault,
+  onUseDefault,
+  onEnabled,
   onRemove,
 }: {
   c: ApiConnection;
@@ -698,34 +750,24 @@ function ApiConnectionRow({
   apiKey: string;
   onChange: (patch: Partial<ApiConnection>) => void;
   onKey: (key: string) => void;
+  flush: () => Promise<void>;
+  isDefault: boolean;
+  onUseDefault: () => void;
+  /** A connection is switched on by its first successful test and off by the switch. */
+  onEnabled: (on: boolean) => void;
   onRemove: () => void;
 }) {
-  const [models, setModels] = useState<string[]>();
-  const [listing, setListing] = useState(false);
-  const [listError, setListError] = useState<string>();
-  const preset = s.apiPresets[c.preset];
-  const saved = s.engines.some((e) => e.id === `api:${c.id}`);
-  const listId = `api-models-${index}`;
-  const list = async (): Promise<void> => {
-    setListing(true);
-    setListError(undefined);
-    try {
-      const r = await get<ModelsList>(
-        `/api/models?engine=${encodeURIComponent(`api:${c.id}`)}&refresh=1`,
-      );
-      setModels(r.models.map((m) => m.id));
-      setListError(
-        r.error ??
-          (r.models.length
-            ? undefined
-            : "The endpoint lists no models; type the model name."),
-      );
-    } catch (e) {
-      setListError((e as Error).message);
-    } finally {
-      setListing(false);
+  const { check, checking, run } = useEngineCheck(`api:${c.id}`, flush);
+  const on = c.enabled !== false;
+  useEffect(() => {
+    if (check?.ok && !on) {
+      onEnabled(true);
     }
-  };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [check]);
+  const models = check?.ok ? check.models.map((m) => m.id) : undefined;
+  const preset = s.apiPresets[c.preset];
+  const listId = `api-models-${index}`;
   const choosePreset = (id: ApiPreset): void => {
     const p = s.apiPresets[id];
     onChange({
@@ -738,6 +780,31 @@ function ApiConnectionRow({
   };
   return (
     <div className="flex flex-col gap-4 rounded-lg border p-4">
+      <Label className="cursor-pointer font-normal">
+        <Switch
+          checked={on}
+          disabled={isDefault}
+          title={
+            isDefault
+              ? "The default engine cannot be switched off: pick another default first."
+              : undefined
+          }
+          onCheckedChange={(next) => {
+            if (!next) {
+              onEnabled(false);
+            } else if (!checking) {
+              void run();
+            }
+          }}
+        />
+        <span className="font-medium">{c.name || c.id}</span>
+        {!on && (
+          <span className="text-xs text-muted-foreground">
+            switched on once the connection works: fill in the endpoint and
+            the key, then test it
+          </span>
+        )}
+      </Label>
       <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
         <Field label="Name">
           <Input
@@ -800,27 +867,18 @@ function ApiConnectionRow({
         <Field
           label="Model"
           hint={
-            listError ??
-            (saved ? undefined : "Save the connection to list its models.")
+            check?.ok
+              ? `${check.models.length} model${check.models.length === 1 ? "" : "s"} found. Pick one from the list or type the name.`
+              : "Test the connection to list the models."
           }
           className="sm:col-span-2"
         >
-          <div className="flex gap-2">
-            <Input
-              className="flex-1"
-              value={c.model}
-              list={listId}
-              placeholder={preset?.model || "model name"}
-              onChange={(e) => onChange({ model: e.target.value })}
-            />
-            <Button
-              variant="outline"
-              disabled={!saved || listing}
-              onClick={() => void list()}
-            >
-              {listing ? <Spinner /> : <RefreshCwIcon />} List models
-            </Button>
-          </div>
+          <Input
+            value={c.model}
+            list={listId}
+            placeholder={preset?.model || "model name"}
+            onChange={(e) => onChange({ model: e.target.value })}
+          />
           <datalist id={listId}>
             {models?.map((m) => (
               <option key={m} value={m} />
@@ -830,9 +888,11 @@ function ApiConnectionRow({
         <Field
           label="API key"
           hint={
-            s.apiKeysSet[c.id]
+            apiKey === MASK
               ? "A key is stored. Clear the field to delete it."
-              : "No key stored."
+              : apiKey
+                ? "Saved when you leave the field or test the connection."
+                : "No key stored."
           }
         >
           <Input
@@ -844,10 +904,20 @@ function ApiConnectionRow({
           />
         </Field>
       </div>
+      <EngineConnection
+        check={check}
+        checking={checking}
+        onTest={run}
+        isDefault={isDefault}
+        onUseDefault={onUseDefault}
+        needsHint="Check the API key above (and the auth header)."
+      />
       <div className="flex justify-end">
         <Button
           variant="ghost"
           size="sm"
+          disabled={isDefault}
+          title={isDefault ? "The default engine cannot be removed." : undefined}
           className="text-muted-foreground hover:bg-destructive/10 hover:text-destructive"
           onClick={onRemove}
         >
@@ -865,6 +935,7 @@ function EngineSection({
   setApiKeys,
   acpKeys,
   setAcpKeys,
+  flush,
 }: {
   s: SettingsView;
   setS: (s: SettingsView) => void;
@@ -872,21 +943,23 @@ function EngineSection({
   setApiKeys: (keys: string[]) => void;
   acpKeys: Record<string, string>;
   setAcpKeys: (keys: Record<string, string>) => void;
+  /** Saves the pending settings now, so a connection test sees the key just typed. */
+  flush: () => Promise<void>;
 }) {
-  const copilotModels = useLoad<ModelsList>("/api/models?engine=copilot");
   const engine = s.engine;
   const apis = engine.apis ?? [];
   const setEngine = (patch: Partial<EngineSettings>): void =>
     setS({ ...s, engine: { ...engine, ...patch } });
   const agent = (id: AcpAgentId): AcpAgentSettings => engine.acp?.[id] ?? {};
   const enabled = (id: AcpAgentId): boolean =>
-    id === "copilot" || !!engine.acp?.[id]?.enabled;
+    id === "copilot"
+      ? engine.acp?.copilot?.enabled !== false
+      : !!engine.acp?.[id]?.enabled;
   const setAgent = (id: AcpAgentId, patch: Partial<AcpAgentSettings>): void =>
     setEngine({ acp: { ...engine.acp, [id]: { ...agent(id), ...patch } } });
   const toggle = (id: AcpAgentId, on: boolean): void =>
     setEngine({
       acp: { ...engine.acp, [id]: { ...agent(id), enabled: on } },
-      default: !on && engine.default === id ? "copilot" : engine.default,
       coder: !on && engine.coder === id ? undefined : engine.coder,
     });
   const agents = s.acpAgents.filter((a) => enabled(a.id));
@@ -895,7 +968,7 @@ function EngineSection({
   const choices = [
     ...agents.map((a) => ({ id: a.id as string, label: a.label })),
     ...apis
-      .filter((c) => c.id)
+      .filter((c) => c.id && c.enabled !== false)
       .map((c) => ({ id: `api:${c.id}`, label: c.name || c.id })),
   ];
   const setApi = (i: number, patch: Partial<ApiConnection>): void => {
@@ -923,17 +996,15 @@ function EngineSection({
           endpoint: p.endpoint,
           model: p.model,
           authHeader: p.authHeader,
+          // Switched on by its first successful connection test.
+          enabled: false,
         },
       ],
     });
     setApiKeys([...apiKeys, ""]);
   };
   const removeApi = (i: number): void => {
-    setEngine({
-      apis: apis.filter((_, j) => j !== i),
-      default:
-        engine.default === `api:${apis[i].id}` ? "copilot" : engine.default,
-    });
+    setEngine({ apis: apis.filter((_, j) => j !== i) });
     setApiKeys(apiKeys.filter((_, j) => j !== i));
   };
   return (
@@ -951,7 +1022,7 @@ function EngineSection({
         <div className="grid gap-4 sm:grid-cols-2">
           <Field
             label="Default engine"
-            hint="Used by chat and investigations unless you pick another one."
+            hint="Every AI feature (chat, investigations, automations, monitoring, implement and review runs) uses this engine and shows its models."
           >
             <NativeSelect
               value={engine.default}
@@ -968,8 +1039,8 @@ function EngineSection({
             </NativeSelect>
           </Field>
           <Field
-            label="Coding agent"
-            hint="Implement, review, test and tasking runs need a shell and the repository files, so they run on an agent, never on an API connection."
+            label="Coding agent (when the default is an API connection)"
+            hint="Implement, review, test and tasking runs need a shell and the repository files. They run on the default engine when it is an agent; an API connection cannot, so with one as default they use this agent."
           >
             <NativeSelect
               value={engine.coder ?? ""}
@@ -980,9 +1051,7 @@ function EngineSection({
                 })
               }
             >
-              <option value="">
-                Default engine when it is an agent, else Copilot
-              </option>
+              <option value="">None</option>
               {agents.map((a) => (
                 <option key={a.id} value={a.id}>
                   {a.label}
@@ -993,120 +1062,30 @@ function EngineSection({
         </div>
         <div className="text-sm font-medium">Agents</div>
         {s.acpAgents.map((a) => (
-          <div key={a.id} className="flex flex-col gap-4 rounded-lg border p-4">
-            <div className="flex flex-wrap items-center justify-between gap-2">
-              <Label className="cursor-pointer font-normal">
-                <Switch
-                  checked={enabled(a.id)}
-                  disabled={a.id === "copilot"}
-                  onCheckedChange={(on) => toggle(a.id, on)}
-                />
-                <span className="font-medium">{a.label}</span>
-                {a.id === "copilot" && (
-                  <span className="text-xs text-muted-foreground">
-                    always on, uses your GitHub sign-in
-                  </span>
-                )}
-              </Label>
-              <a
-                href={a.docs}
-                target="_blank"
-                rel="noreferrer"
-                className="inline-flex items-center gap-1 text-xs text-muted-foreground hover:text-foreground"
-              >
-                Docs <ExternalLinkIcon className="size-3" />
-              </a>
-            </div>
-            {enabled(a.id) && (
-              <div className="grid gap-4 sm:grid-cols-2">
-                {a.id === "copilot" ? (
-                  <Field
-                    label="Model (fallback)"
-                    hint="Used when no model was picked yet. Implement and Investigate remember your last choice."
-                  >
-                    <NativeSelect
-                      value={engine.copilotModel ?? ""}
-                      onChange={(e) =>
-                        setEngine({ copilotModel: e.target.value || undefined })
-                      }
-                    >
-                      <option value="">
-                        Copilot default
-                        {copilotModels.data?.defaultId
-                          ? ` (${copilotModels.data.defaultId})`
-                          : ""}
-                      </option>
-                      {engine.copilotModel &&
-                        !copilotModels.data?.models.some(
-                          (m) => m.id === engine.copilotModel,
-                        ) && (
-                          <option value={engine.copilotModel}>
-                            {engine.copilotModel}
-                          </option>
-                        )}
-                      {copilotModels.data?.models.map((m) => (
-                        <option key={m.id} value={m.id}>
-                          {m.name}
-                        </option>
-                      ))}
-                    </NativeSelect>
-                  </Field>
-                ) : (
-                  <Field label="Model (optional)">
-                    <AgentModelInput
-                      engine={a.id}
-                      listed={s.engines.some((e) => e.id === a.id)}
-                      value={agent(a.id).model ?? ""}
-                      onChange={(model) => setAgent(a.id, { model })}
-                    />
-                  </Field>
-                )}
-                {a.apiKeyEnv.length > 0 && (
-                  <Field
-                    label="API key (optional)"
-                    hint={`${a.apiKeySet ? "A key is stored. " : ""}Passed as ${a.apiKeyEnv.join(" / ")}. Signing in with the agent's own CLI login also works.`}
-                  >
-                    <Input
-                      type="password"
-                      autoComplete="new-password"
-                      value={acpKeys[a.id] ?? ""}
-                      placeholder={a.apiKeySet ? "Stored" : "Not set"}
-                      onChange={(e) =>
-                        setAcpKeys({ ...acpKeys, [a.id]: e.target.value })
-                      }
-                    />
-                  </Field>
-                )}
-                <Field
-                  label={a.id === "custom" ? "Command" : "Command (optional)"}
-                  hint={
-                    a.id === "custom"
-                      ? "Starts an agent that speaks ACP over stdio."
-                      : "Overrides the default command, for example a local install path."
-                  }
-                >
-                  <Input
-                    className="font-mono"
-                    value={agent(a.id).command ?? ""}
-                    placeholder={a.id === "custom" ? "my-agent" : "default"}
-                    onChange={(e) =>
-                      setAgent(a.id, { command: e.target.value })
-                    }
-                  />
-                </Field>
-                <Field label="Arguments (optional)" hint="Space-separated.">
-                  <Input
-                    className="font-mono"
-                    value={(agent(a.id).args ?? []).join(" ")}
-                    placeholder="--acp"
-                    onChange={(e) =>
-                      setAgent(a.id, { args: e.target.value.split(" ") })
-                    }
-                  />
-                </Field>
-              </div>
-            )}
-          </div>
+          <AgentCard
+            key={a.id}
+            a={a}
+            on={enabled(a.id)}
+            listed={s.engines.some((e) => e.id === a.id)}
+            settings={agent(a.id)}
+            model={
+              a.id === "copilot"
+                ? (engine.copilotModel ?? "")
+                : (agent(a.id).model ?? "")
+            }
+            onModel={(model) =>
+              a.id === "copilot"
+                ? setEngine({ copilotModel: model || undefined })
+                : setAgent(a.id, { model })
+            }
+            onSettings={(patch) => setAgent(a.id, patch)}
+            onToggle={(on) => toggle(a.id, on)}
+            apiKey={acpKeys[a.id] ?? ""}
+            onApiKey={(key) => setAcpKeys({ ...acpKeys, [a.id]: key })}
+            flush={flush}
+            isDefault={engine.default === a.id}
+            onUseDefault={() => setEngine({ default: a.id })}
+          />
         ))}
         <div className="flex flex-wrap items-start justify-between gap-2">
           <div className="flex flex-col gap-1">
@@ -1132,6 +1111,10 @@ function EngineSection({
             onKey={(key) =>
               setApiKeys(apiKeys.map((k, j) => (j === i ? key : k)))
             }
+            flush={flush}
+            isDefault={engine.default === `api:${c.id}`}
+            onUseDefault={() => setEngine({ default: `api:${c.id}` })}
+            onEnabled={(on) => setApi(i, { enabled: on })}
             onRemove={() => removeApi(i)}
           />
         ))}
@@ -1140,268 +1123,6 @@ function EngineSection({
   );
 }
 
-function TrackerSection({
-  s,
-  setS,
-  tokens,
-  setTokens,
-  servers,
-}: {
-  s: SettingsView;
-  setS: (s: SettingsView) => void;
-  tokens: Record<string, string>;
-  setTokens: (tokens: Record<string, string>) => void;
-  servers?: McpStatus[];
-}) {
-  const setArea = (i: number, patch: Partial<TrackerArea>): void =>
-    setS({
-      ...s,
-      areas: s.areas.map((a, j) => (j === i ? { ...a, ...patch } : a)),
-    });
-  const used = s.trackers.filter((t) =>
-    s.areas.some((a) => a.provider === t.kind),
-  );
-  return (
-    <Card>
-      <CardHeader>
-        <CardTitle className="flex items-center gap-2">
-          <LayoutListIcon className="size-4 text-muted-foreground" /> Work
-          tracking
-        </CardTitle>
-        <CardDescription>
-          The boards whose sprints and backlogs you work on:{" "}
-          {s.trackers.map((t) => t.label).join(", ")}.
-        </CardDescription>
-        <CardAction>
-          <Button
-            variant="outline"
-            size="sm"
-            onClick={() =>
-              setS({ ...s, areas: [...s.areas, { ...NEW_BOARD }] })
-            }
-          >
-            <PlusIcon /> Add board
-          </Button>
-        </CardAction>
-      </CardHeader>
-      <CardContent className="flex flex-col gap-4">
-        {s.areas.length === 0 && (
-          <p className="text-sm text-muted-foreground">
-            No board yet. Add one to see its work items.
-          </p>
-        )}
-        {s.areas.map((a, i) => {
-          const spec = TRACKERS[a.provider] ?? TRACKERS["azure-devops"];
-          return (
-            <div key={i} className="flex flex-col gap-4 rounded-lg border p-4">
-              <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
-                <Field label="Name">
-                  <Input
-                    value={a.name}
-                    onChange={(e) => setArea(i, { name: e.target.value })}
-                  />
-                </Field>
-                <Field label="Tracker">
-                  <NativeSelect
-                    value={a.provider}
-                    onChange={(e) => {
-                      const provider = e.target.value as TrackerKind;
-                      setArea(i, {
-                        provider,
-                        organization:
-                          provider === "gitlab" ? "https://gitlab.com" : "",
-                        project: "",
-                        team: "",
-                        areaPath: "",
-                        stateAfterPullRequest: "",
-                      });
-                    }}
-                  >
-                    {s.trackers.map((t) => (
-                      <option key={t.kind} value={t.kind}>
-                        {t.label}
-                      </option>
-                    ))}
-                  </NativeSelect>
-                </Field>
-                {a.provider !== "azure-devops" && (
-                  <>
-                    {spec.organization && (
-                      <Field label={spec.organization.label}>
-                        <Input
-                          value={a.organization}
-                          placeholder={spec.organization.placeholder}
-                          onChange={(e) =>
-                            setArea(i, { organization: e.target.value })
-                          }
-                        />
-                      </Field>
-                    )}
-                    <Field label={spec.project.label}>
-                      <Input
-                        value={a.project}
-                        placeholder={spec.project.placeholder}
-                        onChange={(e) =>
-                          setArea(i, { project: e.target.value })
-                        }
-                      />
-                    </Field>
-                    {spec.team && (
-                      <Field label={spec.team.label}>
-                        <Input
-                          value={a.team}
-                          placeholder={spec.team.placeholder}
-                          onChange={(e) => setArea(i, { team: e.target.value })}
-                        />
-                      </Field>
-                    )}
-                    {spec.areaPath && (
-                      <Field label={spec.areaPath.label}>
-                        <Input
-                          value={a.areaPath}
-                          placeholder={spec.areaPath.placeholder}
-                          onChange={(e) =>
-                            setArea(i, { areaPath: e.target.value })
-                          }
-                        />
-                      </Field>
-                    )}
-                    {spec.stateAfterPullRequest && (
-                      <Field label="State after pull request">
-                        <Input
-                          value={a.stateAfterPullRequest}
-                          placeholder="In Review"
-                          onChange={(e) =>
-                            setArea(i, {
-                              stateAfterPullRequest: e.target.value,
-                            })
-                          }
-                        />
-                      </Field>
-                    )}
-                  </>
-                )}
-              </div>
-              {a.provider === "azure-devops" ? (
-                <AzureDevOpsAreaFields
-                  area={a}
-                  onChange={(patch) => setArea(i, patch)}
-                />
-              ) : (
-                <Field
-                  label="Work item types"
-                  hint="Comma-separated; filters the backlog. Empty keeps every type."
-                >
-                  <Input
-                    value={a.workItemTypes.join(", ")}
-                    placeholder={spec.types}
-                    onChange={(e) =>
-                      setArea(i, {
-                        workItemTypes: e.target.value
-                          .split(",")
-                          .map((t) => t.trim()),
-                      })
-                    }
-                  />
-                </Field>
-              )}
-              <Field
-                label="Production sign-off (PO/FA)"
-                hint="Tagged in every production release announcement of this board so they can approve it."
-              >
-                <PeoplePicker
-                  board={a}
-                  value={a.signOff ?? []}
-                  onChange={(signOff) => setArea(i, { signOff })}
-                />
-              </Field>
-              <div className="flex items-center justify-between gap-2">
-                <Label className="cursor-pointer font-normal">
-                  <Checkbox
-                    checked={s.activeArea === a.name}
-                    onCheckedChange={(v) =>
-                      v === true && setS({ ...s, activeArea: a.name })
-                    }
-                  />{" "}
-                  Default board
-                </Label>
-                <Button
-                  variant="ghost"
-                  size="sm"
-                  className="text-muted-foreground hover:bg-destructive/10 hover:text-destructive"
-                  onClick={() =>
-                    setS({ ...s, areas: s.areas.filter((_, j) => j !== i) })
-                  }
-                >
-                  <Trash2Icon /> Remove
-                </Button>
-              </div>
-            </div>
-          );
-        })}
-        {used.length > 0 && (
-          <div className="grid gap-4 sm:grid-cols-2">
-            {used.map((t) => (
-              <Field
-                key={t.kind}
-                label={TRACKERS[t.kind].token.label}
-                hint={`${t.tokenSet ? "A token is stored. " : ""}${TRACKERS[t.kind].token.hint}`}
-              >
-                <Input
-                  type="password"
-                  autoComplete="new-password"
-                  value={tokens[t.kind] ?? ""}
-                  placeholder={t.tokenSet ? "Stored" : "Not set"}
-                  onChange={(e) =>
-                    setTokens({ ...tokens, [t.kind]: e.target.value })
-                  }
-                />
-              </Field>
-            ))}
-            {used.some((t) => t.kind === "jira") && (
-              <Field
-                label="Jira account email"
-                hint="Empty: the Jira token is a Jira Data Center personal access token."
-              >
-                <Input
-                  type="email"
-                  value={s.jiraEmail}
-                  placeholder="you@example.com"
-                  onChange={(e) => setS({ ...s, jiraEmail: e.target.value })}
-                />
-              </Field>
-            )}
-          </div>
-        )}
-        <Field
-          label="Tracker MCP server for agents"
-          hint="The MCP server agents use to read and update work items. Empty picks one automatically."
-          className="sm:max-w-md"
-        >
-          <NativeSelect
-            value={s.trackerServer ?? ""}
-            onChange={(e) =>
-              setS({ ...s, trackerServer: e.target.value || null })
-            }
-          >
-            <option value="">Automatic</option>
-            {s.trackerServer &&
-              !servers?.some((m) => m.name === s.trackerServer) && (
-                <option value={s.trackerServer}>{s.trackerServer}</option>
-              )}
-            {servers?.map((m) => (
-              <option key={m.name} value={m.name}>
-                {m.title && m.title !== m.name
-                  ? `${m.title} (${m.name})`
-                  : m.name}
-              </option>
-            ))}
-          </NativeSelect>
-        </Field>
-      </CardContent>
-    </Card>
-  );
-}
 interface SettingsSection {
   id: string;
   /** Former ids, so old links still open the section. */
@@ -1421,9 +1142,9 @@ const SETTINGS_GROUPS: { group: string; sections: SettingsSection[] }[] = [
         label: "General",
         icon: <SlidersHorizontalIcon />,
         description:
-          "The AI engine and model, how much agents may do on their own, and the look of the app.",
+          "The AI engine and model, and how much agents may do on their own.",
         render: () => (
-          <SettingsForm sections={["engine", "agents", "appearance"]} />
+          <SettingsForm sections={["engine", "agents"]} />
         ),
       },
       {

@@ -1,6 +1,7 @@
 import type { McpServerConfig } from './mcp/types.js';
 import { ACP_AGENTS } from './engine/agents.js';
 import { API_PRESETS } from './engine/openai.js';
+import { agentEnabled, apiEnabled } from './engine/registry.js';
 import type { AcpAgentId, ApiConnection, EngineSettings, RepoConfig, TrackerArea } from './settings.js';
 import { TRACKER_KINDS } from './trackers/types.js';
 
@@ -117,7 +118,7 @@ export function validEngineSettings(e: EngineSettings): EngineSettings {
     if (!/^https?:\/\//i.test(endpoint)) {
       throw badRequest('Endpoints must be http(s) URLs.');
     }
-    return { id, name: str(c.name, 'connection name', 100), preset: c.preset, endpoint, model: String(c.model ?? '').slice(0, 200), authHeader: ['bearer', 'api-key', 'none'].includes(c.authHeader) ? c.authHeader : 'bearer' };
+    return { id, name: str(c.name, 'connection name', 100), preset: c.preset, endpoint, model: String(c.model ?? '').slice(0, 200), authHeader: ['bearer', 'api-key', 'none'].includes(c.authHeader) ? c.authHeader : 'bearer', enabled: c.enabled !== false };
   });
   if (new Set(apis.map((c) => c.id)).size !== apis.length) {
     throw badRequest('Connection ids must be unique.');
@@ -134,12 +135,13 @@ export function validEngineSettings(e: EngineSettings): EngineSettings {
       model: a.model ? String(a.model).slice(0, 200) : undefined,
     };
   }
-  const known = ['copilot', ...Object.entries(acp).filter(([, a]) => a?.enabled).map(([id]) => id), ...apis.map((c) => `api:${c.id}`)];
+  const next: EngineSettings = { default: e.default, acp, apis };
+  const known = [...Object.keys(ACP_AGENTS).filter((id) => agentEnabled(next, id as AcpAgentId)), ...apis.filter(apiEnabled).map((c) => `api:${c.id}`)];
   if (!known.includes(e.default)) {
-    throw badRequest('The default engine must be Copilot, an enabled agent or an API connection.');
+    throw badRequest('The default engine must be an enabled engine.');
   }
 
-  const coder = e.coder && (e.coder === 'copilot' || acp[e.coder]?.enabled) ? e.coder : undefined;
+  const coder = e.coder && agentEnabled(next, e.coder) ? e.coder : undefined;
 
   return { default: e.default, coder, copilotModel: e.copilotModel || undefined, acp, apis };
 }

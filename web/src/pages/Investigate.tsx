@@ -31,7 +31,7 @@ import {
 import { usePastedImages } from "../components/PastedImages";
 import { RunPanel, StatusBadge } from "../components/RunPanel";
 import { ServersMenu } from "../components/ServersMenu";
-import type { McpStatus, RunSnapshot, SettingsView } from "../types";
+import type { McpStatus, RunSnapshot } from "../types";
 
 const PR_VARIANTS: Record<string, BadgeVariant> = {
   merged: "success",
@@ -50,14 +50,10 @@ export function InvestigatePage({
   navigate: (path: string) => void;
 }) {
   const servers = useLoad<McpStatus[]>("/api/mcp");
-  const settings = useLoad<SettingsView>("/api/settings");
   const [environment, setEnvironment] = useState("");
   const [selected, setSelected] = useState<string[]>();
-  const [engine, setEngine] = useState<string>("");
-  const modelChoice = useModelChoice("chat", engine);
-  const defaultEngine = settings.data?.engines.find(
-    (e) => e.id === settings.data?.engine.default,
-  );
+  // Chats always run on the default engine of Settings > Engines, and so does the model list.
+  const modelChoice = useModelChoice("chat");
   const [message, setMessage] = useState("");
   const pasted = usePastedImages();
   const [error, setError] = useState<string>();
@@ -89,7 +85,6 @@ export function InvestigatePage({
         images: pasted.payload(),
         servers: chosen,
         environment: environment || undefined,
-        engine: engine || undefined,
         model,
         effort,
       });
@@ -156,25 +151,6 @@ export function InvestigatePage({
                         setEnvironment(env);
                       }}
                     />
-                    <NativeSelect
-                      variant="ghost"
-                      value={engine}
-                      title="Engine"
-                      aria-label="Engine"
-                      onChange={(e) => setEngine(e.target.value)}
-                    >
-                      <option value="">
-                        {defaultEngine?.label ??
-                          settings.data?.engine.default ??
-                          "copilot"}{" "}
-                        (default)
-                      </option>
-                      {settings.data?.engines.map((e) => (
-                        <option key={e.id} value={e.id}>
-                          {e.label}
-                        </option>
-                      ))}
-                    </NativeSelect>
                   </>
                 }
                 info={

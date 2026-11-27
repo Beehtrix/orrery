@@ -38,7 +38,7 @@ export const FEATURES: Feature[] = [
     title: 'Work items',
     summary: 'Sprint and backlog of the configured boards (Azure DevOps, Jira, GitHub, GitLab, Linear): state and assignee changes, new tasks, and the agent runs started from a work item (implement, technical/FA test, subtask, sprint estimate).',
     pages: ['/workitems'],
-    prefixes: ['/api/workitems', '/api/areas', '/api/ado', '/api/people'],
+    prefixes: ['/api/workitems', '/api/areas', '/api/boards', '/api/people'],
     notes: '`area` is the name of an area configured in Settings (GET /api/settings lists them; omitted = the active area).',
   },
   {
@@ -126,7 +126,7 @@ export const FEATURES: Feature[] = [
     title: 'Settings and sign-ins',
     summary: 'Engines and models, work tracking boards, repositories, git identity, permission level, vendor portals, sign-ins (GitHub, Azure, AWS, Windows), configuration export and import.',
     pages: ['/settings', '/settings/general', '/settings/accounts', '/settings/azure-devops', '/settings/repositories', '/settings/share', '/settings/portals', '/settings/notifications'],
-    prefixes: ['/api/settings', '/api/github', '/api/portals', '/api/signins', '/api/consoles', '/api/setup', '/api/notifications', '/api/config'],
+    prefixes: ['/api/settings', '/api/engines', '/api/github', '/api/portals', '/api/signins', '/api/consoles', '/api/setup', '/api/notifications', '/api/config'],
     notes: 'PUT /api/settings changes only the fields given. Secrets come back masked.',
   },
   {
@@ -148,7 +148,8 @@ export const HINTS: Record<string, string> = {
   'GET /api/workitems': 'Query area?, view? ("sprint" default or "backlog"), iteration?, refresh?=1. Items carry the actions allowed on them.',
   'GET /api/workitems/search': 'Query q (text or id), area?.',
   'GET /api/workitems/states': 'Query type (work item type), area?.',
-  'PUT /api/workitems/:id/state': 'Body { state, area?, completedWork? (hours), closing? }.',
+  'PUT /api/workitems/:id/state': 'Body { state, area? }.',
+  'POST /api/boards/check': 'Tests a board before or after it is saved. Body { board: { provider, organization, project, team? } }; returns what it found (sprints, item types, task states).',
   'PUT /api/workitems/:id/assignee': 'Body { assignee (email or display name, empty to unassign), area? }.',
   'POST /api/workitems/:id/tasks': 'Creates a task under a story or bug. Body { title, area?, assignToMe? (default true) }.',
   'POST /api/workitems/:id/implement': 'Starts an implement run (code, review, commit) on a task. Body { repo (a repository name from GET /api/settings), mode?: "container"|"local"|"vscode", model?, area? }.',
@@ -214,7 +215,8 @@ export const HINTS: Record<string, string> = {
   'PUT /api/library/file': 'Body { path, content }.',
   'DELETE /api/library/file': 'Query path.',
   'GET /api/audit': 'Query server? ("app" for the app actions of chats), limit?.',
-  'PUT /api/settings': 'Body with any of { engine, areas, activeArea, repos, git: { userName, userEmail }, branchPrefix, maxReviewCycles, permissionLevel: "strict"|"balanced"|"autonomous", burndownBackground }.',
+  'PUT /api/settings': 'Body with any of { engine, areas, activeArea, repos, git: { userName, userEmail }, branchPrefix, maxReviewCycles, permissionLevel: "strict"|"balanced"|"autonomous" }.',
+  'POST /api/engines/:id/check': 'Validates the connection of a saved engine (signed in or key accepted) and returns its models and default model.',
   'POST /api/config/export': 'Body { sections?, includeSecrets?, password? (required with secrets) }.',
 };
 

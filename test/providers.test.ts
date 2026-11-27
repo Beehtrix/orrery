@@ -3,12 +3,15 @@ import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { beforeAll, describe, expect, it } from 'vitest';
 import { openDb } from '../server/db';
-import { codingAgent, engineFor, listEngines, parseEngineId } from '../server/engine/registry';
-import { settings } from '../server/settings';
+import { apiHeaders } from '../server/engine/openai';
+import { codingAgent, consumeVerified, defaultEngineId, engineFor, listEngines, markVerified, parseEngineId } from '../server/engine/registry';
+import { type EngineSettings, settings } from '../server/settings';
 import { toAdoFields } from '../server/trackers/azure-devops/index';
-import { branchRef, categoryOf, htmlToText, refOf } from '../server/trackers/common';
+import { buildBacklogWiql } from '../server/trackers/azure-devops/parse';
+import { branchRef, categoryOf, htmlToText, isNotStarted, refOf } from '../server/trackers/common';
+import { TRACKER_PROFILES, boardLabel } from '../server/trackers/profiles';
 import { normalizeArea, trackerContext, trackerFor } from '../server/trackers/index';
-import type { TrackerArea } from '../server/trackers/types';
+import { TRACKER_KINDS, type TrackerArea } from '../server/trackers/types';
 import { initVault } from '../server/vault';
 
 beforeAll(() => {
@@ -79,27 +82,123 @@ describe('trackers', () => {
 });
 
 describe('engines', () => {
-  it('offers Copilot, enabled agents and every API connection', () => {
-    // Given Claude Code enabled, Codex disabled and an Ollama connection
+  const ollama = { id: 'local', name: 'Ollama', preset: 'ollama' as const, endpoint: 'http://localhost:11434/v1/chat/completions', model: 'qwen3:14b', authHeader: 'none' as const };
+
+  it('offers the enabled agents and the enabled API connections', () => {
+    // Given Copilot on by default, Claude Code enabled, Codex disabled, an Ollama connection and a new connection not tested yet
     settings.set('engine', {
       default: 'api:local',
       acp: { claude: { enabled: true }, codex: { enabled: false } },
-      apis: [{ id: 'local', name: 'Ollama', preset: 'ollama', endpoint: 'http://localhost:11434/v1/chat/completions', model: 'qwen3:14b', authHeader: 'none' }],
+      apis: [ollama, { ...ollama, id: 'new', name: 'New', enabled: false }],
     });
 
     // When the engines are listed
     const ids = listEngines().map((e) => e.id);
 
-    // Then only usable ones are offered, and coding runs fall back to an agent
+    // Then only usable ones are offered
     expect(ids).toEqual(['copilot', 'claude', 'api:local']);
     expect(engineFor('api:local').label).toBe('Ollama');
     expect(engineFor('claude').label).toBe('Claude Code');
-    expect(codingAgent()).toBe('copilot');
     expect(() => parseEngineId('codex')).toThrow(/Unknown engine/);
+    expect(() => parseEngineId('api:new')).toThrow(/Unknown engine/);
   });
 
-  it('runs coding work with the chosen agent', () => {
-    settings.set('engine', { default: 'claude', coder: 'claude', acp: { claude: { enabled: true } } });
+  it('lets Copilot be switched off like any other agent', () => {
+    settings.set('engine', { default: 'claude', acp: { copilot: { enabled: false }, claude: { enabled: true } } });
+
+    expect(listEngines().map((e) => e.id)).toEqual(['claude']);
+  });
+
+  it('runs every feature on the default engine, and fails clearly when it is not enabled', () => {
+    settings.set('engine', { default: 'claude', acp: { claude: { enabled: true } } });
+    expect(defaultEngineId()).toBe('claude');
+    expect(engineFor(undefined).label).toBe('Claude Code');
+
+    settings.set('engine', { default: 'codex', acp: { codex: { enabled: false } } });
+    expect(() => defaultEngineId()).toThrow(/not enabled/);
+  });
+
+  it('runs coding work on the default engine when it is an agent, whatever the coding agent says', () => {
+    settings.set('engine', { default: 'claude', coder: 'copilot', acp: { claude: { enabled: true } } });
+
     expect(codingAgent()).toBe('claude');
+  });
+
+  it('uses the coding agent only when the default engine is an API connection, and says so when there is none', () => {
+    settings.set('engine', { default: 'api:local', coder: 'claude', acp: { claude: { enabled: true } }, apis: [ollama] });
+    expect(codingAgent()).toBe('claude');
+
+    settings.set('engine', { default: 'api:local', apis: [ollama] });
+    expect(() => codingAgent()).toThrow(/coding agent/);
+  });
+
+  it('enables an engine only after its connection test passed, once', () => {
+    const off = { default: 'copilot' } as EngineSettings;
+    const on = { default: 'copilot', acp: { claude: { enabled: true } }, apis: [ollama] } as EngineSettings;
+
+    // Without a test, switching on is refused
+    expect(() => consumeVerified(off, on)).toThrow(/Test the connection/);
+
+    // After tests, the switch goes through and the results are used up
+    markVerified('claude');
+    markVerified('api:local');
+    consumeVerified(off, on);
+    expect(() => consumeVerified(off, on)).toThrow(/Test the connection/);
+
+    // Engines that stay as they are need no test
+    consumeVerified(on, on);
+  });
+
+  it('sends the Anthropic key and version headers to the Anthropic API only', () => {
+    expect(apiHeaders('https://api.anthropic.com/v1/chat/completions', 'bearer', 'k')).toEqual({ Authorization: 'Bearer k', 'x-api-key': 'k', 'anthropic-version': '2023-06-01' });
+    expect(apiHeaders('https://api.openai.com/v1/chat/completions', 'bearer', 'k')).toEqual({ Authorization: 'Bearer k' });
+    expect(apiHeaders('https://x.openai.azure.com/openai/v1/chat/completions', 'api-key', 'k')).toEqual({ 'api-key': 'k' });
+    expect(apiHeaders('http://localhost:11434/v1/chat/completions', 'none', 'k')).toEqual({});
+  });
+});
+
+describe('boards on any tracker', () => {
+  const board = (patch: Partial<TrackerArea>): TrackerArea => normalizeArea({ name: 'b', provider: 'github', organization: '', project: '', team: '', areaPath: '', workItemTypes: [], stateAfterPullRequest: '', ...patch });
+
+  it('describes every tracker: its connection fields, sprint and child names, and token', () => {
+    for (const kind of TRACKER_KINDS) {
+      const p = TRACKER_PROFILES[kind];
+      expect(p.kind).toBe(kind);
+      expect(p.fields.some((f) => f.required)).toBe(true);
+      expect(p.sprint.singular && p.child.singular && p.token.label).toBeTruthy();
+    }
+    expect(TRACKER_PROFILES.github.sprint.singular).toBe('Milestone');
+    expect(TRACKER_PROFILES.linear.sprint.singular).toBe('Cycle');
+    expect(TRACKER_PROFILES.github.states).toBe('open-closed');
+  });
+
+  it('names the board the way each tracker addresses it', () => {
+    expect(boardLabel(board({ organization: 'acme', project: 'web' }))).toBe('acme/web');
+    expect(boardLabel(board({ provider: 'jira', organization: 'https://acme.atlassian.net/', project: 'PROJ' }))).toBe('PROJ on acme.atlassian.net');
+    expect(boardLabel(board({ provider: 'azure-devops', organization: 'org', project: 'Shop', team: 'Payments' }))).toBe('org / Shop / Payments');
+    expect(boardLabel(board({ provider: 'linear', project: 'ENG' }))).toBe('Linear team ENG');
+  });
+
+  it('starts flows on items nobody started, whatever the tracker calls that state', () => {
+    // Given the workflow of the tracker when it is known
+    const jira = [
+      { name: 'To Do', category: 'Proposed' },
+      { name: 'In Progress', category: 'InProgress' },
+      { name: 'Done', category: 'Completed' },
+    ];
+
+    // Then its "not started" category decides, else the name
+    expect(isNotStarted('To Do', jira)).toBe(true);
+    expect(isNotStarted('In Progress', jira)).toBe(false);
+    expect(isNotStarted('Open')).toBe(true);
+    expect(isNotStarted('Approved')).toBe(true);
+    expect(isNotStarted('New')).toBe(true);
+    expect(isNotStarted('Active')).toBe(false);
+    expect(isNotStarted('Closed')).toBe(false);
+  });
+
+  it('lists an Azure DevOps backlog without an area path or a type filter', () => {
+    expect(buildBacklogWiql('', [])).not.toMatch(/AreaPath|WorkItemType/);
+    expect(buildBacklogWiql('Shop\Payments', ['Bug'])).toContain("[System.AreaPath] UNDER 'Shop\Payments' AND [System.WorkItemType] IN ('Bug')");
   });
 });

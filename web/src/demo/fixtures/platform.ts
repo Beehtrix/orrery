@@ -1,17 +1,15 @@
 /**
  * The app shell of the demo: auth, setup, sign-ins, settings, portals, review requests, agents and skills, usage,
- * models, update status, Azure DevOps and GitHub pickers, and the sprint burndown.
+ * models, update status and the GitHub pickers.
  */
 import type { AuthState } from '../../App';
-import type { TeamOptions } from '../../components/AreaEditor';
-import type { Burndown } from '../../components/BurndownBackground';
 import type { GithubRepo } from '../../components/GithubRepoPicker';
 import type { ModelsView } from '../../components/ModelSelect';
 import type { ReviewWatchView } from '../../components/ReviewRequests';
 import type { UpdateView } from '../../components/UpdateBanner';
 import type { Totals, UsageSummary } from '../../components/UsageWidget';
 import type { DeployConfigView, LibraryFile } from '../../pages/Settings';
-import type { ConsoleState, PersonRef, SettingsView, SignInStatus, TrackerArea, TrackerKind, VendorPortal } from '../../types';
+import type { ConsoleState, PersonRef, SettingsView, SignInStatus, TrackerArea, TrackerKind, TrackerProfile, VendorPortal } from '../../types';
 import { DemoHttpError, route } from '../router';
 import { ago, clone, DAY, emit, HOUR, MINUTE, newId, notify, sleep } from '../util';
 import { AREA_NAME, AREA_PATH, FA, GITHUB_ORG, ME, ORG, PEOPLE, PO, PROJECT, REPOS, SPRINT, TASKS, TEAM } from '../world';
@@ -208,11 +206,11 @@ const AREAS: TrackerArea[] = [
 ];
 
 const ACP_AGENTS: SettingsView['acpAgents'] = [
-  { id: 'copilot', label: 'GitHub Copilot CLI', docs: 'https://github.com/github/copilot-cli', apiKeyEnv: [], apiKeySet: false },
-  { id: 'claude', label: 'Claude Code', docs: 'https://github.com/zed-industries/claude-code-acp', apiKeyEnv: ['ANTHROPIC_API_KEY'], apiKeySet: true },
-  { id: 'codex', label: 'OpenAI Codex', docs: 'https://github.com/zed-industries/codex-acp', apiKeyEnv: ['OPENAI_API_KEY', 'CODEX_API_KEY'], apiKeySet: false },
-  { id: 'gemini', label: 'Gemini CLI', docs: 'https://github.com/google-gemini/gemini-cli', apiKeyEnv: ['GEMINI_API_KEY'], apiKeySet: false },
-  { id: 'custom', label: 'Custom ACP agent', docs: 'https://agentclientprotocol.com', apiKeyEnv: [], apiKeySet: false },
+  { id: 'copilot', label: 'GitHub Copilot CLI', docs: 'https://github.com/github/copilot-cli', apiKeyEnv: [], apiKeySet: false, signIn: true },
+  { id: 'claude', label: 'Claude Code', docs: 'https://github.com/zed-industries/claude-code-acp', apiKeyEnv: ['ANTHROPIC_API_KEY'], apiKeySet: true, signIn: false },
+  { id: 'codex', label: 'OpenAI Codex', docs: 'https://github.com/zed-industries/codex-acp', apiKeyEnv: ['OPENAI_API_KEY', 'CODEX_API_KEY'], apiKeySet: false, signIn: false },
+  { id: 'gemini', label: 'Gemini CLI', docs: 'https://github.com/google-gemini/gemini-cli', apiKeyEnv: ['GEMINI_API_KEY'], apiKeySet: false, signIn: false },
+  { id: 'custom', label: 'Custom ACP agent', docs: 'https://agentclientprotocol.com', apiKeyEnv: [], apiKeySet: false, signIn: false },
 ];
 
 const API_PRESETS: SettingsView['apiPresets'] = {
@@ -243,10 +241,78 @@ const settings = {
   branchPrefix: '',
   maxReviewCycles: 2,
   permissionLevel: 'balanced' as SettingsView['permissionLevel'],
-  burndownBackground: true,
 };
 
 const TRACKER_LABELS: Record<TrackerKind, string> = { 'azure-devops': 'Azure DevOps', jira: 'Jira', github: 'GitHub Issues', gitlab: 'GitLab Issues', linear: 'Linear' };
+
+/** Same as TRACKER_PROFILES of the server. */
+const PROFILES: Record<TrackerKind, TrackerProfile> = {
+  'azure-devops': {
+    kind: 'azure-devops',
+    label: 'Azure DevOps',
+    fields: [
+      { key: 'organization', label: 'Organization', placeholder: 'my-organization', required: true },
+      { key: 'project', label: 'Project', placeholder: 'My Project', required: true },
+      { key: 'team', label: 'Team', placeholder: 'My Team', required: true, hint: 'Its sprints and backlog are listed.' },
+    ],
+    sprint: { singular: 'Sprint', plural: 'Sprints' },
+    child: { singular: 'Task', plural: 'Tasks' },
+    states: 'workflow',
+    typesExample: 'User Story, Bug',
+    token: { label: 'Azure DevOps personal access token', hint: 'Optional: without it, your Microsoft sign-in is used.', optional: true },
+  },
+  jira: {
+    kind: 'jira',
+    label: 'Jira',
+    fields: [
+      { key: 'organization', label: 'Site URL', placeholder: 'https://acme.atlassian.net', required: true },
+      { key: 'project', label: 'Project key', placeholder: 'PROJ', required: true },
+      { key: 'team', label: 'Board id', placeholder: '42', required: false, hint: 'Optional: the first Scrum board of the project otherwise.' },
+    ],
+    sprint: { singular: 'Sprint', plural: 'Sprints' },
+    child: { singular: 'Sub-task', plural: 'Sub-tasks' },
+    states: 'workflow',
+    typesExample: 'Story, Bug',
+    token: { label: 'Jira API token', hint: 'Jira Cloud: an API token of your Atlassian account, with its email below. Data Center: a personal access token.', optional: false },
+    needsEmail: true,
+  },
+  github: {
+    kind: 'github',
+    label: 'GitHub Issues',
+    fields: [
+      { key: 'organization', label: 'Owner', placeholder: 'my-org', required: true },
+      { key: 'project', label: 'Repository', placeholder: 'my-repo', required: true },
+    ],
+    sprint: { singular: 'Milestone', plural: 'Milestones' },
+    child: { singular: 'Sub-issue', plural: 'Sub-issues' },
+    states: 'open-closed',
+    typesExample: 'Bug, User Story',
+    token: { label: 'GitHub token', hint: 'Optional: your GitHub sign-in is used otherwise.', optional: true },
+  },
+  gitlab: {
+    kind: 'gitlab',
+    label: 'GitLab Issues',
+    fields: [
+      { key: 'organization', label: 'GitLab URL', placeholder: 'https://gitlab.com', required: true, initial: 'https://gitlab.com' },
+      { key: 'project', label: 'Project path', placeholder: 'group/name', required: true },
+    ],
+    sprint: { singular: 'Milestone', plural: 'Milestones' },
+    child: { singular: 'Child task', plural: 'Child tasks' },
+    states: 'open-closed',
+    typesExample: 'Bug, User Story',
+    token: { label: 'GitLab personal access token', hint: 'Needs the api scope.', optional: false },
+  },
+  linear: {
+    kind: 'linear',
+    label: 'Linear',
+    fields: [{ key: 'project', label: 'Team key', placeholder: 'ENG', required: true }],
+    sprint: { singular: 'Cycle', plural: 'Cycles' },
+    child: { singular: 'Sub-issue', plural: 'Sub-issues' },
+    states: 'workflow',
+    typesExample: 'Bug, Feature',
+    token: { label: 'Linear personal API key', hint: 'Linear settings > Security & access > Personal API keys.', optional: false },
+  },
+};
 
 function settingsView(): SettingsView {
   const { trackerTokens, ...rest } = settings;
@@ -258,7 +324,7 @@ function settingsView(): SettingsView {
     ],
     acpAgents: ACP_AGENTS,
     apiPresets: API_PRESETS,
-    trackers: (Object.keys(TRACKER_LABELS) as TrackerKind[]).map((kind) => ({ kind, label: TRACKER_LABELS[kind], tokenSet: !!trackerTokens[kind] })),
+    trackers: (Object.keys(TRACKER_LABELS) as TrackerKind[]).map((kind) => ({ kind, label: TRACKER_LABELS[kind], tokenSet: !!trackerTokens[kind], profile: PROFILES[kind] })),
     agents: libraryFiles()
       .filter((f) => f.kind === 'agent')
       .map((f) => f.name),
@@ -314,9 +380,6 @@ route('PUT', '/api/settings', (req) => {
   }
   if (b.permissionLevel) {
     settings.permissionLevel = b.permissionLevel;
-  }
-  if (b.burndownBackground !== undefined) {
-    settings.burndownBackground = !!b.burndownBackground;
   }
   return settingsView();
 });
@@ -777,6 +840,13 @@ const MODELS: ModelsView['models'] = [
   { id: 'gemini-3-pro', name: 'Gemini 3 Pro', description: 'Large context window.', price: 'medium' },
 ];
 
+route('POST', '/api/engines/:id/check', (req) => {
+  const id = req.params.id;
+  const api = settings.engine.apis?.find((c) => `api:${c.id}` === id);
+  const models = api ? [{ id: api.model, name: api.model }] : MODELS;
+  return { ok: true, message: `Connected. ${models.length} model${models.length === 1 ? '' : 's'} available.`, models, defaultId: api?.model ?? 'claude-sonnet-4.5', needsSignIn: false };
+});
+
 route('GET', '/api/models', (): ModelsView => ({ models: MODELS, defaultId: 'claude-sonnet-4.5', configured: settings.engine.copilotModel ?? null, last: { implement: 'claude-sonnet-4.5', chat: 'gpt-5.1' } }));
 
 function usage(): UsageSummary {
@@ -891,39 +961,14 @@ const EXTRA_PEOPLE: PersonRef[] = [
   { name: 'Liam O’Connor', email: 'liam.oconnor@contoso.example' },
 ];
 
-const PROJECTS: Record<string, string[]> = {
-  [ORG]: [PROJECT, 'Fabrikam Migration', 'Platform Engineering'],
-  'contoso-labs': ['Experiments'],
-};
-
-const TEAMS_BY_PROJECT: Record<string, string[]> = {
-  [PROJECT]: [TEAM, 'Platform Guild', 'Customer Experience', `${PROJECT} Team`],
-  'Fabrikam Migration': ['Migration Crew', 'Fabrikam Migration Team'],
-  'Platform Engineering': ['SRE', 'Developer Experience'],
-  Experiments: ['Labs'],
-};
-
-route('GET', '/api/ado/organizations', () => Object.keys(PROJECTS));
-route('GET', '/api/ado/projects', (req) => {
-  const org = req.query.get('organization') ?? '';
-  const list = PROJECTS[org];
-  if (!list) {
-    throw new DemoHttpError(502, `TF400813: The user '${ME.email}' is not authorized to access organization '${org}'.`);
-  }
-  return list;
-});
-route('GET', '/api/ado/teams', (req) => TEAMS_BY_PROJECT[req.query.get('project') ?? ''] ?? [`${req.query.get('project')} Team`]);
-route('GET', '/api/ado/team-options', (req): TeamOptions => {
-  const project = req.query.get('project') ?? '';
-  const team = req.query.get('team') ?? '';
-  const slug = team.replace(/ (Squad|Guild|Team|Crew)$/, '');
+route('POST', '/api/boards/check', (req) => {
+  const board = (req.body as { board?: { provider?: TrackerKind } }).board;
+  const profile = PROFILES[board?.provider ?? 'azure-devops'];
   return {
-    project,
-    team,
-    areaPaths: [project, `${project}\\${slug}`, `${project}\\${slug}\\API`, `${project}\\${slug}\\Portal`],
-    defaultAreaPath: `${project}\\${slug}`,
-    workItemTypes: ['User Story', 'Bug', 'Spike'],
-    taskStates: ['New', 'Active', 'Resolved', 'Closed', 'Removed'],
+    ok: true,
+    message: `Connected: 6 ${profile.sprint.plural.toLowerCase()}, current: ${SPRINT.name}; 24 open items in the backlog.`,
+    types: ['Bug', 'Spike', 'User Story'],
+    taskStates: profile.states === 'workflow' ? ['New', 'Active', 'Resolved', 'Closed', 'Removed'] : [],
   };
 });
 
@@ -935,25 +980,3 @@ route('GET', '/api/people', (req) => {
   return { people: [...PEOPLE, ...EXTRA_PEOPLE].filter((p) => p.name.toLowerCase().includes(q) || p.email.toLowerCase().includes(q)).slice(0, 10) };
 });
 
-// ---------- sprint burndown ----------
-
-const SPRINT_DAYS = 14;
-
-route('GET', '/api/workitems/burndown', (req): Burndown & { area: string } => {
-  const start = new Date(SPRINT.start);
-  start.setUTCHours(0, 0, 0, 0);
-  const finish = new Date(start.getTime() + (SPRINT_DAYS - 1) * DAY);
-  const days = Math.max(1, Math.floor((Date.now() - start.getTime()) / DAY) + 1);
-  const burned = [0, 6, 19, 27, 27, 41, 58, 66, 79, 92, 101, 118, 131, 146];
-  const scopeAdded = [0, 0, 0, 8, 8, 8, 8, 8, 8, 8, 8, 8, 8, 8];
-  const total = 172;
-  const points = Array.from({ length: Math.min(days, SPRINT_DAYS) }, (_, i) => ({
-    date: new Date(start.getTime() + i * DAY).toISOString(),
-    remaining: total + scopeAdded[i] - burned[i] - (i === days - 1 ? 3 : 0),
-  }));
-  return {
-    area: req.query.get('area') || settings.activeArea,
-    sprint: { id: SPRINT.id, name: SPRINT.name, path: SPRINT.path, timeFrame: 'current', startDate: start.toISOString(), finishDate: finish.toISOString() },
-    points,
-  };
-});

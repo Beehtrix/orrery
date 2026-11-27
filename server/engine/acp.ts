@@ -20,6 +20,11 @@ export interface AcpSessionOptions {
   model?: string;
   /** Reasoning effort level, selected through the protocol when the model offers one. */
   reasoningEffort?: string;
+  /**
+   * An API key was put in the environment: sign in with the agent's API key method (`authenticate`) before the session.
+   * Codex and Gemini CLI refuse every session until the client does so, whatever the environment holds.
+   */
+  authWithApiKey?: boolean;
   /** Text put before the first prompt (agent instructions for agents without custom agent files). */
   preamble?: string;
   onEvent: (event: SessionEvent) => void;
@@ -27,10 +32,27 @@ export interface AcpSessionOptions {
   onLog?: (line: string) => void;
 }
 
+/** JSON-RPC error code of ACP's "authentication required". */
+const AUTH_REQUIRED = -32000;
+
+function errorText(e: unknown): string {
+  return e instanceof Error ? e.message : typeof (e as { message?: unknown })?.message === 'string' ? (e as { message: string }).message : String(e);
+}
+
 interface AcpIo {
   input: Writable;
   output: Readable;
   exited: Promise<never>;
+}
+
+/** The model option of a session: the models it offers by the values the agent accepts, and the one in use. */
+function modelChoices(options: acp.SessionConfigOption[]): { models: AcpSession['availableModels']; current: string } | undefined {
+  const option = options.find((o) => o.category === 'model' || o.id === 'model');
+  if (option?.type !== 'select') {
+    return undefined;
+  }
+  const values = (option.options as (acp.SessionConfigSelectOption | acp.SessionConfigSelectGroup)[]).flatMap((o) => ('group' in o ? o.options : [o]));
+  return values.length ? { models: values.map((o) => ({ modelId: o.value, name: o.name, description: o.description ?? undefined })), current: option.currentValue } : undefined;
 }
 
 /** The reasoning effort option of a session: its id, the levels the model offers and the one in use. */
@@ -76,15 +98,34 @@ export class AcpSession {
     this.connection = new acp.ClientSideConnection(() => this.createClient(), stream);
     const init = await Promise.race([this.connection.initialize({ protocolVersion: acp.PROTOCOL_VERSION, clientCapabilities: {} }), exited]);
     this.acceptsImages = !!init.agentCapabilities?.promptCapabilities?.image;
+    const keyMethod = init.authMethods?.find((m) => /api.?key/i.test(m.id));
+    if (this.options.authWithApiKey && keyMethod) {
+      await Promise.race([this.connection.authenticate({ methodId: keyMethod.id }), exited]).catch((e: unknown) => {
+        throw new Error(`${this.options.label} refused the API key: ${errorText(e)}`);
+      });
+    }
     const session = await Promise.race([
       this.connection.newSession({ cwd: this.options.cwd, mcpServers: this.options.mcpServers as acp.McpServer[] }),
       exited,
-    ]);
+    ]).catch((e: unknown) => {
+      if ((e as { code?: number })?.code === AUTH_REQUIRED) {
+        const methods = (init.authMethods ?? []).map((m) => m.name).join(', ');
+        throw new Error(`${this.options.label} is not signed in (authentication required). Add its API key in Settings > Engines${methods ? `, or sign in with one of: ${methods}` : ''}.`);
+      }
+      throw e;
+    });
     this.sessionId = session.sessionId;
     const models = (session as { models?: { availableModels?: AcpSession['availableModels']; currentModelId?: string } | null }).models;
     this.availableModels = models?.availableModels ?? [];
     this.currentModelId = models?.currentModelId;
     this.configOptions = session.configOptions ?? [];
+    // Agents that offer the model as a config option (current Claude Code and Codex adapters) list their models there,
+    // by the values the option accepts; Codex's model state instead repeats each model once per reasoning effort.
+    const choices = modelChoices(this.configOptions);
+    if (choices) {
+      this.availableModels = choices.models;
+      this.currentModelId = choices.current;
+    }
     await this.selectModel();
     if (this.options.reasoningEffort) {
       await this.configure({ effort: this.options.reasoningEffort }).catch((e: unknown) =>
@@ -100,20 +141,42 @@ export class AcpSession {
     if (!wanted || !this.connection || !this.sessionId || wanted === this.currentModelId) {
       return;
     }
-    const option = this.configOptions.find((o) => o.category === 'model' || o.id === 'model');
-    if (!option?.id) {
+    if (!this.hasModelOption() && !this.availableModels.length) {
       return;
     }
     try {
-      await this.setOption(option.id, wanted);
+      await this.setModel(wanted);
       this.currentModelId = wanted;
     } catch (e) {
       this.options.onLog?.(`Could not select model ${wanted}: ${e instanceof Error ? e.message : String(e)}`);
     }
   }
 
+  private hasModelOption(): boolean {
+    return this.configOptions.some((o) => o.category === 'model' || o.id === 'model');
+  }
+
+  /**
+   * Picks the model of the session. Agents with a model config option use it; agents that only list their models
+   * (Claude Code) switch with `session/set_model`. A model name is never passed through the environment: the ids such an
+   * agent lists are its own aliases ("default", "opus"), which the API would refuse as model names.
+   */
+  private async setModel(model: string): Promise<void> {
+    if (this.hasModelOption()) {
+      await this.setOption(this.optionId('model'), model);
+      return;
+    }
+    if (!this.connection || !this.sessionId) {
+      throw new Error(this.exitError ?? 'ACP session not started');
+    }
+    await this.connection.request('session/set_model', { sessionId: this.sessionId, modelId: model });
+  }
+
   /** Switches the session to a model and returns its reasoning effort levels and default, if it has any. */
   async effortsFor(model: string): Promise<{ levels: string[]; current: string } | undefined> {
+    if (!this.hasModelOption()) {
+      return undefined;
+    }
     await this.setOption(this.optionId('model'), model);
     return thoughtLevel(this.configOptions);
   }
@@ -121,7 +184,7 @@ export class AcpSession {
   /** Changes the model or reasoning effort for the next prompts, keeping the conversation. */
   async configure(change: { model?: string; effort?: string }): Promise<boolean> {
     if (change.model && change.model !== this.currentModelId) {
-      await this.setOption(this.optionId('model'), change.model);
+      await this.setModel(change.model);
       this.currentModelId = change.model;
     }
     const effort = thoughtLevel(this.configOptions);

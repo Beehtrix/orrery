@@ -1,5 +1,4 @@
 import { Cron } from 'croner';
-import type { EngineId } from './engine/types.js';
 import { all, one, run as dbRun } from './db.js';
 import { bus } from './events.js';
 import { type AutomationSpec, runs } from './runs/manager.js';
@@ -16,7 +15,6 @@ export interface Automation {
   trigger: Trigger;
   prompt: string;
   agent?: string;
-  engine?: EngineId;
   servers: string[];
   writePolicy: 'deny' | 'ask' | 'allow';
   timeoutMinutes: number;
@@ -102,7 +100,6 @@ export function validateAutomation(input: Partial<Automation>): Automation {
     trigger,
     prompt: input.prompt,
     agent: input.agent || undefined,
-    engine: input.engine,
     servers: input.servers ?? [],
     writePolicy: input.writePolicy ?? 'deny',
     timeoutMinutes: Math.max(1, Math.min(600, input.timeoutMinutes ?? 30)),
@@ -211,7 +208,6 @@ export class AutomationScheduler {
       name: a.name,
       prompt: a.prompt,
       agent: a.agent,
-      engine: a.engine,
       servers: a.servers,
       writePolicy: a.writePolicy,
       timeoutMinutes: a.timeoutMinutes,

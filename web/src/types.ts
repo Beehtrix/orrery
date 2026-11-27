@@ -202,12 +202,45 @@ export interface ConsoleState {
 
 export type TrackerKind = 'azure-devops' | 'jira' | 'github' | 'gitlab' | 'linear';
 
+/** A field of the board connection form, stored in the board field of the same name. */
+export interface BoardField {
+  key: 'organization' | 'project' | 'team';
+  label: string;
+  placeholder: string;
+  required: boolean;
+  hint?: string;
+  initial?: string;
+}
+
+/** How a tracker addresses a board and names its sprints and child items (from the server). */
+export interface TrackerProfile {
+  kind: TrackerKind;
+  label: string;
+  fields: BoardField[];
+  sprint: { singular: string; plural: string };
+  child: { singular: string; plural: string };
+  /** 'open-closed': GitHub and GitLab issues are only open or closed. */
+  states: 'workflow' | 'open-closed';
+  typesExample: string;
+  token: { label: string; hint: string; optional: boolean };
+  needsEmail?: boolean;
+}
+
+/** Result of testing a board connection. */
+export interface BoardCheck {
+  ok: boolean;
+  message: string;
+  types: string[];
+  taskStates: string[];
+}
+
 export interface TrackerArea {
   name: string;
   provider: TrackerKind;
   organization: string;
   project: string;
   team: string;
+  /** Azure DevOps boards saved before the area path left the settings keep it; nothing sets it any more. */
   areaPath: string;
   workItemTypes: string[];
   stateAfterPullRequest: string;
@@ -260,6 +293,8 @@ export interface ApiConnection {
   endpoint: string;
   model: string;
   authHeader: ApiAuthHeader;
+  /** Off until the connection was tested successfully; undefined counts as on. */
+  enabled?: boolean;
 }
 
 export interface EngineSettings {
@@ -284,6 +319,18 @@ export interface AcpAgentInfo {
   docs: string;
   apiKeyEnv: string[];
   apiKeySet: boolean;
+  /** The app can sign the agent in itself (device code in the browser). */
+  signIn: boolean;
+}
+
+/** Result of testing an engine: signed in or key accepted, and the models it offers. */
+export interface EngineCheck {
+  ok: boolean;
+  message: string;
+  models: { id: string; name: string; description?: string; price?: string }[];
+  defaultId?: string;
+  /** The failure looks like a missing sign-in or key. */
+  needsSignIn: boolean;
 }
 
 export interface ApiPresetInfo {
@@ -302,7 +349,7 @@ export interface SettingsView {
   apiKeysSet: Record<string, boolean>;
   areas: TrackerArea[];
   activeArea: string;
-  trackers: { kind: TrackerKind; label: string; tokenSet: boolean }[];
+  trackers: { kind: TrackerKind; label: string; tokenSet: boolean; profile: TrackerProfile }[];
   jiraEmail: string;
   trackerServer: string | null;
   repos: RepoConfig[];
@@ -310,7 +357,6 @@ export interface SettingsView {
   branchPrefix: string;
   maxReviewCycles: number;
   permissionLevel: 'strict' | 'balanced' | 'autonomous';
-  burndownBackground: boolean;
   agents: string[];
   version: string;
   inContainer: boolean;
@@ -325,6 +371,8 @@ export interface WorkItem {
   type: string;
   title: string;
   state: string;
+  /** Category of the state in the tracker's workflow: Proposed (not started), InProgress, Resolved, Completed, Removed. */
+  stateCategory?: string;
   parentId?: number;
   iterationPath?: string;
   originalEstimate?: number;
@@ -361,12 +409,12 @@ export interface WorkItemState {
 
 export interface WorkItemSnapshot {
   area: string;
-  team: { project: string; team: string; currentIterationName?: string };
+  /** The board, named the tracker's way: owner/repo, PROJ on acme.atlassian.net... */
+  board: { name: string; provider: TrackerKind; label: string };
   view: 'sprint' | 'backlog';
   iteration?: Iteration;
   iterations: Iteration[];
   items: WorkItem[];
-  source?: 'rest' | 'mcp';
 }
 
 export type Trigger = { type: 'cron'; expr: string; timezone?: string } | { type: 'interval'; minutes: number } | { type: 'manual' };
@@ -379,7 +427,6 @@ export interface Automation {
   trigger: Trigger;
   prompt: string;
   agent?: string;
-  engine?: string;
   servers: string[];
   writePolicy: 'deny' | 'ask' | 'allow';
   timeoutMinutes: number;

@@ -40,7 +40,6 @@ import {
 import { ReviewRequests, useReviewRequests } from "@/components/ReviewRequests";
 import { UsageWidget } from "@/components/UsageWidget";
 import { UpdateBanner } from "@/components/UpdateBanner";
-import { BurndownBackground } from "@/components/BurndownBackground";
 import { DemoBanner } from "@/components/DemoBanner";
 import { cn } from "@/lib/utils";
 import { useBrowserNotifications } from "@/lib/notifications";
@@ -579,7 +578,6 @@ function Shell() {
         </aside>
         {sessions.open && sessions.side === "left" && sessionsPanel}
         <div className="relative isolate flex min-w-0 flex-1 flex-col">
-          <BurndownBackground />
           <header className="relative z-20 flex h-11 shrink-0 items-center justify-end gap-2 border-b bg-background/80 px-4 backdrop-blur">
             <UsageWidget />
           </header>

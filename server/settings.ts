@@ -76,6 +76,8 @@ export interface ApiConnection {
   endpoint: string;
   model: string;
   authHeader: 'bearer' | 'api-key' | 'none';
+  /** Off until the connection was tested successfully; connections saved before this setting existed count as on. */
+  enabled?: boolean;
 }
 
 export interface EngineSettings {

@@ -144,10 +144,11 @@ export function workItemUrl(orgUrl: string, project: string, id: number): string
 
 export function buildBacklogWiql(areaPath: string, types: string[]): string {
   const esc = (s: string): string => s.replace(/'/g, "''");
-  const typeList = types.map((t) => `'${esc(t)}'`).join(', ');
-  return (
-    `SELECT [System.Id] FROM WorkItems WHERE [System.AreaPath] UNDER '${esc(areaPath)}' ` +
-    `AND [System.WorkItemType] IN (${typeList}) AND [System.State] NOT IN ('Done', 'Closed', 'Removed', 'Completed') ` +
-    `ORDER BY [Microsoft.VSTS.Common.BacklogPriority] ASC`
-  );
+  // Both filters are optional: boards saved without an area path or a type filter list the whole project.
+  const conditions = [
+    ...(areaPath ? [`[System.AreaPath] UNDER '${esc(areaPath)}'`] : []),
+    ...(types.length ? [`[System.WorkItemType] IN (${types.map((t) => `'${esc(t)}'`).join(', ')})`] : []),
+    `[System.State] NOT IN ('Done', 'Closed', 'Removed', 'Completed')`,
+  ];
+  return `SELECT [System.Id] FROM WorkItems WHERE ${conditions.join(' AND ')} ORDER BY [Microsoft.VSTS.Common.BacklogPriority] ASC`;
 }

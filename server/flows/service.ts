@@ -1,4 +1,5 @@
 import { pickUpFields, progressFields } from '../trackers/assignment.js';
+import { isNotStarted } from '../trackers/common.js';
 import { all, one, run as dbRun } from '../db.js';
 import { atLeastVersion, compareVersions, githubTagForCommit, pipelinePositionOf } from '../deploy/ado.js';
 import { ROLLOUT_GRACE_MS, deployments, releaseDecision } from '../deploy/service.js';
@@ -60,8 +61,6 @@ const CHECKS_RERUN_GRACE_MS = 5 * 60_000;
 /** How often a flow that needs you looks at the pull request of its blocked step again. */
 const RECHECK_MS = 2 * 60_000;
 const TEMPLATES_KEY = 'flows.templates';
-/** The story states a flow may start from (before work began; ADO does not always allow going back to Approved). */
-const STORY_START_STATES = ['Approved', 'New'];
 const CODING_KINDS: StepKind[] = ['implement', 'pr-review', 'merge'];
 const PROCESS_KINDS: StepKind[] = ['wait-dev', 'technical-test', 'deploy-stg', 'deploy-prd'];
 
@@ -285,15 +284,15 @@ export class FlowService {
     return f;
   }
 
-  /** Starts a flow for an Approved (or New) story, and sets the story Active and assigned to you. */
+  /** Starts a flow for a story nobody started yet (New, Approved, To Do, Open...), and sets it in progress and assigned to you. */
   async start(input: Parameters<FlowService['create']>[0]): Promise<Flow> {
     const area = this.area({ area: input.area } as Flow);
     const story = await runs.workItem(area, input.story.id);
     if (!story) {
       throw new Error(`#${input.story.id} not found.`);
     }
-    if (!STORY_START_STATES.some((s) => s.toLowerCase() === story.state.toLowerCase())) {
-      throw new Error(`#${input.story.id} is ${story.state}: a flow only starts on a story in state ${STORY_START_STATES.join(' or ')}.`);
+    if (!isNotStarted(story.state, await runs.workItemStates(area, story.type).catch(() => []))) {
+      throw new Error(`#${input.story.id} is ${story.state}: a flow only starts on a story whose work has not started yet.`);
     }
     const f = this.create(input);
     await this.pickUp(f, story.id);

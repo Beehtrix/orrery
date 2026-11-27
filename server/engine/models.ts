@@ -3,9 +3,9 @@ import type { AcpAgentId } from '../settings.js';
 import { settings } from '../settings.js';
 import { errorMessage } from '../util.js';
 import { AcpSession } from './acp.js';
-import { ACP_AGENTS, acpCommand, acpEnv } from './agents.js';
-import { engineSettings, isAcpEngine } from './registry.js';
-import { listApiModels } from './openai.js';
+import { ACP_AGENTS, acpCommand, acpEnv, acpHasApiKey } from './agents.js';
+import { engineSettings, isAcpEngine, markVerified } from './registry.js';
+import { listApiModels, probeApiConnection } from './openai.js';
 
 export interface ModelInfo {
   id: string;
@@ -26,12 +26,14 @@ interface ModelCache {
   fetchedAt: number;
 }
 
-// v2: models carry their reasoning effort levels.
-const cacheKey = (engine: string): string => `engine.models.v2.${engine}`;
+// v3: lists read from the maintained Claude Code and Codex adapters (the deprecated ones listed retired models).
+const cacheKey = (engine: string): string => `engine.models.v3.${engine}`;
 const LAST_KEY = 'engine.lastModels';
 const MAX_AGE_MS = 12 * 3600_000;
-const MODEL_ID = /^[A-Za-z0-9][\w.:/-]{0,99}$/;
-const EFFORTS = ['none', 'minimal', 'low', 'medium', 'high', 'xhigh', 'max'];
+// Agents add hints in brackets: claude-fable-5-2[1m].
+const MODEL_ID = /^[A-Za-z0-9][\w.:/[\]-]{0,99}$/;
+// 'default' lets the agent decide (Claude Code); 'ultra' is Codex's level above max.
+const EFFORTS = ['default', 'none', 'minimal', 'low', 'medium', 'high', 'xhigh', 'max', 'ultra'];
 const inflight = new Map<string, Promise<ModelCache>>();
 
 /** Starts a throwaway ACP session (no prompt, no MCP servers) to read the models the agent offers. */
@@ -45,6 +47,7 @@ async function fetchAcpModels(id: AcpAgentId): Promise<ModelInfo[] & { defaultId
     cwd: paths.workspace,
     env: acpEnv(def),
     mcpServers: [],
+    authWithApiKey: acpHasApiKey(def),
     onEvent: () => undefined,
     onPermission: async () => false,
   });
@@ -80,11 +83,14 @@ async function fetchModels(engine: string): Promise<ModelCache> {
       throw new Error(`Unknown engine ${engine}`);
     }
     models = (await listApiModels(conn)).map((id) => ({ id, name: id }));
-    models.defaultId = conn.model;
+    if (!models.length) {
+      // No model list: a test completion with the configured model is the only proof the key works.
+      await probeApiConnection(conn);
+      models.push({ id: conn.model, name: conn.model });
+    }
+    models.defaultId = conn.model || models[0]?.id;
   }
-  if (!models.length) {
-    throw new Error(`${engine} did not report any model.`);
-  }
+  // An agent that is signed in but does not list its models is still connected: it runs with its own default.
   const cache = { models: [...models], defaultId: models.defaultId, fetchedAt: Date.now() };
   settings.set(cacheKey(engine), cache);
   return cache;
@@ -112,6 +118,39 @@ export async function engineModels(engine: string, refresh = false): Promise<Mod
   }
 }
 
+export interface EngineCheck {
+  ok: boolean;
+  message: string;
+  models: ModelInfo[];
+  defaultId?: string;
+  /** The failure looks like a missing sign-in or key, so the UI should ask for one. */
+  needsSignIn: boolean;
+}
+
+const AUTH_FAILURE = /auth|sign.?in|log.?in|api.?key|credential|token|unauthori[sz]ed|forbidden|\b40[13]\b/i;
+
+/**
+ * Validates the connection of an engine by reading its models fresh, never from the cache:
+ * an agent that is not signed in or an API key that is refused fails here, and the model list is stored on success.
+ */
+export async function checkEngine(engine: string): Promise<EngineCheck> {
+  let pending = inflight.get(engine);
+  if (!pending) {
+    pending = fetchModels(engine).finally(() => inflight.delete(engine));
+    inflight.set(engine, pending);
+  }
+  try {
+    const list = await pending;
+    markVerified(engine);
+    const count = `${list.models.length} model${list.models.length === 1 ? '' : 's'}`;
+    const message = list.models.length ? `Connected. ${count} available.` : 'Connected. The agent does not list its models and runs with its own default.';
+    return { ok: true, message, models: list.models, defaultId: list.defaultId, needsSignIn: false };
+  } catch (e) {
+    const message = errorMessage(e);
+    return { ok: false, message, models: [], needsSignIn: AUTH_FAILURE.test(message) };
+  }
+}
+
 export function lastModels(): Partial<Record<ModelPurpose, string>> {
   return settings.get<Partial<Record<ModelPurpose, string>>>(LAST_KEY, {});
 }
@@ -122,7 +161,7 @@ export function chooseModel(purpose: ModelPurpose, model: unknown, engine = 'cop
     return undefined;
   }
   const known = settings.get<ModelCache | null>(cacheKey(engine), null)?.models;
-  if (typeof model !== 'string' || !MODEL_ID.test(model) || (known && !known.some((m) => m.id === model))) {
+  if (typeof model !== 'string' || !MODEL_ID.test(model) || (known?.length && !known.some((m) => m.id === model))) {
     throw new Error(`Unknown model "${String(model).slice(0, 100)}". Pick one from the list.`);
   }
   settings.set(LAST_KEY, { ...lastModels(), [purpose]: model });
