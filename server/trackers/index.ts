@@ -1,11 +1,15 @@
+import { AsanaTracker } from './asana.js';
 import { AzureDevOpsTracker } from './azure-devops/index.js';
+import { ClickUpTracker } from './clickup.js';
 import { GitHubTracker } from './github.js';
 import { GitLabTracker } from './gitlab.js';
 import { JiraTracker } from './jira.js';
 import { LinearTracker } from './linear.js';
+import { MondayTracker } from './monday.js';
+import { TrelloTracker } from './trello.js';
 import type { TeamMember, Tracker, TrackerArea, TrackerKind, WorkItem } from './types.js';
 
-export { jiraEmail, trackerToken, trackerTokenKey } from './credentials.js';
+export { jiraEmail, trackerAccount, trackerAccountKey, trackerToken, trackerTokenKey } from './credentials.js';
 
 export const TRACKER_LABELS: Record<TrackerKind, string> = {
   'azure-devops': 'Azure DevOps',
@@ -13,6 +17,10 @@ export const TRACKER_LABELS: Record<TrackerKind, string> = {
   github: 'GitHub Issues',
   gitlab: 'GitLab Issues',
   linear: 'Linear',
+  trello: 'Trello',
+  clickup: 'ClickUp',
+  asana: 'Asana',
+  monday: 'monday.com',
 };
 
 /** MCP catalog entries that reach each tracker; the first enabled one is shown to agents as `tracker`. */
@@ -22,6 +30,10 @@ export const TRACKER_MCP: Record<TrackerKind, string[]> = {
   github: ['github'],
   gitlab: ['gitlab'],
   linear: ['linear'],
+  trello: [],
+  clickup: [],
+  asana: [],
+  monday: [],
 };
 
 /** Areas saved before providers existed are Azure DevOps. */
@@ -41,6 +53,14 @@ export function trackerContext(area: TrackerArea): string {
       return `GitLab issues of ${a.project} on ${a.organization || 'https://gitlab.com'}`;
     case 'linear':
       return `Linear team ${a.project}`;
+    case 'trello':
+      return `Trello board ${a.project}`;
+    case 'clickup':
+      return `ClickUp list ${a.project}`;
+    case 'asana':
+      return `Asana project ${a.project}`;
+    case 'monday':
+      return `monday.com board ${a.project}`;
     default:
       return `Azure DevOps organization ${a.organization}, project ${a.project}${a.team ? `, team ${a.team}` : ''}`;
   }
@@ -84,6 +104,14 @@ export function trackerFor(area: TrackerArea): Tracker {
       return new GitLabTracker(a);
     case 'linear':
       return new LinearTracker(a);
+    case 'trello':
+      return new TrelloTracker(a);
+    case 'clickup':
+      return new ClickUpTracker(a);
+    case 'asana':
+      return new AsanaTracker(a);
+    case 'monday':
+      return new MondayTracker(a);
     default:
       return new AzureDevOpsTracker(a);
   }

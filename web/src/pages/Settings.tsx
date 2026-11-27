@@ -19,6 +19,7 @@ import {
   InfoIcon,
   KeyRoundIcon,
   LayoutListIcon,
+  MessageSquareIcon,
   MonitorIcon,
   PlugIcon,
   PlusIcon,
@@ -37,6 +38,7 @@ import {
   WandSparklesIcon,
   XIcon,
 } from "lucide-react";
+import { ChatChannelSettings } from "@/components/ChatChannels";
 import { type ReactNode, useEffect, useMemo, useRef, useState } from "react";
 import { EmptyState, Field, PageHeader } from "@/components/layout";
 import { Alert, AlertDescription } from "@/components/ui/alert";
@@ -241,7 +243,7 @@ export function SettingsForm({
           })),
           activeArea: v.activeArea,
           trackerTokens: sent.trackerTokens,
-          jiraEmail: v.jiraEmail,
+          trackerAccounts: v.trackerAccounts,
           trackerServer: v.trackerServer,
         }),
         repos: v.repos.filter((r) => r.name.trim() || r.url.trim()),
@@ -1200,6 +1202,15 @@ const SETTINGS_GROUPS: { group: string; sections: SettingsSection[] }[] = [
         description:
           "Vendor portals the tester signs in to, to confirm each result in the vendor UI.",
         render: () => <PortalSettings />,
+      },
+      {
+        id: "chat",
+        aliases: ["slack", "teams", "discord"],
+        label: "Team chat",
+        icon: <MessageSquareIcon />,
+        description:
+          "Notifications posted to Slack, Microsoft Teams or Discord channels, for the whole team.",
+        render: () => <ChatChannelSettings />,
       },
       {
         id: "reviews",

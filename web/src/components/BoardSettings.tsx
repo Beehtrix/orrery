@@ -198,16 +198,24 @@ function BoardCard({
             }
           />
         </Field>
-        {profile.needsEmail && (
+        {profile.account && (
           <Field
-            label="Account email"
-            hint="Jira Cloud only. Empty for a Jira Data Center personal access token."
+            label={profile.account.label}
+            hint={`${profile.account.hint}${sharedWith ? ` Shared by every ${profile.label} board.` : ""}`}
           >
             <Input
-              type="email"
-              value={s.jiraEmail}
-              placeholder="you@example.com"
-              onChange={(e) => setS({ ...s, jiraEmail: e.target.value })}
+              type={profile.account.type}
+              value={s.trackerAccounts[a.provider] ?? ""}
+              placeholder={profile.account.placeholder}
+              onChange={(e) =>
+                setS({
+                  ...s,
+                  trackerAccounts: {
+                    ...s.trackerAccounts,
+                    [a.provider]: e.target.value,
+                  },
+                })
+              }
             />
           </Field>
         )}

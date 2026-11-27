@@ -2,7 +2,7 @@ import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs';
 import path from 'node:path';
 import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
 import { taskActions, withTaskActions } from './trackers/taskActions.js';
-import { TRACKER_LABELS, jiraEmail, normalizeArea, searchPeople, searchWorkItems, trackerFor, trackerTokenKey } from './trackers/index.js';
+import { TRACKER_LABELS, normalizeArea, searchPeople, searchWorkItems, trackerAccount, trackerAccountKey, trackerFor, trackerTokenKey } from './trackers/index.js';
 import { TRACKER_KINDS, type TrackerKind } from './trackers/types.js';
 import { categoryOf, isOpenState, refOf } from './trackers/common.js';
 import { TRACKER_PROFILES } from './trackers/profiles.js';
@@ -24,6 +24,7 @@ import { CATALOG, instantiate } from './mcp/catalog.js';
 import { exportMcpConfig, importMcpConfig } from './mcp/importer.js';
 import { forgetOAuth, hasOAuthTokens } from './mcp/oauth.js';
 import { MASK, redact, unredact } from './mcp/store.js';
+import { chatChannels, chatStatus, chatUrlSet, saveChatChannels, testChannel } from './chat.js';
 import type { McpServerConfig } from './mcp/types.js';
 import { upstream } from './mcp/upstream.js';
 import { portalsView, savePortals, type VendorPortal } from './portals.js';
@@ -216,7 +217,7 @@ function settingsView(): Record<string, unknown> {
     areas: settings.get<TrackerArea[]>('tracker.areas', defaults.areas).map(normalizeArea),
     activeArea: settings.get<string>('tracker.activeArea', ''),
     trackers: TRACKER_KINDS.map((kind) => ({ kind, label: TRACKER_LABELS[kind], tokenSet: secrets.has(trackerTokenKey(kind)), profile: TRACKER_PROFILES[kind] })),
-    jiraEmail: jiraEmail(),
+    trackerAccounts: Object.fromEntries(TRACKER_KINDS.filter((k) => TRACKER_PROFILES[k].account).map((k) => [k, trackerAccount(k)])),
     trackerServer: settings.get<string | null>('tracker.server', null),
     repos: settings.get<RepoConfig[]>('repos', defaults.repos),
     git: settings.get('git', { userName: '', userEmail: '' }),
@@ -1117,6 +1118,33 @@ export function registerRoutes(app: FastifyInstance): void {
       throw new HttpError(502, errorMessage(e));
     }
   });
+  // ---------- team chat channels (Slack, Teams, Discord incoming webhooks) ----------
+  const chatView = (): Record<string, unknown> => ({
+    channels: chatChannels().map((c) => ({ ...c, urlSet: chatUrlSet(c.id), status: chatStatus(c.id) })),
+    publicUrl: config.publicUrl,
+  });
+
+  app.get('/api/team-chat/channels', async () => chatView());
+
+  app.put('/api/team-chat/channels', async (req) => {
+    const b = body<{ channels?: unknown; urls?: Record<string, string> }>(req);
+    try {
+      saveChatChannels(b.channels ?? [], b.urls ?? {}, MASK);
+    } catch (e) {
+      throw new HttpError(400, errorMessage(e));
+    }
+    return chatView();
+  });
+
+  app.post('/api/team-chat/channels/:id/test', async (req) => {
+    try {
+      await testChannel(param(req, 'id'));
+      return { ok: true, message: 'Sent. Check the channel.' };
+    } catch (e) {
+      return { ok: false, message: errorMessage(e) };
+    }
+  });
+
   app.get('/api/github/orgs', async (req) => {
     try {
       return await listGithubOrgs(!!query(req).refresh);
@@ -1132,7 +1160,7 @@ export function registerRoutes(app: FastifyInstance): void {
       apiKeys?: Record<string, string>;
       acpKeys?: Partial<Record<AcpAgentId, string>>;
       trackerTokens?: Partial<Record<TrackerKind, string>>;
-      jiraEmail?: string;
+      trackerAccounts?: Partial<Record<TrackerKind, string>>;
       areas?: TrackerArea[];
       activeArea?: string;
       trackerServer?: string | null;
@@ -1166,8 +1194,10 @@ export function registerRoutes(app: FastifyInstance): void {
         secrets.set(trackerTokenKey(kind as TrackerKind), token || undefined);
       }
     }
-    if (b.jiraEmail !== undefined) {
-      settings.set('tracker.jira.email', String(b.jiraEmail).trim().slice(0, 200));
+    for (const [kind, account] of Object.entries(b.trackerAccounts ?? {})) {
+      if (TRACKER_KINDS.includes(kind as TrackerKind) && TRACKER_PROFILES[kind as TrackerKind].account) {
+        settings.set(trackerAccountKey(kind as TrackerKind), String(account ?? '').trim().slice(0, 200));
+      }
     }
     if (b.areas) {
       settings.set('tracker.areas', b.areas.map(validateArea));

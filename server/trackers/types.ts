@@ -1,9 +1,9 @@
 export type WorkItemSource = 'sprint' | 'backlog';
 
 /** Work tracking systems the app reads and updates. */
-export type TrackerKind = 'azure-devops' | 'jira' | 'github' | 'gitlab' | 'linear';
+export type TrackerKind = 'azure-devops' | 'jira' | 'github' | 'gitlab' | 'linear' | 'trello' | 'clickup' | 'asana' | 'monday';
 
-export const TRACKER_KINDS: TrackerKind[] = ['azure-devops', 'jira', 'github', 'gitlab', 'linear'];
+export const TRACKER_KINDS: TrackerKind[] = ['azure-devops', 'jira', 'github', 'gitlab', 'linear', 'trello', 'clickup', 'asana', 'monday'];
 
 /**
  * One board the user works on. Field meaning per provider (see TRACKER_PROFILES for the form):
@@ -12,6 +12,10 @@ export const TRACKER_KINDS: TrackerKind[] = ['azure-devops', 'jira', 'github', '
  * - github: organization = owner, project = repository
  * - gitlab: organization = base URL (default https://gitlab.com), project = project path (group/name)
  * - linear: project = team key (ENG)
+ * - trello: project = board id or the short link of its URL (trello.com/b/{shortLink}/...)
+ * - clickup: project = List id
+ * - asana: project = project gid
+ * - monday: project = board id
  */
 export interface TrackerArea {
   name: string;

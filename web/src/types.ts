@@ -200,7 +200,7 @@ export interface ConsoleState {
   ok?: boolean;
 }
 
-export type TrackerKind = 'azure-devops' | 'jira' | 'github' | 'gitlab' | 'linear';
+export type TrackerKind = 'azure-devops' | 'jira' | 'github' | 'gitlab' | 'linear' | 'trello' | 'clickup' | 'asana' | 'monday';
 
 /** A field of the board connection form, stored in the board field of the same name. */
 export interface BoardField {
@@ -223,7 +223,10 @@ export interface TrackerProfile {
   states: 'workflow' | 'open-closed';
   typesExample: string;
   token: { label: string; hint: string; optional: boolean };
-  needsEmail?: boolean;
+  /** A second sign-in value next to the token: the Jira Cloud account email, the Trello API key. */
+  account?: { label: string; placeholder: string; hint: string; type: 'email' | 'text' };
+  /** False when items cannot have items under them (Trello cards): no splitting into tasks. */
+  children: boolean;
 }
 
 /** Result of testing a board connection. */
@@ -350,7 +353,8 @@ export interface SettingsView {
   areas: TrackerArea[];
   activeArea: string;
   trackers: { kind: TrackerKind; label: string; tokenSet: boolean; profile: TrackerProfile }[];
-  jiraEmail: string;
+  /** Account values of the trackers whose profile has one (Jira email, Trello API key). */
+  trackerAccounts: Partial<Record<TrackerKind, string>>;
   trackerServer: string | null;
   repos: RepoConfig[];
   git: { userName: string; userEmail: string };

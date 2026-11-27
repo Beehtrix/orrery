@@ -36,7 +36,7 @@ export const FEATURES: Feature[] = [
   {
     id: 'workitems',
     title: 'Work items',
-    summary: 'Sprint and backlog of the configured boards (Azure DevOps, Jira, GitHub, GitLab, Linear): state and assignee changes, new tasks, and the agent runs started from a work item (implement, technical/FA test, subtask, sprint estimate).',
+    summary: 'Sprint and backlog of the configured boards (Azure DevOps, Jira, GitHub, GitLab, Linear, Trello, ClickUp, Asana, monday.com): state and assignee changes, new tasks, and the agent runs started from a work item (implement, technical/FA test, subtask, sprint estimate).',
     pages: ['/workitems'],
     prefixes: ['/api/workitems', '/api/areas', '/api/boards', '/api/people'],
     notes: '`area` is the name of an area configured in Settings (GET /api/settings lists them; omitted = the active area).',
@@ -125,8 +125,8 @@ export const FEATURES: Feature[] = [
     id: 'settings',
     title: 'Settings and sign-ins',
     summary: 'Engines and models, work tracking boards, repositories, git identity, permission level, vendor portals, sign-ins (GitHub, Azure, AWS, Windows), configuration export and import.',
-    pages: ['/settings', '/settings/general', '/settings/accounts', '/settings/azure-devops', '/settings/repositories', '/settings/share', '/settings/portals', '/settings/notifications'],
-    prefixes: ['/api/settings', '/api/engines', '/api/github', '/api/portals', '/api/signins', '/api/consoles', '/api/setup', '/api/notifications', '/api/config'],
+    pages: ['/settings', '/settings/general', '/settings/accounts', '/settings/azure-devops', '/settings/repositories', '/settings/share', '/settings/portals', '/settings/notifications', '/settings/chat'],
+    prefixes: ['/api/settings', '/api/engines', '/api/github', '/api/portals', '/api/signins', '/api/consoles', '/api/setup', '/api/notifications', '/api/team-chat', '/api/config'],
     notes: 'PUT /api/settings changes only the fields given. Secrets come back masked.',
   },
   {
@@ -216,6 +216,8 @@ export const HINTS: Record<string, string> = {
   'DELETE /api/library/file': 'Query path.',
   'GET /api/audit': 'Query server? ("app" for the app actions of chats), limit?.',
   'PUT /api/settings': 'Body with any of { engine, areas, activeArea, repos, git: { userName, userEmail }, branchPrefix, maxReviewCycles, permissionLevel: "strict"|"balanced"|"autonomous" }.',
+  'PUT /api/team-chat/channels': 'Replaces the Slack/Teams/Discord channels. Body { channels: [{ id, name, kind: "slack"|"teams"|"discord", events: notification kinds, enabled }], urls?: { [id]: webhook URL } }; a stored URL is kept unless sent.',
+  'POST /api/team-chat/channels/:id/test': 'Posts a test message to a saved channel; returns { ok, message }.',
   'POST /api/engines/:id/check': 'Validates the connection of a saved engine (signed in or key accepted) and returns its models and default model.',
   'POST /api/config/export': 'Body { sections?, includeSecrets?, password? (required with secrets) }.',
 };

@@ -55,6 +55,34 @@ export function isNotStarted(state: string, workflow: { name: string; category?:
   return (known?.category ?? categoryOf(state)) === 'Proposed' || (!known && /^(approved|ready|selected for development)$/i.test(state));
 }
 
+/**
+ * Type of an item for trackers without item types (Trello, ClickUp, Asana, monday): an item under another is a Task,
+ * an item labelled or tagged "bug" a Bug, any other a User Story, as for GitHub and Linear issues.
+ */
+export function typeFromLabels(hasParent: boolean, labels: string[]): string {
+  return hasParent ? 'Task' : labels.some((l) => l.trim().toLowerCase() === 'bug') ? 'Bug' : 'User Story';
+}
+
+/** What a link attached to an item is, from its URL. */
+export function linkKindOf(url: string, fallback = 'Hyperlink'): string {
+  if (/github\.com\/[^/]+\/[^/]+\/pull\/\d+/i.test(url)) {
+    return 'GitHub Pull Request';
+  }
+  if (/\/merge_requests\/\d+/.test(url)) {
+    return 'Merge Request';
+  }
+  if (/\/_git\/[^/]+\/pullrequest\/\d+/i.test(url)) {
+    return 'Pull Request';
+  }
+  return fallback;
+}
+
+/** http(s) URLs written in a text, in order, without duplicates. */
+export function urlsIn(text: string): string[] {
+  const found = text.match(/https?:\/\/[^\s<>()"'\]]+/g) ?? [];
+  return [...new Set(found.map((u) => u.replace(/[.,;:!?]+$/, '')))];
+}
+
 /** Plain text of an HTML fragment, for trackers that store Markdown. */
 export function htmlToText(html: string): string {
   return html
@@ -87,16 +115,46 @@ export interface HttpOptions {
   body?: unknown;
   headers?: Record<string, string>;
   contentType?: string;
+  /** Sent as is (multipart form), instead of `body` as JSON. */
+  form?: FormData;
+  /** Retries once on 429 after the wait the service asks for, at most this long. */
+  retryOn429MaxMs?: number;
+}
+
+/**
+ * How long a 429 asks to wait: the Retry-After header in seconds (Asana, Slack, Discord, monday), else an
+ * X-RateLimit-Reset epoch in seconds (ClickUp). Undefined when the response says neither.
+ */
+export function retryAfterMs(headers: Headers, now = Date.now()): number | undefined {
+  const after = Number(headers.get('retry-after'));
+  if (headers.get('retry-after') !== null && Number.isFinite(after) && after >= 0) {
+    return after * 1000;
+  }
+  const reset = Number(headers.get('x-ratelimit-reset'));
+  if (headers.get('x-ratelimit-reset') !== null && Number.isFinite(reset) && reset > 0) {
+    return Math.max(0, reset * 1000 - now);
+  }
+  return undefined;
 }
 
 /** JSON over HTTP with a readable error; `label` names the service in messages. */
 export async function requestJson<T>(label: string, url: string, headers: Record<string, string>, init: HttpOptions = {}): Promise<T> {
-  const res = await fetch(url, {
-    method: init.method ?? 'GET',
-    headers: { Accept: 'application/json', ...headers, ...init.headers, ...(init.body !== undefined ? { 'Content-Type': init.contentType ?? 'application/json' } : {}) },
-    body: init.body !== undefined ? JSON.stringify(init.body) : undefined,
-    signal: AbortSignal.timeout(60_000),
-  });
+  const send = (): Promise<Response> =>
+    fetch(url, {
+      method: init.method ?? 'GET',
+      headers: { Accept: 'application/json', ...headers, ...init.headers, ...(init.body !== undefined && !init.form ? { 'Content-Type': init.contentType ?? 'application/json' } : {}) },
+      body: init.form ?? (init.body !== undefined ? JSON.stringify(init.body) : undefined),
+      signal: AbortSignal.timeout(60_000),
+    });
+  let res = await send();
+  if (res.status === 429 && init.retryOn429MaxMs) {
+    const wait = retryAfterMs(res.headers);
+    if (wait !== undefined && wait <= init.retryOn429MaxMs) {
+      await res.body?.cancel();
+      await new Promise((r) => setTimeout(r, wait));
+      res = await send();
+    }
+  }
   if (!res.ok) {
     throw new Error(`${label} ${res.status}: ${(await res.text()).slice(0, 300)}`);
   }

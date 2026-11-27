@@ -234,7 +234,7 @@ const settings = {
   areas: AREAS,
   activeArea: AREA_NAME,
   trackerTokens: { 'azure-devops': false } as Record<string, boolean>,
-  jiraEmail: '',
+  trackerAccounts: {} as Partial<Record<TrackerKind, string>>,
   trackerServer: null as string | null,
   repos: REPOS.map((r) => ({ name: r.name, url: r.url })),
   git: { userName: ME.name, userEmail: ME.email },
@@ -243,7 +243,17 @@ const settings = {
   permissionLevel: 'balanced' as SettingsView['permissionLevel'],
 };
 
-const TRACKER_LABELS: Record<TrackerKind, string> = { 'azure-devops': 'Azure DevOps', jira: 'Jira', github: 'GitHub Issues', gitlab: 'GitLab Issues', linear: 'Linear' };
+const TRACKER_LABELS: Record<TrackerKind, string> = {
+  'azure-devops': 'Azure DevOps',
+  jira: 'Jira',
+  github: 'GitHub Issues',
+  gitlab: 'GitLab Issues',
+  linear: 'Linear',
+  trello: 'Trello',
+  clickup: 'ClickUp',
+  asana: 'Asana',
+  monday: 'monday.com',
+};
 
 /** Same as TRACKER_PROFILES of the server. */
 const PROFILES: Record<TrackerKind, TrackerProfile> = {
@@ -260,6 +270,7 @@ const PROFILES: Record<TrackerKind, TrackerProfile> = {
     states: 'workflow',
     typesExample: 'User Story, Bug',
     token: { label: 'Azure DevOps personal access token', hint: 'Optional: without it, your Microsoft sign-in is used.', optional: true },
+    children: true,
   },
   jira: {
     kind: 'jira',
@@ -274,7 +285,8 @@ const PROFILES: Record<TrackerKind, TrackerProfile> = {
     states: 'workflow',
     typesExample: 'Story, Bug',
     token: { label: 'Jira API token', hint: 'Jira Cloud: an API token of your Atlassian account, with its email below. Data Center: a personal access token.', optional: false },
-    needsEmail: true,
+    account: { label: 'Account email', placeholder: 'you@example.com', hint: 'Jira Cloud only. Empty for a Jira Data Center personal access token.', type: 'email' },
+    children: true,
   },
   github: {
     kind: 'github',
@@ -288,6 +300,7 @@ const PROFILES: Record<TrackerKind, TrackerProfile> = {
     states: 'open-closed',
     typesExample: 'Bug, User Story',
     token: { label: 'GitHub token', hint: 'Optional: your GitHub sign-in is used otherwise.', optional: true },
+    children: true,
   },
   gitlab: {
     kind: 'gitlab',
@@ -301,6 +314,7 @@ const PROFILES: Record<TrackerKind, TrackerProfile> = {
     states: 'open-closed',
     typesExample: 'Bug, User Story',
     token: { label: 'GitLab personal access token', hint: 'Needs the api scope.', optional: false },
+    children: true,
   },
   linear: {
     kind: 'linear',
@@ -311,6 +325,55 @@ const PROFILES: Record<TrackerKind, TrackerProfile> = {
     states: 'workflow',
     typesExample: 'Bug, Feature',
     token: { label: 'Linear personal API key', hint: 'Linear settings > Security & access > Personal API keys.', optional: false },
+    children: true,
+  },
+  trello: {
+    kind: 'trello',
+    label: 'Trello',
+    fields: [{ key: 'project', label: 'Board', placeholder: 'HbTEX5hb', required: true, hint: 'The short link in the board URL or the board id.' }],
+    sprint: { singular: 'Sprint', plural: 'Sprints' },
+    child: { singular: 'Card', plural: 'Cards' },
+    states: 'workflow',
+    typesExample: 'Task (each card is a task of its own)',
+    token: { label: 'Trello token', hint: 'The "Token" link next to your API key.', optional: false },
+    account: { label: 'Trello API key', placeholder: 'API key of your Power-Up', hint: 'Generated for a Power-Up in the Trello Power-Up admin portal.', type: 'text' },
+    children: false,
+  },
+  clickup: {
+    kind: 'clickup',
+    label: 'ClickUp',
+    fields: [{ key: 'project', label: 'List id', placeholder: '901234567', required: true }],
+    sprint: { singular: 'Sprint', plural: 'Sprints' },
+    child: { singular: 'Subtask', plural: 'Subtasks' },
+    states: 'workflow',
+    typesExample: 'Bug, User Story',
+    token: { label: 'ClickUp personal API token', hint: 'Starts with pk_.', optional: false },
+    children: true,
+  },
+  asana: {
+    kind: 'asana',
+    label: 'Asana',
+    fields: [{ key: 'project', label: 'Project gid', placeholder: '1204567890123456', required: true }],
+    sprint: { singular: 'Sprint', plural: 'Sprints' },
+    child: { singular: 'Subtask', plural: 'Subtasks' },
+    states: 'workflow',
+    typesExample: 'User Story',
+    token: { label: 'Asana personal access token', hint: 'Actions are made as the owner of the token.', optional: false },
+    children: true,
+  },
+  monday: {
+    kind: 'monday',
+    label: 'monday.com',
+    fields: [
+      { key: 'project', label: 'Board id', placeholder: '1234567890', required: true },
+      { key: 'team', label: 'Status column id', placeholder: 'status', required: false },
+    ],
+    sprint: { singular: 'Sprint', plural: 'Sprints' },
+    child: { singular: 'Subitem', plural: 'Subitems' },
+    states: 'workflow',
+    typesExample: 'User Story',
+    token: { label: 'monday.com API token', hint: 'A personal API token of your monday.com account.', optional: false },
+    children: true,
   },
 };
 
@@ -357,8 +420,8 @@ route('PUT', '/api/settings', (req) => {
   if (b.activeArea !== undefined) {
     settings.activeArea = b.activeArea;
   }
-  if (b.jiraEmail !== undefined) {
-    settings.jiraEmail = b.jiraEmail;
+  if (b.trackerAccounts !== undefined) {
+    settings.trackerAccounts = { ...settings.trackerAccounts, ...b.trackerAccounts };
   }
   if (b.trackerServer !== undefined) {
     settings.trackerServer = b.trackerServer || null;
@@ -960,6 +1023,46 @@ const EXTRA_PEOPLE: PersonRef[] = [
   { name: 'Elena Petrova', email: 'elena.petrova@contoso.example' },
   { name: 'Liam O’Connor', email: 'liam.oconnor@contoso.example' },
 ];
+
+// ---------- team chat channels: kept in memory, a test always succeeds ----------
+interface DemoChannel {
+  id: string;
+  name: string;
+  kind: 'slack' | 'teams' | 'discord';
+  events: string[];
+  enabled: boolean;
+}
+let chatChannels: DemoChannel[] = [{ id: 'demo-slack', name: '#northwind-dev', kind: 'slack', events: ['prReady', 'deployment', 'flow', 'automation'], enabled: true }];
+const chatUrls = new Set(['demo-slack']);
+const chatOk = new Map<string, number>([['demo-slack', ago(2 * HOUR)]]);
+const chatView = () => ({
+  channels: chatChannels.map((c) => ({ ...c, urlSet: chatUrls.has(c.id), status: chatOk.has(c.id) ? { lastOkAt: chatOk.get(c.id) } : {} })),
+  publicUrl: window.location.origin,
+});
+route('GET', '/api/team-chat/channels', () => chatView());
+route('PUT', '/api/team-chat/channels', (req) => {
+  const b = req.body as { channels?: DemoChannel[]; urls?: Record<string, string> };
+  chatChannels = (b.channels ?? []).map((c) => ({ ...c, name: c.name.trim() }));
+  for (const [id, url] of Object.entries(b.urls ?? {})) {
+    if (url !== MASK) {
+      if (url) {
+        chatUrls.add(id);
+      } else {
+        chatUrls.delete(id);
+      }
+    }
+  }
+  return chatView();
+});
+route('POST', '/api/team-chat/channels/:id/test', async (req) => {
+  await sleep(600);
+  const id = req.params.id;
+  if (!chatUrls.has(id)) {
+    return { ok: false, message: 'No webhook URL is stored for this channel.' };
+  }
+  chatOk.set(id, Date.now());
+  return { ok: true, message: 'Sent. Check the channel.' };
+});
 
 route('POST', '/api/boards/check', (req) => {
   const board = (req.body as { board?: { provider?: TrackerKind } }).board;

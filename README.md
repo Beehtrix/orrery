@@ -44,8 +44,33 @@ An engine is switched on in Settings > Engines only after its connection test pa
 | GitHub Issues            | owner, repository                      | open milestone with the nearest due date | GitHub sign-in or token                        |
 | GitLab Issues            | GitLab URL, project path               | active milestone                         | personal access token (`api`)                  |
 | Linear                   | team key                               | active cycle                             | personal API key                               |
+| Trello                   | board short link or id                 | none (backlog only)                      | API key of a Power-Up + token                  |
+| ClickUp                  | List id                                | none (backlog only)                      | personal API token (`pk_...`)                  |
+| Asana                    | project gid                            | none (backlog only)                      | personal access token                          |
+| monday.com               | board id, Status column id (optional)  | none (backlog only)                      | API token                                      |
 
 Agents reach the tracker through its MCP server (Azure DevOps, Atlassian, GitHub, GitLab or Linear from the catalog), always exposed to them as `tracker`. Commits, branches and pull requests use the tracker's reference: `AB#123`, `PROJ-123`, `#123` (branch `issue-123`) or `ENG-123`.
+
+The four newer trackers follow their documented APIs only: Trello REST, ClickUp API v2, Asana API 1.0 and the monday.com GraphQL API (version `2026-10`). None of them documents a sprint API, so their boards show the backlog. Where the API has no field for something, the app says so instead of guessing:
+
+- **Trello**: the board's open lists are the states (lists named Done or Closed count as finished). Trello has no cards under cards, so each card is a task of its own. A member's email is readable only for the token's own user, so people are addressed by their Trello username.
+- **ClickUp**: the List's statuses are the states and subtasks the child tasks; estimates are the time estimate in hours. ClickUp v2 attaches files only, so pull request links are posted as comments. People are those with explicit access to the List.
+- **Asana**: the project's sections are the states, plus Completed; subtasks are Open or Completed. Asana has no estimate field. Links are external attachments.
+- **monday.com**: the labels of the Status column are the states (done labels are finished), the first People column is the assignee and the first Long text column the description. Subitems are the child tasks; links are posted as updates.
+
+Their string ids get a stable local number the first time they are seen; the work item keeps its own link.
+
+## Team chat
+
+**Settings > Team chat** posts the app's notifications (agent needs you, pull request ready, deployments, flows, automations...) to Slack, Microsoft Teams or Discord channels, through each app's incoming webhook. Messages are only sent, so nothing has to reach the app from the outside. Webhook URLs are stored in the vault.
+
+| App             | Webhook                                                                                      | Message                                         |
+| --------------- | -------------------------------------------------------------------------------------------- | ----------------------------------------------- |
+| Slack           | an app with Incoming Webhooks                                                                | Block Kit with a text fallback                  |
+| Microsoft Teams | a Workflows "When a Teams webhook request is received" trigger (connectors retired May 2026) | Adaptive Card with an Open in Orrery button     |
+| Discord         | a channel webhook                                                                            | an embed, with mentions turned off              |
+
+Each channel picks its notifications and has a **Send a test** button. Posts to a channel are spaced as the service allows (Slack about one a second, Teams four a second), and a 429 is retried once after the wait it asks for. Set `PUBLIC_URL` so the links in the messages open for your team.
 
 ## Clouds
 

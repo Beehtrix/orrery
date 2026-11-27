@@ -4,6 +4,7 @@ import Fastify from 'fastify';
 import { authHook } from './auth.js';
 import { registerApi } from './api.js';
 import { scheduler } from './automations.js';
+import { startChatNotifications } from './chat.js';
 import { config, paths } from './config.js';
 import { openDb } from './db.js';
 import { registerBridge } from './engine/bridge.js';
@@ -84,6 +85,7 @@ async function main(): Promise<void> {
   runs.init();
   installLiveTool();
   scheduler.init();
+  startChatNotifications();
   monitoring.init();
   deployments.init();
   flows.init();

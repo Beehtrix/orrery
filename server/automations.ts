@@ -1,6 +1,6 @@
 import { Cron } from 'croner';
 import { all, one, run as dbRun } from './db.js';
-import { bus } from './events.js';
+import { bus, notify as notifyApp } from './events.js';
 import { type AutomationSpec, runs } from './runs/manager.js';
 import { ACTIVE, type Run } from './runs/run.js';
 import { clip, errorMessage, newId } from './util.js';
@@ -226,10 +226,12 @@ export class AutomationScheduler {
 
   /** Posts the result to an incoming webhook (Teams, Slack or any endpoint accepting {"text": ...}). */
   private async notify(a: Automation, run: Run): Promise<void> {
+    const lastAnswer = [...run.transcript].reverse().find((m) => m.role === 'agent')?.text ?? '';
+    // Team chat channels that picked automations get it through the app notification.
+    notifyApp({ kind: 'automation', title: `${a.name}: ${run.status}`, body: clip(run.meta.summary || lastAnswer, 3000), link: `/runs/${run.id}`, tag: `automation-${run.id}` });
     if (!a.webhookUrl || !/^https:\/\//i.test(a.webhookUrl)) {
       return;
     }
-    const lastAnswer = [...run.transcript].reverse().find((m) => m.role === 'agent')?.text ?? '';
     const text = `**${a.name}**: ${run.status}${run.meta.summary ? `\n\n${run.meta.summary}` : ''}\n\n${clip(lastAnswer, 3000)}`;
     await fetch(a.webhookUrl, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ text }) });
   }

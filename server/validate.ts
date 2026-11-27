@@ -3,6 +3,7 @@ import { ACP_AGENTS } from './engine/agents.js';
 import { API_PRESETS } from './engine/openai.js';
 import { agentEnabled, apiEnabled } from './engine/registry.js';
 import type { AcpAgentId, ApiConnection, EngineSettings, RepoConfig, TrackerArea } from './settings.js';
+import { TRACKER_PROFILES } from './trackers/profiles.js';
 import { TRACKER_KINDS } from './trackers/types.js';
 
 /** An error the routes answer with 400. */
@@ -37,12 +38,14 @@ export function validateArea(a: Partial<TrackerArea>): TrackerArea {
   if (!TRACKER_KINDS.includes(provider)) {
     throw badRequest(`Unknown tracker ${String(provider).slice(0, 40)}`);
   }
+  // Which fields a board needs comes from the tracker's connection form.
+  const required = (key: 'organization'): boolean => TRACKER_PROFILES[provider].fields.some((f) => f.key === key && f.required);
   return {
     name: str(a.name, 'board name', 100),
     provider,
-    organization: provider === 'linear' ? (a.organization ?? '') : str(a.organization, 'organization', 200),
+    organization: required('organization') ? str(a.organization, 'organization', 200) : String(a.organization ?? '').slice(0, 200),
     project: str(a.project, 'project', 200),
-    team: a.team ?? '',
+    team: String(a.team ?? '').slice(0, 200),
     areaPath: a.areaPath ?? '',
     workItemTypes: (a.workItemTypes ?? []).map(String).filter(Boolean),
     stateAfterPullRequest: a.stateAfterPullRequest || (provider === 'azure-devops' ? 'Resolved' : ''),

@@ -1,7 +1,7 @@
 import { useSyncExternalStore } from 'react';
 import { post, useEvents } from '../api';
 
-export type NotificationKind = 'agentInput' | 'prReady' | 'deployment' | 'flow' | 'dependabot' | 'review' | 'update' | 'e2e';
+export type NotificationKind = 'agentInput' | 'prReady' | 'deployment' | 'flow' | 'dependabot' | 'review' | 'update' | 'e2e' | 'automation';
 
 export const NOTIFICATION_KINDS: { kind: NotificationKind; label: string; hint: string }[] = [
   { kind: 'agentInput', label: 'An agent needs you', hint: 'A run asks a question or a permission, or a flow step needs your action.' },
@@ -12,6 +12,7 @@ export const NOTIFICATION_KINDS: { kind: NotificationKind; label: string; hint: 
   { kind: 'review', label: 'Team review requested', hint: 'A pull request waits for a review of a team you watch (Settings > Team review requests).' },
   { kind: 'update', label: 'Orrery updates', hint: 'New commits on main of the app repository, and the outcome of an in-app update.' },
   { kind: 'e2e', label: 'End-to-end tests', hint: 'A test run finished, or a manual check waits for you.' },
+  { kind: 'automation', label: 'Automation finished', hint: 'A scheduled or manual automation run ended, with its summary.' },
 ];
 
 interface AppNotification {
@@ -61,6 +62,7 @@ const STYLE: Record<NotificationKind | 'brand', { color: [string, string]; label
   review: { color: ['#f43f5e', '#e11d48'], label: 'Review requested' },
   update: { color: ['#14b8a6', '#0d9488'], label: 'Update' },
   e2e: { color: ['#a855f7', '#9333ea'], label: 'E2E test' },
+  automation: { color: ['#64748b', '#475569'], label: 'Automation' },
   brand: { color: ['#6366f1', '#4f46e5'], label: 'Orrery' },
 };
 
@@ -81,6 +83,7 @@ const GLYPHS: Record<NotificationKind, { paths: string[]; circles?: [number, num
   review: { paths: ['M2.062 12.348a1 1 0 0 1 0-.696 10.75 10.75 0 0 1 19.876 0 1 1 0 0 1 0 .696 10.75 10.75 0 0 1-19.876 0'], circles: [[12, 12, 3]] },
   update: { paths: ['M12 15V3', 'M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4', 'm7 10 5 5 5-5'] },
   e2e: { paths: ['M14 2v6a2 2 0 0 0 .245.96l5.51 10.08A2 2 0 0 1 18 22H6a2 2 0 0 1-1.755-2.96l5.51-10.08A2 2 0 0 0 10 8V2', 'M6.453 15h11.094', 'M8.5 2h7'] },
+  automation: { paths: ['M12 6v6l4 2'], circles: [[12, 12, 10]] },
 };
 
 const icons = new Map<string, string>();

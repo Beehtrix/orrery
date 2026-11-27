@@ -1,0 +1,338 @@
+import { randomUUID } from 'node:crypto';
+import { config } from './config.js';
+import { type AppEvent, bus, type NotificationKind } from './events.js';
+import { secrets, settings } from './settings.js';
+import { retryAfterMs } from './trackers/common.js';
+import { errorMessage } from './util.js';
+
+/**
+ * Team chat channels: the app's notifications posted to Slack, Microsoft Teams and Discord through each one's incoming
+ * webhook. Send-only, so nothing has to reach this server from the outside. The webhook URL carries its own secret and is
+ * kept in the vault.
+ *
+ * - Slack: https://docs.slack.dev/messaging/sending-messages-using-incoming-webhooks
+ * - Microsoft Teams: the Workflows "When a Teams webhook request is received" trigger (Office 365 connectors were
+ *   retired in May 2026): https://learn.microsoft.com/en-us/connectors/teams/
+ * - Discord: https://docs.discord.com/developers/resources/webhook#execute-webhook
+ */
+export type ChatKind = 'slack' | 'teams' | 'discord';
+
+export const CHAT_KINDS: ChatKind[] = ['slack', 'teams', 'discord'];
+
+export const NOTIFICATION_KINDS: NotificationKind[] = ['agentInput', 'prReady', 'deployment', 'flow', 'dependabot', 'review', 'update', 'e2e', 'automation'];
+
+export interface ChatChannel {
+  id: string;
+  name: string;
+  kind: ChatKind;
+  /** Notifications posted to it. */
+  events: NotificationKind[];
+  enabled: boolean;
+}
+
+export interface ChatStatus {
+  lastOkAt?: number;
+  lastError?: string;
+  lastErrorAt?: number;
+}
+
+export interface ChatMessage {
+  kind: NotificationKind | 'test';
+  title: string;
+  body: string;
+  /** Absolute link to open, or none. */
+  url?: string;
+}
+
+const KEY = 'chat.channels';
+const urlKey = (id: string): string => `chat.channel.${id}.url`;
+
+const LABELS: Record<NotificationKind | 'test', string> = {
+  agentInput: 'An agent needs you',
+  prReady: 'Pull request ready to merge',
+  deployment: 'Deployment',
+  flow: 'Flow',
+  dependabot: 'Dependabot',
+  review: 'Team review requested',
+  update: 'Orrery update',
+  e2e: 'End-to-end test',
+  automation: 'Automation',
+  test: 'Test message',
+};
+
+/** Same hues as the browser notifications. */
+const COLORS: Record<NotificationKind | 'test', number> = {
+  agentInput: 0xf59e0b,
+  prReady: 0x10b981,
+  deployment: 0x0ea5e9,
+  flow: 0x6366f1,
+  dependabot: 0x8b5cf6,
+  review: 0xf43f5e,
+  update: 0x14b8a6,
+  e2e: 0xa855f7,
+  automation: 0x64748b,
+  test: 0x6366f1,
+};
+
+/**
+ * Least time between two posts to one channel: Slack allows about one message a second per channel; Teams throttles
+ * a webhook above four requests a second; Discord answers 429 with how long to wait.
+ */
+const SPACING_MS: Record<ChatKind, number> = { slack: 1000, teams: 250, discord: 0 };
+/** Longest wait a 429 may ask for before the message is dropped. */
+const MAX_RETRY_WAIT_MS = 60_000;
+
+const clip = (s: string, max: number): string => (s.length > max ? `${s.slice(0, max - 1)}…` : s);
+
+// ---------- payloads ----------
+
+/** Slack mrkdwn: only &, < and > are escaped ("only the specific characters shown above will be decoded"). */
+export function slackEscape(s: string): string {
+  return s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+}
+
+/**
+ * Slack: Block Kit with `text` as the notification fallback. Header is plain_text up to 150 characters, section text
+ * up to 3000, context up to 10 elements. Links are <url|text>. No buttons: a button still sends an interaction
+ * payload, which needs an app with a request URL.
+ */
+export function slackPayload(m: ChatMessage): Record<string, unknown> {
+  const label = LABELS[m.kind];
+  const link = m.url ? ` · <${m.url.replace(/[|>]/g, encodeURIComponent)}|Open in Orrery>` : '';
+  return {
+    text: clip(`${m.title}${m.body ? `: ${m.body}` : ''}`, 4000),
+    blocks: [
+      { type: 'header', text: { type: 'plain_text', text: clip(m.title || label, 150) } },
+      ...(m.body.trim() ? [{ type: 'section', text: { type: 'mrkdwn', text: clip(slackEscape(m.body), 3000) } }] : []),
+      { type: 'context', elements: [{ type: 'mrkdwn', text: clip(`${slackEscape(label)}${link}`, 3000) }] },
+    ],
+  };
+}
+
+/**
+ * Teams Workflows webhook: `{type: "message", attachments: [{contentType: "application/vnd.microsoft.card.adaptive",
+ * contentUrl: null, content}]}`. Card text supports basic Markdown, no HTML; Action.OpenUrl is supported. Messages are
+ * limited to 28 KB.
+ */
+export function teamsPayload(m: ChatMessage): Record<string, unknown> {
+  const card = {
+    $schema: 'http://adaptivecards.io/schemas/adaptive-card.json',
+    type: 'AdaptiveCard',
+    version: '1.2',
+    body: [
+      { type: 'TextBlock', text: clip(m.title || LABELS[m.kind], 300), weight: 'Bolder', size: 'Medium', wrap: true },
+      ...(m.body.trim() ? [{ type: 'TextBlock', text: clip(m.body, 20_000), wrap: true }] : []),
+      { type: 'TextBlock', text: LABELS[m.kind], isSubtle: true, size: 'Small', spacing: 'Small', wrap: true },
+    ],
+    actions: m.url ? [{ type: 'Action.OpenUrl', title: 'Open in Orrery', url: m.url }] : [],
+  };
+  return { type: 'message', attachments: [{ contentType: 'application/vnd.microsoft.card.adaptive', contentUrl: null, content: card }] };
+}
+
+/**
+ * Discord Execute Webhook: one embed (title 256, description 4096, footer 2048; 6000 in all). Mentions are turned off
+ * with `allowed_mentions: {parse: []}`, so text from work items cannot ping anyone.
+ */
+export function discordPayload(m: ChatMessage, now = new Date()): Record<string, unknown> {
+  return {
+    embeds: [
+      {
+        title: clip(m.title || LABELS[m.kind], 256),
+        ...(m.body.trim() ? { description: clip(m.body, 4096) } : {}),
+        ...(m.url ? { url: m.url } : {}),
+        color: COLORS[m.kind],
+        timestamp: now.toISOString(),
+        footer: { text: `Orrery · ${LABELS[m.kind]}` },
+      },
+    ],
+    allowed_mentions: { parse: [] },
+  };
+}
+
+export function payloadFor(kind: ChatKind, m: ChatMessage): Record<string, unknown> {
+  return kind === 'slack' ? slackPayload(m) : kind === 'teams' ? teamsPayload(m) : discordPayload(m);
+}
+
+/** Absolute link of a notification: an https URL as is, an app path on the public URL. */
+export function absoluteLink(link: string, publicUrl = config.publicUrl): string | undefined {
+  if (/^https?:\/\//i.test(link)) {
+    return link;
+  }
+  return publicUrl ? `${publicUrl}/#${link.startsWith('/') ? link : `/${link}`}` : undefined;
+}
+
+// ---------- channels ----------
+
+export function chatChannels(): ChatChannel[] {
+  return settings.get<ChatChannel[]>(KEY, []);
+}
+
+export function chatUrlSet(id: string): boolean {
+  return secrets.has(urlKey(id));
+}
+
+const status = new Map<string, ChatStatus>();
+
+export function chatStatus(id: string): ChatStatus {
+  return status.get(id) ?? {};
+}
+
+/** Validates and saves the channels; `urls` holds new webhook URLs by channel id ('' removes one, the mask keeps it). */
+export function saveChatChannels(input: unknown, urls: Record<string, string> = {}, mask = '********'): ChatChannel[] {
+  if (!Array.isArray(input) || input.length > 50) {
+    throw new Error('channels must be a list of at most 50');
+  }
+  const seen = new Set<string>();
+  const channels = input.map((raw): ChatChannel => {
+    const c = (raw ?? {}) as Partial<ChatChannel>;
+    const id = typeof c.id === 'string' && /^[\w-]{1,64}$/.test(c.id) ? c.id : randomUUID();
+    if (seen.has(id)) {
+      throw new Error('two channels have the same id');
+    }
+    seen.add(id);
+    const name = String(c.name ?? '').trim().slice(0, 100);
+    if (!name) {
+      throw new Error('every channel needs a name');
+    }
+    if (!CHAT_KINDS.includes(c.kind as ChatKind)) {
+      throw new Error(`unknown chat app ${String(c.kind).slice(0, 20)}`);
+    }
+    const events = (Array.isArray(c.events) ? c.events : []).filter((e): e is NotificationKind => NOTIFICATION_KINDS.includes(e as NotificationKind));
+    return { id, name, kind: c.kind as ChatKind, events: [...new Set(events)], enabled: c.enabled !== false };
+  });
+  for (const [id, url] of Object.entries(urls)) {
+    if (url === mask || !seen.has(id)) {
+      continue;
+    }
+    const u = String(url ?? '').trim();
+    if (u && !/^https:\/\/[^\s]+$/i.test(u)) {
+      throw new Error('a webhook URL must start with https://');
+    }
+    secrets.set(urlKey(id), u || undefined);
+  }
+  for (const old of chatChannels()) {
+    if (!seen.has(old.id)) {
+      secrets.set(urlKey(old.id), undefined);
+      status.delete(old.id);
+    }
+  }
+  settings.set(KEY, channels);
+  return channels;
+}
+
+// ---------- delivery ----------
+
+interface Delivery {
+  ok: boolean;
+  status: number;
+  detail: string;
+  retryMs?: number;
+}
+
+/** One POST of the payload, read the way each service documents its answer. */
+async function post(kind: ChatKind, url: string, payload: unknown): Promise<Delivery> {
+  const res = await fetch(url, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', ...(kind === 'discord' ? { 'User-Agent': `DiscordBot (${config.publicUrl}, ${config.version})` } : {}) },
+    body: JSON.stringify(payload),
+    signal: AbortSignal.timeout(30_000),
+  });
+  const text = await res.text().catch(() => '');
+  let retryMs = res.status === 429 ? retryAfterMs(res.headers) : undefined;
+  if (kind === 'discord' && res.status === 429 && retryMs === undefined) {
+    // Discord: `retry_after`, "the number of seconds to wait before submitting another request".
+    try {
+      const seconds = Number((JSON.parse(text || '{}') as { retry_after?: unknown }).retry_after);
+      retryMs = Number.isFinite(seconds) ? seconds * 1000 : undefined;
+    } catch {
+      retryMs = undefined;
+    }
+  }
+  // Teams connectors answered 200 with this text instead of a 429.
+  if (kind === 'teams' && res.ok && /returned HTTP error 429/i.test(text)) {
+    return { ok: false, status: 429, detail: text.slice(0, 300), retryMs: 1000 };
+  }
+  return { ok: res.ok, status: res.status, detail: text.slice(0, 300), retryMs };
+}
+
+function describe(kind: ChatKind, d: Delivery): string {
+  if (kind === 'discord' && d.status === 404) {
+    return 'Discord no longer knows this webhook (404). Create a new webhook and paste its URL.';
+  }
+  if (kind === 'slack' && d.detail) {
+    // Slack answers with an error code: invalid_payload, no_service, channel_is_archived, action_prohibited...
+    return `Slack ${d.status}: ${d.detail}`;
+  }
+  if (d.status === 413 || /entity too large/i.test(d.detail)) {
+    return 'Teams refused the message: it is larger than 28 KB.';
+  }
+  return `${kind === 'teams' ? 'Teams' : kind === 'slack' ? 'Slack' : 'Discord'} ${d.status}${d.detail ? `: ${d.detail}` : ''}`;
+}
+
+const queues = new Map<string, Promise<unknown>>();
+const lastSent = new Map<string, number>();
+
+/** Posts the message to the channel, after the previous one, spaced as the service allows; retries once on 429. */
+export function sendToChannel(channel: ChatChannel, m: ChatMessage): Promise<void> {
+  const prev = queues.get(channel.id) ?? Promise.resolve();
+  const next = prev
+    .catch(() => undefined)
+    .then(async () => {
+      const url = secrets.get(urlKey(channel.id));
+      if (!url) {
+        throw new Error('No webhook URL is stored for this channel.');
+      }
+      const wait = (lastSent.get(channel.id) ?? 0) + SPACING_MS[channel.kind] - Date.now();
+      if (wait > 0) {
+        await new Promise((r) => setTimeout(r, wait));
+      }
+      const payload = payloadFor(channel.kind, m);
+      let d = await post(channel.kind, url, payload);
+      if (d.status === 429 && d.retryMs !== undefined && d.retryMs <= MAX_RETRY_WAIT_MS) {
+        await new Promise((r) => setTimeout(r, d.retryMs));
+        d = await post(channel.kind, url, payload);
+      }
+      lastSent.set(channel.id, Date.now());
+      if (!d.ok) {
+        const message = describe(channel.kind, d);
+        status.set(channel.id, { ...chatStatus(channel.id), lastError: message, lastErrorAt: Date.now() });
+        throw new Error(message);
+      }
+      status.set(channel.id, { lastOkAt: Date.now() });
+    });
+  queues.set(channel.id, next);
+  return next.then(() => undefined);
+}
+
+/** Sends a test message to one channel and reports the outcome. */
+export async function testChannel(id: string): Promise<void> {
+  const channel = chatChannels().find((c) => c.id === id);
+  if (!channel) {
+    throw new Error('Save the channel first.');
+  }
+  await sendToChannel(channel, {
+    kind: 'test',
+    title: 'Orrery is connected',
+    body: `Notifications you picked for "${channel.name}" will be posted here.`,
+    url: absoluteLink('/settings/chat'),
+  });
+}
+
+/** Forwards every app notification to the enabled channels that picked its kind. */
+export function startChatNotifications(): void {
+  bus.on('event', (e: AppEvent) => {
+    if (e.topic !== 'notify') {
+      return;
+    }
+    const n = e.data as { kind: NotificationKind; title: string; body: string; link: string; tag: string };
+    // Browser self-tests stay in the browser.
+    if (/^test-\d+$/.test(n.tag)) {
+      return;
+    }
+    for (const channel of chatChannels().filter((c) => c.enabled && c.events.includes(n.kind))) {
+      sendToChannel(channel, { kind: n.kind, title: n.title, body: n.body, url: absoluteLink(n.link) }).catch((err: unknown) =>
+        console.warn(`Chat channel ${channel.name}: ${errorMessage(err)}`),
+      );
+    }
+  });
+}
