@@ -158,3 +158,9 @@ Outside Docker the app uses the tools of your machine (`copilot`, `npx`, `az`, `
 - Every agent run gets its own short-lived gateway token, limited to the MCP servers of the run.
 - Database servers are read-only; MCP writes on servers tagged `stg` or `prd` need your approval unless the permission level says otherwise.
 - Agents work in their own git worktrees and cannot push to branches other than their own.
+
+## Contributing and license
+
+Pull requests are welcome: see [CONTRIBUTING.md](CONTRIBUTING.md). Report vulnerabilities privately, as described in [SECURITY.md](SECURITY.md).
+
+Released under the [MIT License](LICENSE).

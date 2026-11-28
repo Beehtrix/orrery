@@ -2,7 +2,7 @@
   "name": "orrery",
   "version": "0.1.0",
   "private": true,
-  "license": "UNLICENSED",
+  "license": "MIT",
   "description": "Self-hosted orchestrator for AI coding agents: chat over MCP servers, work item agents for Azure DevOps, Jira, GitHub, GitLab and Linear, technical tests, flows and scheduled automations, with any LLM provider.",
   "type": "module",
   "engines": {
