@@ -134,7 +134,9 @@ export function parseStates(raw: unknown): WorkItemState[] {
   const states = (raw as { states?: unknown } | undefined)?.states;
   return (Array.isArray(states) ? states : []).flatMap((s) => {
     const e = s as Record<string, unknown>;
-    return typeof e?.name === 'string' ? [{ name: e.name, color: typeof e.color === 'string' ? e.color : undefined, category: typeof e.category === 'string' ? e.category : undefined }] : [];
+    return typeof e?.name === 'string'
+      ? [{ name: e.name, color: typeof e.color === 'string' ? e.color : undefined, category: typeof e.category === 'string' ? e.category : undefined }]
+      : [];
   });
 }
 

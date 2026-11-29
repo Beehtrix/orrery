@@ -61,7 +61,15 @@ describe('fix cycle steps', () => {
   });
 
   it('only adds the pull request steps the template has', () => {
-    const steps = fixCycleSteps([{ kind: 'implement', scope: 'each-task' }, { kind: 'technical-test', scope: 'once' }], { taskId: 10 }, 99, 1);
+    const steps = fixCycleSteps(
+      [
+        { kind: 'implement', scope: 'each-task' },
+        { kind: 'technical-test', scope: 'once' },
+      ],
+      { taskId: 10 },
+      99,
+      1,
+    );
     expect(steps.map((s) => s.kind)).toEqual(['implement', 'technical-test']);
   });
 });

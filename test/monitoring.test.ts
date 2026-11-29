@@ -107,7 +107,15 @@ describe('report rendering', () => {
       },
     ],
   });
-  const meta = { id: 'r1', createdAt: 0, windowFrom: '2026-11-17T11:00:00.000Z', windowTo: '2026-11-18T11:00:00.000Z', timezone: TZ, services: ['billing.api'], envs: ['prd'] };
+  const meta = {
+    id: 'r1',
+    createdAt: 0,
+    windowFrom: '2026-11-17T11:00:00.000Z',
+    windowTo: '2026-11-18T11:00:00.000Z',
+    timezone: TZ,
+    services: ['billing.api'],
+    envs: ['prd'],
+  };
 
   it('fills defaults for omitted lists', () => {
     expect(report.performance).toEqual([]);
@@ -137,8 +145,29 @@ describe('dependencies and security', () => {
     overallStatus: 'healthy',
     summary: 'ok',
     dependabot: [
-      { repository: 'org/billing', number: 7, title: 'Bump a', url: 'https://github.com/org/billing/pull/7', checks: 'failing', mergeable: 'clean', ready: false },
-      { repository: 'org/billing', number: 9, title: '=HYPERLINK("x")', url: 'https://github.com/org/billing/pull/9', package: 'Newtonsoft.Json', fromVersion: '12.0.1', toVersion: '13.0.3', updateType: 'major', security: true, checks: 'passing', mergeable: 'clean', ready: true },
+      {
+        repository: 'org/billing',
+        number: 7,
+        title: 'Bump a',
+        url: 'https://github.com/org/billing/pull/7',
+        checks: 'failing',
+        mergeable: 'clean',
+        ready: false,
+      },
+      {
+        repository: 'org/billing',
+        number: 9,
+        title: '=HYPERLINK("x")',
+        url: 'https://github.com/org/billing/pull/9',
+        package: 'Newtonsoft.Json',
+        fromVersion: '12.0.1',
+        toVersion: '13.0.3',
+        updateType: 'major',
+        security: true,
+        checks: 'passing',
+        mergeable: 'clean',
+        ready: true,
+      },
     ],
     vulnerabilities: [
       {
@@ -146,11 +175,29 @@ describe('dependencies and security', () => {
         projectUrl: 'https://app.snyk.io/org/x/project/1',
         critical: 1,
         high: 2,
-        issues: [{ id: 'SNYK-DOTNET-1', title: 'Deserialization', severity: 'critical', package: 'Newtonsoft.Json', version: '12.0.1', fixedIn: '13.0.1', dependabotPr: 9 }],
+        issues: [
+          {
+            id: 'SNYK-DOTNET-1',
+            title: 'Deserialization',
+            severity: 'critical',
+            package: 'Newtonsoft.Json',
+            version: '12.0.1',
+            fixedIn: '13.0.1',
+            dependabotPr: 9,
+          },
+        ],
       },
     ],
   });
-  const meta = { id: 'r1', createdAt: 0, windowFrom: '2026-11-17T11:00:00.000Z', windowTo: '2026-11-18T11:00:00.000Z', timezone: TZ, services: ['billing.api'], envs: ['prd'] };
+  const meta = {
+    id: 'r1',
+    createdAt: 0,
+    windowFrom: '2026-11-17T11:00:00.000Z',
+    windowTo: '2026-11-18T11:00:00.000Z',
+    timezone: TZ,
+    services: ['billing.api'],
+    envs: ['prd'],
+  };
 
   it('defaults the PR and issue fields', () => {
     expect(report.dependabot[0].updateType).toBe('unknown');
@@ -177,7 +224,16 @@ describe('dependencies and security', () => {
   });
 
   it('fills package, versions and update type from Dependabot titles', () => {
-    const pr = { repository: 'o/r', url: 'u', updateType: 'unknown', security: false, checks: 'unknown', mergeable: 'unknown', review: 'unknown', ready: false } as const;
+    const pr = {
+      repository: 'o/r',
+      url: 'u',
+      updateType: 'unknown',
+      security: false,
+      checks: 'unknown',
+      mergeable: 'unknown',
+      review: 'unknown',
+      ready: false,
+    } as const;
     const [a, b, c] = enrichDependabot([
       { ...pr, number: 1, title: 'build(deps): Bump Aspire.Hosting.Redis from 13.6.5 to 17.0.0' },
       { ...pr, number: 2, title: 'build(deps): Bump Microsoft.AspNetCore.DataProtection and 13 others' },
@@ -229,7 +285,8 @@ describe('dependencies and security', () => {
   });
 
   it('renders edited instructions with variables and blocks', () => {
-    const template = 'Check {{services}}\n{{#if githubServer}}\nuse {{githubServer}}\n{{else}}\nno github\n{{/if}}\n{{#if checkSecurity}}7{{else}}6{{/if}}. submit_report';
+    const template =
+      'Check {{services}}\n{{#if githubServer}}\nuse {{githubServer}}\n{{else}}\nno github\n{{/if}}\n{{#if checkSecurity}}7{{else}}6{{/if}}. submit_report';
     expect(renderTemplate(template, { services: 'a, b', githubServer: 'gh', checkSecurity: false })).toBe('Check a, b\nuse gh\n6. submit_report\n');
     expect(renderTemplate(template, { services: 'a', githubServer: '', checkSecurity: true })).toBe('Check a\nno github\n7. submit_report\n');
   });

@@ -157,9 +157,30 @@ function Sparkline({ series, ceiling, format, tone }: { series?: Series; ceiling
         ))}
         <path d={line} fill="none" stroke="currentColor" strokeWidth={1.5} vectorEffect="non-scaling-stroke" />
         {shown !== undefined && (
-          <line x1={0} x2={w} y1={y(shown)} y2={y(shown)} className="text-muted-foreground" stroke="currentColor" strokeDasharray="3 3" strokeWidth={1} vectorEffect="non-scaling-stroke" />
+          <line
+            x1={0}
+            x2={w}
+            y1={y(shown)}
+            y2={y(shown)}
+            className="text-muted-foreground"
+            stroke="currentColor"
+            strokeDasharray="3 3"
+            strokeWidth={1}
+            vectorEffect="non-scaling-stroke"
+          />
         )}
-        {hover !== undefined && <line x1={x(hover)} x2={x(hover)} y1={0} y2={h} className="text-foreground/40" stroke="currentColor" strokeWidth={1} vectorEffect="non-scaling-stroke" />}
+        {hover !== undefined && (
+          <line
+            x1={x(hover)}
+            x2={x(hover)}
+            y1={0}
+            y2={h}
+            className="text-foreground/40"
+            stroke="currentColor"
+            strokeWidth={1}
+            vectorEffect="non-scaling-stroke"
+          />
+        )}
       </svg>
       {hover !== undefined && (
         <div className="pointer-events-none absolute -top-5 right-0 rounded bg-popover px-1.5 text-[10px] whitespace-nowrap text-popover-foreground shadow">
@@ -171,7 +192,19 @@ function Sparkline({ series, ceiling, format, tone }: { series?: Series; ceiling
   );
 }
 
-function Metric({ label, series, request, limit, format }: { label: string; series?: Series; request?: number; limit?: number; format: (v: number) => string }) {
+function Metric({
+  label,
+  series,
+  request,
+  limit,
+  format,
+}: {
+  label: string;
+  series?: Series;
+  request?: number;
+  limit?: number;
+  format: (v: number) => string;
+}) {
   const s = stats(series);
   const p = pressure(s.peak, request, limit);
 
@@ -190,7 +223,12 @@ function Metric({ label, series, request, limit, format }: { label: string; seri
           {(limit || request) && (
             <span title={`Request ${request ? format(request) : 'none'}, limit ${limit ? format(limit) : 'none'}`}>
               {' '}
-              / {format((limit || request)!)} {p.ratio !== undefined && <span className={p.tone}>({Math.round(p.ratio * 100)}% {p.of})</span>}
+              / {format((limit || request)!)}{' '}
+              {p.ratio !== undefined && (
+                <span className={p.tone}>
+                  ({Math.round(p.ratio * 100)}% {p.of})
+                </span>
+              )}
             </span>
           )}
         </span>
@@ -212,8 +250,14 @@ function EnvCell({ e, newest, historyFrom }: { e: EnvHealth; newest?: string; hi
     <div className="flex min-w-0 flex-col gap-2.5">
       <div className="flex flex-col gap-0.5">
         <div className="flex items-center gap-2">
-          <span className={cn('size-2 shrink-0 rounded-full', pods ? 'bg-emerald-500' : 'bg-muted-foreground/40')} title={pods ? `${pods} running` : 'No running containers'} />
-          <span className={cn('truncate font-mono text-base font-semibold tabular-nums', behind && 'text-amber-500')} title={behind ? `Behind ${newest}` : undefined}>
+          <span
+            className={cn('size-2 shrink-0 rounded-full', pods ? 'bg-emerald-500' : 'bg-muted-foreground/40')}
+            title={pods ? `${pods} running` : 'No running containers'}
+          />
+          <span
+            className={cn('truncate font-mono text-base font-semibold tabular-nums', behind && 'text-amber-500')}
+            title={behind ? `Behind ${newest}` : undefined}
+          >
             {main?.tag ?? 'not running'}
           </span>
           {e.current.length > 1 && (
@@ -297,7 +341,8 @@ function Picker({ open, initial, onClose, onSaved }: { open: boolean; initial?: 
     return [...all.filter((s) => services.includes(s.name)), ...all.filter((s) => !services.includes(s.name))];
   }, [catalog, search, services]);
   const envList = [...envs, ...(catalog?.envs ?? []).map((e) => e.env).filter((e) => !envs.includes(e) && e !== '(none)')];
-  const toggle = (values: string[], set: (v: string[]) => void, value: string): void => set(values.includes(value) ? values.filter((v) => v !== value) : [...values, value]);
+  const toggle = (values: string[], set: (v: string[]) => void, value: string): void =>
+    set(values.includes(value) ? values.filter((v) => v !== value) : [...values, value]);
   const save = (): void => {
     put<ServicesConfig>('/api/monitoring/services/config', { services, envs })
       .then(onSaved)
@@ -310,7 +355,9 @@ function Picker({ open, initial, onClose, onSaved }: { open: boolean; initial?: 
       <DialogContent className="max-w-3xl">
         <DialogHeader>
           <DialogTitle>Services to show</DialogTitle>
-          <DialogDescription>Services and environments that logged in Datadog in the last 7 days. Metrics match the Kubernetes container named after the service.</DialogDescription>
+          <DialogDescription>
+            Services and environments that logged in Datadog in the last 7 days. Metrics match the Kubernetes container named after the service.
+          </DialogDescription>
         </DialogHeader>
         {error && (
           <Alert variant="destructive">
@@ -454,7 +501,10 @@ export function ServicesPage() {
           <div className="grid min-w-fit" style={{ gridTemplateColumns: `minmax(10rem, 14rem) repeat(${envs.length}, minmax(17rem, 1fr))` }}>
             <div className="sticky top-0 z-10 border-b bg-muted/60 px-3 py-2 text-xs font-medium text-muted-foreground backdrop-blur">Service</div>
             {envs.map((env) => (
-              <div key={env} className="sticky top-0 z-10 border-b border-l bg-muted/60 px-3 py-2 text-xs font-medium tracking-wide text-muted-foreground uppercase backdrop-blur">
+              <div
+                key={env}
+                className="sticky top-0 z-10 border-b border-l bg-muted/60 px-3 py-2 text-xs font-medium tracking-wide text-muted-foreground uppercase backdrop-blur"
+              >
                 {env}
               </div>
             ))}
@@ -482,8 +532,9 @@ export function ServicesPage() {
       )}
       {view && (
         <p className="text-[11px] text-muted-foreground">
-          Loaded {ago(view.fetchedAt)} for the last {view.range}. Versions are the image tags of the running containers; deploy times come from the last 14 days in 2-hour steps.
-          Peaks are colored against the limit (or the request when no limit is set); the dashed line marks it when it is close. Charts scale to their own range.
+          Loaded {ago(view.fetchedAt)} for the last {view.range}. Versions are the image tags of the running containers; deploy times come from the last 14 days
+          in 2-hour steps. Peaks are colored against the limit (or the request when no limit is set); the dashed line marks it when it is close. Charts scale to
+          their own range.
         </p>
       )}
       <Picker

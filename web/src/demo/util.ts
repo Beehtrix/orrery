@@ -16,8 +16,14 @@ export function emit(topic: string, data: unknown = {}): void {
 }
 
 /** Shows a browser notification the same way the server's `notify` does. */
-export function notify(n: { kind: 'agentInput' | 'prReady' | 'deployment' | 'flow' | 'dependabot' | 'review' | 'update'; title: string; body: string; link: string; tag: string }): void {
+export function notify(n: {
+  kind: 'agentInput' | 'prReady' | 'deployment' | 'flow' | 'dependabot' | 'review' | 'update';
+  title: string;
+  body: string;
+  link: string;
+  tag: string;
+}): void {
   emit('notify', n);
 }
 
-export const clone = <T,>(v: T): T => structuredClone(v);
+export const clone = <T>(v: T): T => structuredClone(v);

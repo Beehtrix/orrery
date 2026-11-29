@@ -52,7 +52,11 @@ const param = (req: FastifyRequest, name: string): string => (req.params as Reco
 const query = (req: FastifyRequest): Record<string, string | undefined> => req.query as Record<string, string | undefined>;
 const body = <T>(req: FastifyRequest): T => (req.body ?? {}) as T;
 
-const fileName = (s: string): string => s.replace(/[^\w.-]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 80) || 'e2e';
+const fileName = (s: string): string =>
+  s
+    .replace(/[^\w.-]+/g, '-')
+    .replace(/^-+|-+$/g, '')
+    .slice(0, 80) || 'e2e';
 
 function guard<T>(fn: () => T): T {
   try {
@@ -210,7 +214,10 @@ export function registerE2eRoutes(app: FastifyInstance): void {
     }
     const env = environmentFor(String(b.environment ?? ''), listEnvironments());
     if (!env) {
-      throw new E2eError(400, `No E2E environment for ${b.environment}: add one named "${b.environment === 'staging' ? 'Staging' : 'Dev'}" in E2E tests > Environments.`);
+      throw new E2eError(
+        400,
+        `No E2E environment for ${b.environment}: add one named "${b.environment === 'staging' ? 'Staging' : 'Dev'}" in E2E tests > Environments.`,
+      );
     }
     const workItem = workItemRef(b.workItem);
 
@@ -243,7 +250,13 @@ export function registerE2eRoutes(app: FastifyInstance): void {
       throw new E2eError(400, `At most ${MAX_IMAGES} images`);
     }
     for (const i of images as { mimeType?: unknown; data?: unknown }[]) {
-      if (typeof i?.mimeType !== 'string' || !IMAGE_TYPES.includes(i.mimeType) || typeof i.data !== 'string' || i.data.length > MAX_IMAGE_BASE64 || !/^[A-Za-z0-9+/]+=*$/.test(i.data)) {
+      if (
+        typeof i?.mimeType !== 'string' ||
+        !IMAGE_TYPES.includes(i.mimeType) ||
+        typeof i.data !== 'string' ||
+        i.data.length > MAX_IMAGE_BASE64 ||
+        !/^[A-Za-z0-9+/]+=*$/.test(i.data)
+      ) {
         throw new E2eError(400, 'Images must be PNG, JPEG, GIF or WebP, base64, at most 5 MB');
       }
     }
@@ -402,7 +415,9 @@ export function registerE2eRoutes(app: FastifyInstance): void {
 
   // ---------- what steps can use ----------
   app.get('/api/e2e/meta', async () => ({
-    mcpServers: upstream.statusList().map((s) => ({ name: s.name, title: s.title, state: s.state, envTag: s.envTag, readOnly: s.readOnly, enabled: s.enabled })),
+    mcpServers: upstream
+      .statusList()
+      .map((s) => ({ name: s.name, title: s.title, state: s.state, envTag: s.envTag, readOnly: s.readOnly, enabled: s.enabled })),
     rabbitConnections: rabbitmq.list().map((c) => ({ id: c.id, name: c.name, state: c.state })),
     dynamicVariables: DYNAMIC_VARIABLES,
     activeRuns: e2eRunner.activeIds().length,
@@ -414,6 +429,8 @@ export function registerE2eRoutes(app: FastifyInstance): void {
       throw new E2eError(404, 'Unknown server');
     }
 
-    return upstream.visibleTools(name).map((t) => ({ name: t.name, description: t.description, inputSchema: t.inputSchema, readOnly: !!t.annotations?.readOnlyHint }));
+    return upstream
+      .visibleTools(name)
+      .map((t) => ({ name: t.name, description: t.description, inputSchema: t.inputSchema, readOnly: !!t.annotations?.readOnlyHint }));
   });
 }

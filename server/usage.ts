@@ -41,7 +41,16 @@ interface UsageRecord {
 
 const cache = new Map<string, { mtimeMs: number; size: number; records: UsageRecord[] }>();
 
-const empty = (): UsageTotals => ({ calls: 0, inputTokens: 0, outputTokens: 0, cacheReadTokens: 0, cacheWriteTokens: 0, reasoningTokens: 0, premiumRequests: 0, aiCredits: 0 });
+const empty = (): UsageTotals => ({
+  calls: 0,
+  inputTokens: 0,
+  outputTokens: 0,
+  cacheReadTokens: 0,
+  cacheWriteTokens: 0,
+  reasoningTokens: 0,
+  premiumRequests: 0,
+  aiCredits: 0,
+});
 
 async function readRecords(file: string): Promise<UsageRecord[]> {
   const st = statSync(file);

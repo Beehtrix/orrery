@@ -1,18 +1,12 @@
-import { RocketIcon } from "lucide-react";
-import { useEffect, useState } from "react";
-import { Field } from "@/components/layout";
-import { Alert, AlertDescription } from "@/components/ui/alert";
-import {
-  Card,
-  CardContent,
-  CardDescription,
-  CardHeader,
-  CardTitle,
-} from "@/components/ui/card";
-import { Checkbox } from "@/components/ui/checkbox";
-import { Input } from "@/components/ui/input";
-import { put, useLoad } from "../../api";
-import { useAutoSave, useSaveStatusSlot } from "@/lib/autosave";
+import { RocketIcon } from 'lucide-react';
+import { useEffect, useState } from 'react';
+import { Field } from '@/components/layout';
+import { Alert, AlertDescription } from '@/components/ui/alert';
+import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
+import { Checkbox } from '@/components/ui/checkbox';
+import { Input } from '@/components/ui/input';
+import { put, useLoad } from '../../api';
+import { useAutoSave, useSaveStatusSlot } from '@/lib/autosave';
 
 export interface DeployConfigView {
   organization: string;
@@ -29,14 +23,14 @@ export interface DeployConfigView {
 }
 
 export function DeploySettings() {
-  const loaded = useLoad<DeployConfigView>("/api/deploy/config");
+  const loaded = useLoad<DeployConfigView>('/api/deploy/config');
   const [c, setC] = useState<DeployConfigView>();
-  const [tokens, setTokens] = useState({ stg: "", prd: "" });
+  const [tokens, setTokens] = useState({ stg: '', prd: '' });
   useEffect(() => setC(loaded.data), [loaded.data]);
   const send = async (v: DeployConfigView): Promise<void> => {
     const sent = { tokens };
     const { argocdToken: _t, announceChannels: _a, ...rest } = v;
-    const next = await put<DeployConfigView>("/api/deploy/config", {
+    const next = await put<DeployConfigView>('/api/deploy/config', {
       ...rest,
       ...(sent.tokens.stg || sent.tokens.prd
         ? {
@@ -56,14 +50,11 @@ export function DeploySettings() {
         },
     );
     setTokens((cur) => ({
-      stg: cur.stg === sent.tokens.stg ? "" : cur.stg,
-      prd: cur.prd === sent.tokens.prd ? "" : cur.prd,
+      stg: cur.stg === sent.tokens.stg ? '' : cur.stg,
+      prd: cur.prd === sent.tokens.prd ? '' : cur.prd,
     }));
   };
-  const autosave = useAutoSave(
-    c && { ...c, argocdToken: undefined, announceChannels: undefined },
-    () => (c ? send(c) : Promise.resolve()),
-  );
+  const autosave = useAutoSave(c && { ...c, argocdToken: undefined, announceChannels: undefined }, () => (c ? send(c) : Promise.resolve()));
   useSaveStatusSlot(autosave.state, autosave.message);
   if (!c) {
     return loaded.error ? (
@@ -77,24 +68,21 @@ export function DeploySettings() {
       void autosave.flush();
     }
   };
-  const secret = (set: boolean): string =>
-    set ? "Stored; type to replace" : "Not set";
+  const secret = (set: boolean): string => (set ? 'Stored; type to replace' : 'Not set');
   return (
     <Card>
       <CardHeader>
         <CardTitle className="flex items-center gap-2">
-          <RocketIcon className="size-4 text-muted-foreground" /> Release
-          pipelines
+          <RocketIcon className="size-4 text-muted-foreground" /> Release pipelines
         </CardTitle>
         <CardDescription>
-          Releases go through the {c.repository} pipelines {c.stgPipelineId}{" "}
-          (dev to stg) and {c.prdPipelineId} (stg to prd). The rollout is
-          checked with Argo CD when configured, otherwise with Datadog.
+          Releases go through the {c.repository} pipelines {c.stgPipelineId} (dev to stg) and {c.prdPipelineId} (stg to prd). The rollout is checked with Argo
+          CD when configured, otherwise with Datadog.
         </CardDescription>
       </CardHeader>
       <CardContent className="flex flex-col gap-4">
         <div className="grid gap-4 sm:grid-cols-2">
-          {(["stg", "prd"] as const).map((env) => (
+          {(['stg', 'prd'] as const).map((env) => (
             <div key={env} className="flex flex-col gap-4">
               <Field label={`Argo CD URL (${env})`}>
                 <Input
@@ -116,9 +104,7 @@ export function DeploySettings() {
                   type="password"
                   value={tokens[env]}
                   placeholder={secret(c.argocdToken[env])}
-                  onChange={(e) =>
-                    setTokens({ ...tokens, [env]: e.target.value })
-                  }
+                  onChange={(e) => setTokens({ ...tokens, [env]: e.target.value })}
                   onBlur={() => flushSecret(tokens[env])}
                 />
               </Field>
@@ -137,19 +123,12 @@ export function DeploySettings() {
           ))}
         </div>
         <label className="flex items-center gap-2 text-sm">
-          <Checkbox
-            checked={c.announce}
-            onCheckedChange={(v) => setC({ ...c, announce: v === true })}
-          />
-          Announce the release when its PR is ready (you see the message first;
-          it is sent after 10 seconds unless you edit or cancel it)
+          <Checkbox checked={c.announce} onCheckedChange={(v) => setC({ ...c, announce: v === true })} />
+          Announce the release when its PR is ready (you see the message first; it is sent after 10 seconds unless you edit or cancel it)
         </label>
         <p className="text-sm text-muted-foreground">
-          {c.announceChannels.length
-            ? `Posted to: ${c.announceChannels.join(", ")}.`
-            : "No channel receives release announcements yet."}{" "}
-          Pick <em>Release announcements</em> on a Slack, Teams, Discord or
-          webhook channel in Settings &gt; Team chat.
+          {c.announceChannels.length ? `Posted to: ${c.announceChannels.join(', ')}.` : 'No channel receives release announcements yet.'} Pick{' '}
+          <em>Release announcements</em> on a Slack, Teams, Discord or webhook channel in Settings &gt; Team chat.
         </p>
       </CardContent>
     </Card>

@@ -54,7 +54,10 @@ export function githubSlug(url: string): { owner: string; repo: string } | undef
   return m ? { owner: m[1], repo: m[2] } : undefined;
 }
 
-export function dependabotPrs(repo: string, pulls: { number: number; title: string; html_url: string; created_at: string; user?: { login?: string } | null }[]): DependabotPr[] {
+export function dependabotPrs(
+  repo: string,
+  pulls: { number: number; title: string; html_url: string; created_at: string; user?: { login?: string } | null }[],
+): DependabotPr[] {
   return pulls
     .filter((p) => p.user?.login === DEPENDABOT_LOGIN)
     .map((p) => ({ repo, number: p.number, title: p.title, url: p.html_url, createdAt: p.created_at, linked: LINKED.test(p.title) }));
@@ -62,10 +65,9 @@ export function dependabotPrs(repo: string, pulls: { number: number; title: stri
 
 /** The sprint item titled "Monitoring" (exact title first, Tasks first, open ones first). */
 export function findMonitoring(items: WorkItem[]): WorkItem | undefined {
-  const rank = (w: WorkItem): number => (w.title.trim().toLowerCase() === 'monitoring' ? 0 : 4) + (/task/i.test(w.type) ? 0 : 2) + (isOpenState(w.state) ? 0 : 1);
-  return items
-    .filter((w) => !w.context && /monitoring/i.test(w.title) && w.state.toLowerCase() !== 'removed')
-    .sort((a, b) => rank(a) - rank(b))[0];
+  const rank = (w: WorkItem): number =>
+    (w.title.trim().toLowerCase() === 'monitoring' ? 0 : 4) + (/task/i.test(w.type) ? 0 : 2) + (isOpenState(w.state) ? 0 : 1);
+  return items.filter((w) => !w.context && /monitoring/i.test(w.title) && w.state.toLowerCase() !== 'removed').sort((a, b) => rank(a) - rank(b))[0];
 }
 
 /** The sprint task already created for this pull request (its description links the pull request). */
@@ -105,7 +107,11 @@ function openPulls(owner: string, repo: string): Promise<Parameters<typeof depen
 }
 
 async function renamePull(repo: string, number: number, title: string): Promise<void> {
-  await githubApi(`/repos/${repo.split('/').map(encodeURIComponent).join('/')}/pulls/${number}`, { method: 'PATCH', body: { title }, context: `renaming ${repo}#${number}` });
+  await githubApi(`/repos/${repo.split('/').map(encodeURIComponent).join('/')}/pulls/${number}`, {
+    method: 'PATCH',
+    body: { title },
+    context: `renaming ${repo}#${number}`,
+  });
 }
 
 /** Once a day: creates one task per open Dependabot pull request of the selected repositories, under the Monitoring item of the active sprint. */
@@ -245,7 +251,10 @@ export class DependabotService {
     notify({
       kind: 'dependabot',
       title: left === 0 ? 'Dependabot pull requests linked' : 'Dependabot needs attention',
-      body: left === 0 ? links.map((l) => `${l.repo}#${l.number} -> ${l.task}`).join('\n') : `${left} pull request(s) still without a work item reference: ${failures.join(' ')}`,
+      body:
+        left === 0
+          ? links.map((l) => `${l.repo}#${l.number} -> ${l.task}`).join('\n')
+          : `${left} pull request(s) still without a work item reference: ${failures.join(' ')}`,
       link: '/dependabot',
       tag: `dependabot-${Date.now()}`,
     });

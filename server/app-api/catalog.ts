@@ -51,9 +51,7 @@ const paramCount = (url: string): number => url.split('/').filter((s) => s.start
 export function findRoute(method: string, path: string): ApiRoute | undefined {
   const bare = path.split('?')[0];
 
-  return routes
-    .filter((r) => r.method === method.toUpperCase() && matches(r.url, bare))
-    .sort((a, b) => paramCount(a.url) - paramCount(b.url))[0];
+  return routes.filter((r) => r.method === method.toUpperCase() && matches(r.url, bare)).sort((a, b) => paramCount(a.url) - paramCount(b.url))[0];
 }
 
 /** Calls the app's own API in-process, with the same validation and side effects as a click in the UI. */
@@ -72,5 +70,9 @@ export async function callApi(method: string, path: string, query?: Record<strin
   const textual = !contentType || /json|text|xml|markdown|csv/i.test(contentType);
   const text = textual ? res.body : `[${contentType}, ${res.rawPayload.length} bytes: open it in the app instead]`;
 
-  return { status: res.statusCode, contentType, text: text.length > MAX_RESULT_CHARS ? `${clip(text, MAX_RESULT_CHARS)}\n[truncated: ${text.length} characters, narrow the query]` : text };
+  return {
+    status: res.statusCode,
+    contentType,
+    text: text.length > MAX_RESULT_CHARS ? `${clip(text, MAX_RESULT_CHARS)}\n[truncated: ${text.length} characters, narrow the query]` : text,
+  };
 }

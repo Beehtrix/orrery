@@ -119,7 +119,9 @@ function decidePush(ctx: PolicyContext, command: string, level: PermissionLevel)
     return critical(level, 'git push');
   }
   const branch = ctx.branch;
-  return pushes.every((s) => pushesOnly(s, branch)) ? { decision: 'allow', reason: 'push of the work item branch' } : critical(level, 'git push outside the work item branch or forced');
+  return pushes.every((s) => pushesOnly(s, branch))
+    ? { decision: 'allow', reason: 'push of the work item branch' }
+    : critical(level, 'git push outside the work item branch or forced');
 }
 
 export function decide(ctx: PolicyContext, call: PermissionCall): { decision: Decision; reason: string } {
@@ -133,7 +135,9 @@ export function decide(ctx: PolicyContext, call: PermissionCall): { decision: De
       return { decision: 'deny', reason: 'this session is read-only' };
     }
     const outside = call.paths.filter((p) => !isInside(ctx.workdir, p));
-    return outside.length === 0 ? { decision: 'allow', reason: 'inside the working folder' } : { decision: 'deny', reason: `path outside the working folder: ${outside[0]}` };
+    return outside.length === 0
+      ? { decision: 'allow', reason: 'inside the working folder' }
+      : { decision: 'deny', reason: `path outside the working folder: ${outside[0]}` };
   }
   if (kind === 'execute') {
     const command = commandOf(call);

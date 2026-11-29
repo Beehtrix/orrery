@@ -21,4 +21,4 @@ jobs:
       - run: npm run typecheck
       - run: npm run lint
       - run: npm test
-      # `npm run format:check` joins this list once the code base went through `npm run format` in a commit of its own.
+      - run: npm run format:check

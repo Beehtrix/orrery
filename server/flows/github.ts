@@ -235,7 +235,14 @@ interface GqlPr {
   commits: { nodes: { commit: { statusCheckRollup: GqlRollup | null } }[] };
   mergeQueueEntry: { position: number; state: string; estimatedTimeToMerge: number | null; headCommit: { statusCheckRollup: GqlRollup | null } | null } | null;
   reviewThreads: {
-    nodes: { id: string; isResolved: boolean; isOutdated: boolean; path: string | null; line: number | null; comments: { nodes: { databaseId: number; body: string; url: string; author: { login: string } | null }[] } }[];
+    nodes: {
+      id: string;
+      isResolved: boolean;
+      isOutdated: boolean;
+      path: string | null;
+      line: number | null;
+      comments: { nodes: { databaseId: number; body: string; url: string; author: { login: string } | null }[] };
+    }[];
   };
   comments?: { nodes: { databaseId: number; body: string; url: string; createdAt: string; author: GqlAuthor | null }[] };
   reviews?: { nodes: { databaseId: number; body: string; url: string; submittedAt: string | null; author: GqlAuthor | null }[] };
@@ -288,13 +295,34 @@ export async function prState(ref: PrRef): Promise<PrState> {
       outdated: t.isOutdated,
       path: t.path ?? undefined,
       line: t.line ?? undefined,
-      comments: t.comments.nodes.map((c) => ({ id: c.databaseId, author: c.author?.login ?? 'ghost', body: c.body, path: t.path ?? undefined, line: t.line ?? undefined, url: c.url })),
+      comments: t.comments.nodes.map((c) => ({
+        id: c.databaseId,
+        author: c.author?.login ?? 'ghost',
+        body: c.body,
+        path: t.path ?? undefined,
+        line: t.line ?? undefined,
+        url: c.url,
+      })),
     })),
     comments: [
-      ...(p.comments?.nodes ?? []).map((c) => ({ key: `comment:${c.databaseId}`, author: c.author?.login ?? 'ghost', bot: isBot(c.author), body: c.body, url: c.url, at: c.createdAt })),
+      ...(p.comments?.nodes ?? []).map((c) => ({
+        key: `comment:${c.databaseId}`,
+        author: c.author?.login ?? 'ghost',
+        bot: isBot(c.author),
+        body: c.body,
+        url: c.url,
+        at: c.createdAt,
+      })),
       ...(p.reviews?.nodes ?? [])
         .filter((r) => r.body.trim() && r.submittedAt)
-        .map((r) => ({ key: `review:${r.databaseId}`, author: r.author?.login ?? 'ghost', bot: isBot(r.author), body: r.body, url: r.url, at: r.submittedAt! })),
+        .map((r) => ({
+          key: `review:${r.databaseId}`,
+          author: r.author?.login ?? 'ghost',
+          bot: isBot(r.author),
+          body: r.body,
+          url: r.url,
+          at: r.submittedAt!,
+        })),
     ].sort((a, b) => a.at.localeCompare(b.at)),
     pendingReviewers: (p.reviewRequests?.nodes ?? []).map((n) => n.requestedReviewer?.login).filter((l): l is string => !!l),
   };
@@ -325,7 +353,10 @@ export async function prLabels(urls: string[]): Promise<Record<string, PrLabel>>
     return out;
   }
   const fields = todo
-    .map((t, i) => `p${i}: repository(owner:${JSON.stringify(t.ref.owner)},name:${JSON.stringify(t.ref.repo)}){pullRequest(number:${t.ref.number}){state isDraft isInMergeQueue mergeable}}`)
+    .map(
+      (t, i) =>
+        `p${i}: repository(owner:${JSON.stringify(t.ref.owner)},name:${JSON.stringify(t.ref.repo)}){pullRequest(number:${t.ref.number}){state isDraft isInMergeQueue mergeable}}`,
+    )
     .join('\n');
   type Node = { pullRequest: { state: PrState['state']; isDraft: boolean; isInMergeQueue: boolean; mergeable: PrState['mergeable'] } | null } | null;
   const r = await gh<{ data?: Record<string, Node> }>('/graphql', { method: 'POST', body: { query: `query{${fields}}` } });
@@ -335,7 +366,17 @@ export async function prLabels(urls: string[]): Promise<Record<string, PrLabel>>
       return;
     }
     const label: PrLabel =
-      p.state === 'MERGED' ? 'merged' : p.state === 'CLOSED' ? 'closed' : p.isInMergeQueue ? 'enqueued' : p.isDraft ? 'draft' : p.mergeable === 'CONFLICTING' ? 'conflicts' : 'open';
+      p.state === 'MERGED'
+        ? 'merged'
+        : p.state === 'CLOSED'
+          ? 'closed'
+          : p.isInMergeQueue
+            ? 'enqueued'
+            : p.isDraft
+              ? 'draft'
+              : p.mergeable === 'CONFLICTING'
+                ? 'conflicts'
+                : 'open';
     labelCache.set(t.url, { at: Date.now(), label });
     out[t.url] = label;
   });

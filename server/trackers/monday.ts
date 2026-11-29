@@ -193,20 +193,26 @@ export class MondayTracker implements Tracker {
       }
     }
     if (Object.keys(values).length) {
-      await this.gql('mutation($item: ID!, $board: ID!, $values: JSON!) { change_multiple_column_values(item_id: $item, board_id: $board, column_values: $values) { id } }', {
-        item: item.id,
-        board: item.board.id,
-        values: JSON.stringify(values),
-      });
+      await this.gql(
+        'mutation($item: ID!, $board: ID!, $values: JSON!) { change_multiple_column_values(item_id: $item, board_id: $board, column_values: $values) { id } }',
+        {
+          item: item.id,
+          board: item.board.id,
+          values: JSON.stringify(values),
+        },
+      );
     }
     return this.item(id);
   }
 
   async createChild(parent: WorkItem, _type: string, fields: FieldUpdate): Promise<number> {
-    const r = await this.gql<{ create_subitem: { id: string } }>('mutation($parent: ID!, $name: String!) { create_subitem(parent_item_id: $parent, item_name: $name) { id } }', {
-      parent: this.refs.remote(parent.id),
-      name: (fields.title ?? '').slice(0, 255) || 'Task',
-    });
+    const r = await this.gql<{ create_subitem: { id: string } }>(
+      'mutation($parent: ID!, $name: String!) { create_subitem(parent_item_id: $parent, item_name: $name) { id } }',
+      {
+        parent: this.refs.remote(parent.id),
+        name: (fields.title ?? '').slice(0, 255) || 'Task',
+      },
+    );
     const id = this.refs.local(r.create_subitem.id);
     // The subitem's columns live on the subitems board: set them once the subitem exists.
     const { title: _title, ...rest } = fields;
@@ -221,7 +227,10 @@ export class MondayTracker implements Tracker {
   }
 
   async addComment(id: number, html: string): Promise<void> {
-    await this.gql('mutation($item: ID!, $body: String!) { create_update(item_id: $item, body: $body) { id } }', { item: this.refs.remote(id), body: htmlToText(html) });
+    await this.gql('mutation($item: ID!, $body: String!) { create_update(item_id: $item, body: $body) { id } }', {
+      item: this.refs.remote(id),
+      body: htmlToText(html),
+    });
   }
 
   /** URLs of the item's Link columns, and those written in its updates. */
@@ -237,7 +246,10 @@ export class MondayTracker implements Tracker {
     if ((await this.links(id)).some((l) => sameUrl(l.url, url))) {
       return false;
     }
-    await this.gql('mutation($item: ID!, $body: String!) { create_update(item_id: $item, body: $body) { id } }', { item: this.refs.remote(id), body: comment ? `${comment}: ${url}` : url });
+    await this.gql('mutation($item: ID!, $body: String!) { create_update(item_id: $item, body: $body) { id } }', {
+      item: this.refs.remote(id),
+      body: comment ? `${comment}: ${url}` : url,
+    });
     return true;
   }
 
@@ -312,9 +324,12 @@ export class MondayTracker implements Tracker {
   }
 
   private async updatesOf(remote: string): Promise<{ text_body?: string; created_at?: string }[]> {
-    const r = await this.gql<{ items: { updates?: { text_body?: string; created_at?: string }[] }[] }>('query($ids: [ID!]) { items(ids: $ids) { updates { text_body created_at } } }', {
-      ids: [remote],
-    });
+    const r = await this.gql<{ items: { updates?: { text_body?: string; created_at?: string }[] }[] }>(
+      'query($ids: [ID!]) { items(ids: $ids) { updates { text_body created_at } } }',
+      {
+        ids: [remote],
+      },
+    );
     return [...(r.items[0]?.updates ?? [])].sort((a, b) => (a.created_at ?? '').localeCompare(b.created_at ?? ''));
   }
 

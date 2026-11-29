@@ -1,60 +1,37 @@
-import {
-  ArrowLeftIcon,
-  CircleAlertIcon,
-  HistoryIcon,
-  MessageSquareIcon,
-} from "lucide-react";
-import { useEffect, useState } from "react";
-import { EmptyState, PageHeader } from "@/components/layout";
-import { Alert, AlertDescription } from "@/components/ui/alert";
-import { Badge, type BadgeVariant } from "@/components/ui/badge";
-import { Button } from "@/components/ui/button";
-import { Card } from "@/components/ui/card";
-import { NativeSelect } from "@/components/ui/native-select";
-import {
-  Table,
-  TableBody,
-  TableCell,
-  TableHead,
-  TableHeader,
-  TableRow,
-} from "@/components/ui/table";
-import { post, timeAgo, useEvents, useLoad } from "../api";
-import { backTarget } from "../nav";
-import { Composer } from "../components/Composer";
-import {
-  EffortSelect,
-  ModelSelect,
-  rememberModel,
-  useModelChoice,
-} from "../components/ModelSelect";
-import { usePastedImages } from "../components/PastedImages";
-import { RunPanel, StatusBadge } from "../components/RunPanel";
-import { ServersMenu } from "../components/ServersMenu";
-import type { McpStatus, RunSnapshot } from "../types";
+import { ArrowLeftIcon, CircleAlertIcon, HistoryIcon, MessageSquareIcon } from 'lucide-react';
+import { useEffect, useState } from 'react';
+import { EmptyState, PageHeader } from '@/components/layout';
+import { Alert, AlertDescription } from '@/components/ui/alert';
+import { Badge, type BadgeVariant } from '@/components/ui/badge';
+import { Button } from '@/components/ui/button';
+import { Card } from '@/components/ui/card';
+import { NativeSelect } from '@/components/ui/native-select';
+import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
+import { post, timeAgo, useEvents, useLoad } from '../api';
+import { backTarget } from '../nav';
+import { Composer } from '../components/Composer';
+import { EffortSelect, ModelSelect, rememberModel, useModelChoice } from '../components/ModelSelect';
+import { usePastedImages } from '../components/PastedImages';
+import { RunPanel, StatusBadge } from '../components/RunPanel';
+import { ServersMenu } from '../components/ServersMenu';
+import type { McpStatus, RunSnapshot } from '../types';
 
 const PR_VARIANTS: Record<string, BadgeVariant> = {
-  merged: "success",
-  enqueued: "info",
-  conflicts: "destructive",
-  closed: "secondary",
-  draft: "outline",
-  open: "warning",
+  merged: 'success',
+  enqueued: 'info',
+  conflicts: 'destructive',
+  closed: 'secondary',
+  draft: 'outline',
+  open: 'warning',
 };
 
-export function InvestigatePage({
-  runId,
-  navigate,
-}: {
-  runId?: string;
-  navigate: (path: string) => void;
-}) {
-  const servers = useLoad<McpStatus[]>("/api/mcp");
-  const [environment, setEnvironment] = useState("");
+export function InvestigatePage({ runId, navigate }: { runId?: string; navigate: (path: string) => void }) {
+  const servers = useLoad<McpStatus[]>('/api/mcp');
+  const [environment, setEnvironment] = useState('');
   const [selected, setSelected] = useState<string[]>();
   // Chats always run on the default engine of Settings > Engines, and so does the model list.
-  const modelChoice = useModelChoice("chat");
-  const [message, setMessage] = useState("");
+  const modelChoice = useModelChoice('chat');
+  const [message, setMessage] = useState('');
   const pasted = usePastedImages();
   const [error, setError] = useState<string>();
   const [busy, setBusy] = useState(false);
@@ -74,13 +51,9 @@ export function InvestigatePage({
     setBusy(true);
     setError(undefined);
     try {
-      const model = modelChoice.unavailable
-        ? undefined
-        : modelChoice.model || undefined;
-      const effort = modelChoice.unavailable
-        ? undefined
-        : modelChoice.effort || undefined;
-      const run = await post<RunSnapshot>("/api/chat", {
+      const model = modelChoice.unavailable ? undefined : modelChoice.model || undefined;
+      const effort = modelChoice.unavailable ? undefined : modelChoice.effort || undefined;
+      const run = await post<RunSnapshot>('/api/chat', {
         message,
         images: pasted.payload(),
         servers: chosen,
@@ -89,9 +62,9 @@ export function InvestigatePage({
         effort,
       });
       if (model) {
-        rememberModel("chat", model);
+        rememberModel('chat', model);
       }
-      setMessage("");
+      setMessage('');
       pasted.clear();
       navigate(`/investigate/${run.id}`);
     } catch (e) {
@@ -105,21 +78,14 @@ export function InvestigatePage({
     <div className="chat-layout">
       <section className="chat-main">
         {runId ? (
-          <RunPanel
-            id={runId}
-            onOpenRun={(id) => navigate(`/investigate/${id}`)}
-          />
+          <RunPanel id={runId} onOpenRun={(id) => navigate(`/investigate/${id}`)} />
         ) : (
           <div className="new-chat">
             <div className="flex flex-1 flex-col items-center justify-center gap-2 overflow-auto px-6 text-center">
-              <h2 className="text-xl font-semibold">
-                What do you want to ask?
-              </h2>
+              <h2 className="text-xl font-semibold">What do you want to ask?</h2>
               <p className="max-w-xl text-sm text-muted-foreground">
-                Anything that is not about a specific story or bug: a framework
-                question, a fix on your machine, or real data through your MCP
-                servers (databases, logs, wikis, source control, work
-                trackers...). Database servers are read-only.
+                Anything that is not about a specific story or bug: a framework question, a fix on your machine, or real data through your MCP servers
+                (databases, logs, wikis, source control, work trackers...). Database servers are read-only.
               </p>
             </div>
             {error && (
@@ -170,34 +136,19 @@ export function InvestigatePage({
   );
 }
 
-export function RunsPage({
-  runId,
-  navigate,
-}: {
-  runId?: string;
-  navigate: (path: string) => void;
-}) {
-  const [kind, setKind] = useState("");
-  const list = useLoad<RunSnapshot[]>(
-    `/api/runs?limit=200${kind ? `&kind=${kind}` : ""}`,
-    [kind],
-  );
-  useEvents("run", () => list.reload());
+export function RunsPage({ runId, navigate }: { runId?: string; navigate: (path: string) => void }) {
+  const [kind, setKind] = useState('');
+  const list = useLoad<RunSnapshot[]>(`/api/runs?limit=200${kind ? `&kind=${kind}` : ''}`, [kind]);
+  useEvents('run', () => list.reload());
   const [prLabels, setPrLabels] = useState<Record<string, string>>({});
-  const prUrls = [
-    ...new Set(
-      (list.data ?? [])
-        .map((r) => r.meta.prUrl)
-        .filter((u): u is string => !!u),
-    ),
-  ].join("\n");
+  const prUrls = [...new Set((list.data ?? []).map((r) => r.meta.prUrl).filter((u): u is string => !!u))].join('\n');
   useEffect(() => {
     if (!prUrls) {
       return;
     }
     const load = (): void => {
-      post<Record<string, string>>("/api/pr-labels", {
-        urls: prUrls.split("\n"),
+      post<Record<string, string>>('/api/pr-labels', {
+        urls: prUrls.split('\n'),
       })
         .then(setPrLabels)
         .catch(() => undefined);
@@ -207,15 +158,10 @@ export function RunsPage({
     return () => clearInterval(timer);
   }, [prUrls]);
   if (runId) {
-    const back = backTarget({ path: "/runs", label: "All runs" });
+    const back = backTarget({ path: '/runs', label: 'All runs' });
     return (
       <div className="page full flex flex-col gap-2">
-        <Button
-          variant="ghost"
-          size="sm"
-          className="self-start"
-          onClick={() => back.go(navigate)}
-        >
+        <Button variant="ghost" size="sm" className="self-start" onClick={() => back.go(navigate)}>
           <ArrowLeftIcon /> {back.label}
         </Button>
         <RunPanel id={runId} onOpenRun={(id) => navigate(`/runs/${id}`)} />
@@ -228,24 +174,16 @@ export function RunsPage({
         title="Runs"
         description="Every agent run: investigations, implementations, subtasks, tests and automations."
         actions={
-          <NativeSelect
-            className="w-44"
-            value={kind}
-            onChange={(e) => setKind(e.target.value)}
-          >
+          <NativeSelect className="w-44" value={kind} onChange={(e) => setKind(e.target.value)}>
             <option value="">All kinds</option>
-            {["chat", "implement", "subtask", "test", "automation"].map((k) => (
+            {['chat', 'implement', 'subtask', 'test', 'automation'].map((k) => (
               <option key={k}>{k}</option>
             ))}
           </NativeSelect>
         }
       />
       {list.data?.length === 0 ? (
-        <EmptyState
-          icon={<HistoryIcon />}
-          title="No runs yet"
-          description="Runs appear here once an agent starts working."
-        />
+        <EmptyState icon={<HistoryIcon />} title="No runs yet" description="Runs appear here once an agent starts working." />
       ) : (
         <Card className="py-0">
           <Table className="text-sm">
@@ -260,26 +198,12 @@ export function RunsPage({
             </TableHeader>
             <TableBody>
               {list.data?.map((r) => (
-                <TableRow
-                  key={r.id}
-                  onClick={() =>
-                    navigate(
-                      r.kind === "chat"
-                        ? `/investigate/${r.id}`
-                        : `/runs/${r.id}`,
-                    )
-                  }
-                  className="cursor-pointer"
-                >
+                <TableRow key={r.id} onClick={() => navigate(r.kind === 'chat' ? `/investigate/${r.id}` : `/runs/${r.id}`)} className="cursor-pointer">
                   <TableCell className="max-w-md truncate font-medium">
-                    {r.kind === "chat" && (
-                      <MessageSquareIcon className="mr-2 inline size-3.5 text-muted-foreground" />
-                    )}
+                    {r.kind === 'chat' && <MessageSquareIcon className="mr-2 inline size-3.5 text-muted-foreground" />}
                     {r.title}
                   </TableCell>
-                  <TableCell className="text-muted-foreground">
-                    {r.kind}
-                  </TableCell>
+                  <TableCell className="text-muted-foreground">{r.kind}</TableCell>
                   <TableCell>
                     <div className="flex items-center gap-1">
                       <StatusBadge status={r.status} />
@@ -289,37 +213,16 @@ export function RunsPage({
                   <TableCell className="max-w-sm truncate text-xs">
                     <div className="flex items-center gap-2">
                       {r.meta.prUrl && prLabels[r.meta.prUrl] && (
-                        <a
-                          href={r.meta.prUrl}
-                          target="_blank"
-                          rel="noreferrer"
-                          title={r.meta.prUrl}
-                          onClick={(e) => e.stopPropagation()}
-                        >
-                          <Badge
-                            variant={
-                              PR_VARIANTS[prLabels[r.meta.prUrl]] ?? "secondary"
-                            }
-                          >
-                            {prLabels[r.meta.prUrl]}
-                          </Badge>
+                        <a href={r.meta.prUrl} target="_blank" rel="noreferrer" title={r.meta.prUrl} onClick={(e) => e.stopPropagation()}>
+                          <Badge variant={PR_VARIANTS[prLabels[r.meta.prUrl]] ?? 'secondary'}>{prLabels[r.meta.prUrl]}</Badge>
                         </a>
                       )}
                       <span className="truncate">
-                        {r.meta.outcome ??
-                          (r.meta.prUrl
-                            ? prLabels[r.meta.prUrl]
-                              ? ""
-                              : "PR opened"
-                            : r.meta.error
-                              ? r.meta.error.slice(0, 80)
-                              : "")}
+                        {r.meta.outcome ?? (r.meta.prUrl ? (prLabels[r.meta.prUrl] ? '' : 'PR opened') : r.meta.error ? r.meta.error.slice(0, 80) : '')}
                       </span>
                     </div>
                   </TableCell>
-                  <TableCell className="whitespace-nowrap text-muted-foreground">
-                    {timeAgo(r.updatedAt)}
-                  </TableCell>
+                  <TableCell className="whitespace-nowrap text-muted-foreground">{timeAgo(r.updatedAt)}</TableCell>
                 </TableRow>
               ))}
             </TableBody>

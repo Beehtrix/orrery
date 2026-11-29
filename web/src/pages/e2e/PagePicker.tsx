@@ -19,7 +19,13 @@ const KINDS: { id: 'all' | PageElement['kind']; label: string }[] = [
   { id: 'link', label: 'Links' },
 ];
 
-const ICON: Record<PageElement['kind'], typeof TypeIcon> = { text: TypeIcon, heading: HeadingIcon, field: TextCursorInputIcon, button: MousePointerClickIcon, link: LinkIcon };
+const ICON: Record<PageElement['kind'], typeof TypeIcon> = {
+  text: TypeIcon,
+  heading: HeadingIcon,
+  field: TextCursorInputIcon,
+  button: MousePointerClickIcon,
+  link: LinkIcon,
+};
 
 const haystack = (e: PageElement): string => {
   const text = `${e.text} ${e.value ?? ''} ${e.label ?? ''} ${e.context ?? ''} ${e.selector} ${e.tag}`.toLowerCase();
@@ -29,7 +35,8 @@ const haystack = (e: PageElement): string => {
 };
 
 /** What to assert on for an element: a field's value, otherwise its text. */
-export const checkOf = (e: PageElement): { path: 'text' | 'value'; expected: string } => (e.kind === 'field' ? { path: 'value', expected: e.value ?? '' } : { path: 'text', expected: e.text });
+export const checkOf = (e: PageElement): { path: 'text' | 'value'; expected: string } =>
+  e.kind === 'field' ? { path: 'value', expected: e.value ?? '' } : { path: 'text', expected: e.text };
 
 /**
  * The elements the page showed after an earlier browser step of the last run, searchable by what they say,
@@ -72,7 +79,8 @@ export function PagePicker({
         {sources.length === 0 ? (
           <Alert variant="info">
             <AlertDescription>
-              No page is kept yet. Run the test (or only the browser step that opens the page) once; every browser step keeps the elements of the page it ends on.
+              No page is kept yet. Run the test (or only the browser step that opens the page) once; every browser step keeps the elements of the page it ends
+              on.
             </AlertDescription>
           </Alert>
         ) : (
@@ -80,7 +88,14 @@ export function PagePicker({
             <div className="flex flex-wrap items-center gap-2">
               <div className="relative min-w-60 flex-1">
                 <SearchIcon className="pointer-events-none absolute top-1/2 left-2.5 size-4 -translate-y-1/2 text-muted-foreground" />
-                <Input autoFocus value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search: Arax, Full name, Primary contact..." className="h-9 pl-8" aria-label="Search the page" />
+                <Input
+                  autoFocus
+                  value={q}
+                  onChange={(e) => setQ(e.target.value)}
+                  placeholder="Search: Arax, Full name, Primary contact..."
+                  className="h-9 pl-8"
+                  aria-label="Search the page"
+                />
               </div>
               {sources.length > 1 && (
                 <NativeSelect size="sm" value={current.stepId} onChange={(e) => setSource(e.target.value)} className="w-64" aria-label="Page after the step">
@@ -99,7 +114,10 @@ export function PagePicker({
                   type="button"
                   data-slot="e2e-button"
                   onClick={() => setKind(k.id)}
-                  className={cn('cursor-pointer rounded-full border px-2.5 py-0.5 text-xs hover:bg-muted', kind === k.id && 'border-primary bg-primary/10 text-primary')}
+                  className={cn(
+                    'cursor-pointer rounded-full border px-2.5 py-0.5 text-xs hover:bg-muted',
+                    kind === k.id && 'border-primary bg-primary/10 text-primary',
+                  )}
                 >
                   {k.label}
                 </button>
@@ -107,7 +125,8 @@ export function PagePicker({
               {snapshot.data && (
                 <span className="ml-auto truncate text-xs text-muted-foreground" title={snapshot.data.url}>
                   {shown.length} of {snapshot.data.elements.length}
-                  {snapshot.data.truncated ? ` (first ${snapshot.data.elements.length} of ${snapshot.data.total})` : ''} · {snapshot.data.title || snapshot.data.url}
+                  {snapshot.data.truncated ? ` (first ${snapshot.data.elements.length} of ${snapshot.data.total})` : ''} ·{' '}
+                  {snapshot.data.title || snapshot.data.url}
                 </span>
               )}
             </div>
@@ -140,7 +159,9 @@ export function PagePicker({
                       onClick={() => onPick(e)}
                       className="flex w-full cursor-pointer items-start gap-2.5 border-b px-3 py-2 text-left last:border-0 hover:bg-muted/60 focus-visible:bg-muted/60 focus-visible:outline-none"
                     >
-                      <span className="mt-0.5 flex size-6 shrink-0 items-center justify-center rounded bg-muted text-muted-foreground [&_svg]:size-3.5">{e.kind === 'field' && e.value === 'checked' ? <CheckSquareIcon /> : <Icon />}</span>
+                      <span className="mt-0.5 flex size-6 shrink-0 items-center justify-center rounded bg-muted text-muted-foreground [&_svg]:size-3.5">
+                        {e.kind === 'field' && e.value === 'checked' ? <CheckSquareIcon /> : <Icon />}
+                      </span>
                       <span className="flex min-w-0 flex-1 flex-col gap-0.5">
                         <span className="flex min-w-0 items-center gap-2">
                           <span className="truncate text-sm font-medium" title={main}>

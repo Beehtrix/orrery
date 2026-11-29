@@ -68,7 +68,10 @@ function describe(wi: WorkItem): string {
   return lines.join('\n');
 }
 
-export function chatInstructions(servers: { name: string; envTag: string; readOnly: boolean; title?: string; catalogId?: string }[], environment?: string): string {
+export function chatInstructions(
+  servers: { name: string; envTag: string; readOnly: boolean; title?: string; catalogId?: string }[],
+  environment?: string,
+): string {
   return [
     'You are Orrery, helping a developer investigate issues across the dev, staging (stg) and production (prd) environments.',
     'Use the MCP servers below to look at real data (databases, logs, wiki, code, work items) before answering. Do not guess.',
@@ -105,7 +108,7 @@ export const LOGS_LINKS_RULE =
 
 /** The user follows runs live: commands run through `orrery-live` appear in the run's Console tab as they print. */
 export const LIVE_CONSOLE =
-  'The user watches your work live in the run\'s Live view: the Console shows every tool call and its output as it happens, and the Browser tab follows the Playwright browser. Run builds, tests, the app and command-line HTTP checks through `orrery-live` so long output streams while it runs (`orrery-live dotnet test`, or one quoted string for shell syntax: `orrery-live \'npm ci && npm test\'`). It keeps the exit code and prints the output for you as usual. Quick reads (`ls`, `cat`, `git status`) do not need it.';
+  "The user watches your work live in the run's Live view: the Console shows every tool call and its output as it happens, and the Browser tab follows the Playwright browser. Run builds, tests, the app and command-line HTTP checks through `orrery-live` so long output streams while it runs (`orrery-live dotnet test`, or one quoted string for shell syntax: `orrery-live 'npm ci && npm test'`). It keeps the exit code and prints the output for you as usual. Quick reads (`ls`, `cat`, `git status`) do not need it.";
 
 export function coderPrompt(ctx: PromptContext): string {
   return [
@@ -119,7 +122,9 @@ export function coderPrompt(ctx: PromptContext): string {
     LIVE_CONSOLE,
     'If you are blocked or a requirement is ambiguous, call the `ask_human` tool of the `orchestrator` MCP server and end your turn (see `ask-human-when-blocked`).',
     `Work tracker: ${ctx.trackerContext}.`,
-    ctx.parent ? 'Implement only this task; the parent below gives the requirements and acceptance criteria. Other tasks of the parent are done separately.' : '',
+    ctx.parent
+      ? 'Implement only this task; the parent below gives the requirements and acceptance criteria. Other tasks of the parent are done separately.'
+      : '',
     '',
     describe(ctx.workItem),
     ...(ctx.parent ? ['', 'Parent work item:', describe(ctx.parent)] : []),
@@ -191,7 +196,6 @@ export function publisherPrompt(ctx: PromptContext): string {
     `0. Run \`git fetch origin\` and merge \`origin/${ctx.baseBranch}\` into \`${ctx.branch}\` so the pull request has no conflict; resolve conflicts keeping both intents, then build and run the tests again and commit the merge.`,
     `1. Push branch \`${ctx.branch}\` to origin (no force).`,
     `2. Create a pull request into \`${ctx.baseBranch}\` on the repository host (GitHub: \`gh pr create\` or the GitHub MCP server; GitLab: \`glab mr create\`; Azure Repos: the \`tracker\` MCP server)` +
-
       `. Title: "${refOf(ctx.workItem)} ${ctx.workItem.title}".`,
     `3. Link the pull request to work item ${refOf(ctx.workItem)} (the reference in the title and description links it on most trackers; otherwise add the link with the \`tracker\` MCP server), and add a summary comment on the work item. Do not change its state: Orrery moves it to review now and closes it once the pull request is merged.`,
     '4. Call `report_status` of the `orchestrator` MCP server with the pull request URL.',
@@ -233,7 +237,13 @@ export type TaskingMode = 'interactive' | 'unattended' | 'placeholder';
 /** The user's own pre-tasking guidance; it refines the work but never overrides the skill or the rules of the prompt. */
 function humanInstructions(text?: string): string {
   return text?.trim()
-    ? ['', 'Instructions from the human, given before you started. Take them into account when proposing the tasks; they never override the rules above or the skill:', '<human-instructions>', text.trim(), '</human-instructions>'].join('\n')
+    ? [
+        '',
+        'Instructions from the human, given before you started. Take them into account when proposing the tasks; they never override the rules above or the skill:',
+        '<human-instructions>',
+        text.trim(),
+        '</human-instructions>',
+      ].join('\n')
     : '';
 }
 
@@ -279,8 +289,8 @@ export function subtaskerPrompt(ctx: PromptContext, resume = false, instructions
 export function estimatorPrompt(ctx: PromptContext): string {
   return [
     'You are the subtasking agent running unattended as part of sprint pre-tasking. Follow the `split-story-into-tasks` skill in its unattended mode for the story below: there is no human, so never call `ask_human` and do not wait for approval.',
-    'Re-list the story\'s children first. If a child Task other than the process tasks (Tasking, Non-Functional Requirements, tests, deploys, Done) already exists, create nothing.',
-    'Otherwise create the implementation Tasks under the story: usually exactly one titled `Implementation`, and 2 or 3 (never more) only when the story clearly has separate deliverables, such as different repositories, owners or environments. Never one task per acceptance criterion. When the tracker has time estimates on tasks (Azure DevOps, Jira, GitLab), set the original and remaining estimate to the same number of hours on each task, together about 2 hours per story point, from the story\'s story points (read them with the `tracker` MCP server); without story points use 4 hours in total, adjusted for what the description says. Precision does not matter. Trackers without time estimates (GitHub, Linear) get the tasks only.',
+    "Re-list the story's children first. If a child Task other than the process tasks (Tasking, Non-Functional Requirements, tests, deploys, Done) already exists, create nothing.",
+    "Otherwise create the implementation Tasks under the story: usually exactly one titled `Implementation`, and 2 or 3 (never more) only when the story clearly has separate deliverables, such as different repositories, owners or environments. Never one task per acceptance criterion. When the tracker has time estimates on tasks (Azure DevOps, Jira, GitLab), set the original and remaining estimate to the same number of hours on each task, together about 2 hours per story point, from the story's story points (read them with the `tracker` MCP server); without story points use 4 hours in total, adjusted for what the description says. Precision does not matter. Trackers without time estimates (GitHub, Linear) get the tasks only.",
     'Call `report_status` of the `orchestrator` MCP server exactly once with the task ids and hours (or why nothing was created).',
     `Work tracker: ${ctx.trackerContext}.`,
     '',
@@ -330,15 +340,15 @@ const LOCAL_PROCEDURE = [
   '1. Code under test: the feature checkout above. Never check out in the clone itself, and never commit, push or merge. Record the branch and commit you tested.',
   '2. Goal: a black-box, full-integration test. Start the service from the feature checkout with all its dependencies, call it over HTTP with curl (or its UI with Playwright), and let it reach its real external dependencies. Unit tests are not test cases: do not run them instead, and never report them as results. Find how the app starts (README, launchSettings.json, Dockerfile, docker-compose*.yml, appsettings*.json, package scripts).',
   '   a. Toolchain: `dotnet` is installed here; build and run the checkout directly. If `global.json` pins an SDK that is not installed, use the `mcr.microsoft.com/dotnet/sdk:<version>` image instead, mounting only named volumes (the docker socket belongs to the host daemon): `-v orrery-data:/data` with `-w <checkout path>`.',
-  '   b. Private NuGet feeds: the Azure Artifacts credential provider is installed and already has a token from the user\'s Microsoft sign-in, so `dotnet restore` works on its own. Never print tokens. If restore still answers 401/403, the sign-in is missing or expired, or lacks Artifacts access: ask once with `ask_human` (sign in to Microsoft again in the app\'s Settings > Accounts) and end your turn.',
+  "   b. Private NuGet feeds: the Azure Artifacts credential provider is installed and already has a token from the user's Microsoft sign-in, so `dotnet restore` works on its own. Never print tokens. If restore still answers 401/403, the sign-in is missing or expired, or lacks Artifacts access: ask once with `ask_human` (sign in to Microsoft again in the app's Settings > Accounts) and end your turn.",
   '   c. Network: `docker network create ab-test-<id>` and `docker network connect ab-test-<id> $(hostname)` so this container reaches the ones you start by name (no published ports, no host.docker.internal). Start dependencies (PostgreSQL, RabbitMQ, ...) from docker-compose or the settings as throwaway containers on that network with local-only data, and point the app at them with environment variables (ASP.NET: `Section__Key`). Never point the app at shared DEV, staging or production data stores.',
   '   d0. Vendor credentials: use the ones the DEV environment uses, as the agent instructions describe for the repo (secrets file in the repo, DEV Key Vault, DEV refresh tokens read from the DEV database and copied into your local database). This is approved for read-only vendor calls; never use staging or production vendor accounts. A vendor call that creates, changes or deletes data still needs `ask_human` approval naming the fixture. Customer tenants and IDs: past tests, Postman collections, or ask.',
-  '   d. Authentication: check how the API validates callers. If it needs bearer tokens, mint them as the agent instructions or the repository describe (the DEV identity provider and a test client; the app\'s authority setting must point at it), or use a development switch in the code if one exists. Reading DEV secrets for that purpose is allowed; writing to DEV is not.',
-  '   e. Start the app in the background in this container (`nohup orrery-live \'dotnet run --no-launch-profile --urls http://127.0.0.1:<free port>\' > app.log 2>&1 &`), poll its health or Swagger URL until it answers (read `app.log` when it does not), and fix configuration problems you can fix from settings and environment variables.',
+  "   d. Authentication: check how the API validates callers. If it needs bearer tokens, mint them as the agent instructions or the repository describe (the DEV identity provider and a test client; the app's authority setting must point at it), or use a development switch in the code if one exists. Reading DEV secrets for that purpose is allowed; writing to DEV is not.",
+  "   e. Start the app in the background in this container (`nohup orrery-live 'dotnet run --no-launch-profile --urls http://127.0.0.1:<free port>' > app.log 2>&1 &`), poll its health or Swagger URL until it answers (read `app.log` when it does not), and fix configuration problems you can fix from settings and environment variables.",
   '3. Test it: derive the cases from the pull request diff and the acceptance criteria, then run them with `curl` in bash or, for UI features, the Playwright MCP server (describe each screenshot in your notes). Print one `API <METHOD> <url> -> <status> <ms>ms` line per request, for example with this helper:',
   '   api() { local m=$1 u=$2; shift 2; local r; r=$(curl -sS -X "$m" -o last-response.json -w "%{http_code}|%{time_total}" -H "x-correlation-id: $(cat /proc/sys/kernel/random/uuid)" "$@" "$u") || r="ERR|0"; echo "API $m ${u%%\\?*} -> ${r%%|*} $(awk -F"|" \'{printf "%d", $2*1000}\' <<<"$r")ms"; }',
   '   Asynchronous endpoints (202 Accepted, result published to the message bus, a callback or a job): the case is not done at 202. Read the publisher code for the exchange and routing key, bind your own queue to it on the local RabbitMQ before the call, then read the message (management API `POST /api/queues/%2F/<queue>/get`) and judge its payload. Prove the vendor call with the app log line of the outbound request (URL and status).',
-  '4. Evidence: the app\'s own console or log output for each request replaces the hosted logs. Keep `results.md` in the working directory (case, expected, observed, PASS/FAIL, log excerpt).',
+  "4. Evidence: the app's own console or log output for each request replaces the hosted logs. Keep `results.md` in the working directory (case, expected, observed, PASS/FAIL, log excerpt).",
   '5. Clean up: stop the app process, remove the containers and network you started and remove temporary data. Leave the feature checkout in place.',
   '6. Report with `report_status`: the branch and commit, totals, failures, what could not be tested. Use outcome `blocked` only after you really tried (restore with the feed token, start the dependencies, start the app, get the vendor credentials) and name the exact step that still fails; or when no branch exists. If no case ran end to end over HTTP against the real vendor, the outcome is `blocked`, never `partial` or `passed`.',
 ];
@@ -376,7 +386,7 @@ export function portalSection(portals: TestPortal[]): string[] {
       ].join(''),
     ),
     'How to use it:',
-    '1. When the work item is about the vendor of a portal above, run the test calls on that portal\'s instance (for example the UK instance for Microsoft) so the results can be seen in the portal, unless the work item requires another instance.',
+    "1. When the work item is about the vendor of a portal above, run the test calls on that portal's instance (for example the UK instance for Microsoft) so the results can be seen in the portal, unless the work item requires another instance.",
     '2. This is a real end-to-end test: for each case that creates, changes or reads vendor data (customer, subscription, order, license, budget, ...), open the portal with the Playwright MCP server after the call, find the object, and confirm the state the API reported (IDs, quantities, status, dates). Re-check after a short wait for asynchronous flows. A case that changes vendor data is PASS only when the portal shows the expected result; a mismatch is FAIL with what the portal showed.',
     '3. Sign in: `browser_navigate` to the sign-in URL, type the user, then the password secret name as above, and the MFA code when asked. MFA by push, SMS or phone, a CAPTCHA, or a locked account: ask the human once with `ask_human` and end your turn. Never try to read, print or store the password or the secrets file, and never type it anywhere other than the password field of that portal.',
     '4. The portal is read-only for you: navigate, search and read only; never click buttons that create, change, cancel or delete anything there.',

@@ -8,7 +8,7 @@ import { zip } from './zip.js';
 
 const esc = (s: unknown): string => String(s ?? '').replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
 
-const json = (v: unknown): string => (typeof v === 'string' ? v : JSON.stringify(v, null, 2) ?? '');
+const json = (v: unknown): string => (typeof v === 'string' ? v : (JSON.stringify(v, null, 2) ?? ''));
 
 export function duration(ms?: number): string {
   if (ms === undefined) {
@@ -79,8 +79,13 @@ export function toHtml(run: E2eRun, imageSrc: (a: Artifact) => string | undefine
     ? `<a href="${esc(run.workItem.url ?? '#')}">${refOf(run.workItem)}</a>${run.workItem.title ? ` ${esc(run.workItem.title)}` : ''}`
     : '<span class="muted">none</span>';
   const vars = [
-    ...run.env.vars.map((v) => `<tr><td><code>${esc(v.key)}</code></td><td>${v.secret ? '<span class="muted">(secret)</span>' : esc(v.value)}</td><td>environment</td></tr>`),
-    ...run.test.vars.map((v) => `<tr><td><code>${esc(v.key)}</code></td><td>${esc(run.inputs[v.key] ?? v.value)}</td><td>${v.key in run.inputs ? 'run input' : 'test default'}</td></tr>`),
+    ...run.env.vars.map(
+      (v) => `<tr><td><code>${esc(v.key)}</code></td><td>${v.secret ? '<span class="muted">(secret)</span>' : esc(v.value)}</td><td>environment</td></tr>`,
+    ),
+    ...run.test.vars.map(
+      (v) =>
+        `<tr><td><code>${esc(v.key)}</code></td><td>${esc(run.inputs[v.key] ?? v.value)}</td><td>${v.key in run.inputs ? 'run input' : 'test default'}</td></tr>`,
+    ),
   ].join('');
   const overview = run.steps
     .map(
@@ -112,7 +117,9 @@ export function toHtml(run: E2eRun, imageSrc: (a: Artifact) => string | undefine
         .map((a) => {
           const src = imageSrc(a);
 
-          return src ? `<figure><img src="${esc(src)}" alt="${esc(a.caption ?? a.file)}"><figcaption>${esc(a.caption ?? a.file)} &middot; ${esc(new Date(a.at).toLocaleString())}</figcaption></figure>` : '';
+          return src
+            ? `<figure><img src="${esc(src)}" alt="${esc(a.caption ?? a.file)}"><figcaption>${esc(a.caption ?? a.file)} &middot; ${esc(new Date(a.at).toLocaleString())}</figcaption></figure>`
+            : '';
         })
         .join('');
 
@@ -203,7 +210,9 @@ export function toMarkdown(run: E2eRun, imagePath: (a: Artifact) => string | und
     '',
     '| # | Step | Type | Status | Duration |',
     '|---|---|---|---|---|',
-    ...run.steps.map((s, i) => `| ${i + 1} | ${s.title.replace(/\|/g, '\\|')} | ${stepLabel(s.type)} | ${icon(s.status)} ${s.status} | ${duration(s.durationMs)} |`),
+    ...run.steps.map(
+      (s, i) => `| ${i + 1} | ${s.title.replace(/\|/g, '\\|')} | ${stepLabel(s.type)} | ${icon(s.status)} ${s.status} | ${duration(s.durationMs)} |`,
+    ),
     '',
   ];
   run.steps.forEach((s, i) => {
@@ -212,10 +221,22 @@ export function toMarkdown(run: E2eRun, imagePath: (a: Artifact) => string | und
       lines.push(`> ${s.error.replace(/\n/g, '\n> ')}`, '');
     }
     if (s.manual) {
-      lines.push(`**Manual check:** ${s.manual.instructions}`, s.manual.passed !== undefined ? `\n**Decision:** ${s.manual.passed ? 'passed' : 'failed'} ${s.manual.note ?? ''}` : '', '');
+      lines.push(
+        `**Manual check:** ${s.manual.instructions}`,
+        s.manual.passed !== undefined ? `\n**Decision:** ${s.manual.passed ? 'passed' : 'failed'} ${s.manual.note ?? ''}` : '',
+        '',
+      );
     }
     if (s.assertions.length) {
-      lines.push('| | Check | Actual |', '|---|---|---|', ...s.assertions.map((a) => `| ${a.passed ? '✔' : '✘'} | ${a.label.replace(/\|/g, '\\|')} | \`${(JSON.stringify(a.actual) ?? 'undefined').slice(0, 200).replace(/\|/g, '\\|')}\` |`), '');
+      lines.push(
+        '| | Check | Actual |',
+        '|---|---|---|',
+        ...s.assertions.map(
+          (a) =>
+            `| ${a.passed ? '✔' : '✘'} | ${a.label.replace(/\|/g, '\\|')} | \`${(JSON.stringify(a.actual) ?? 'undefined').slice(0, 200).replace(/\|/g, '\\|')}\` |`,
+        ),
+        '',
+      );
     }
     if (s.input !== undefined) {
       lines.push('<details><summary>Input</summary>', '', '```json', json(s.input), '```', '</details>', '');
@@ -235,7 +256,8 @@ export function toMarkdown(run: E2eRun, imagePath: (a: Artifact) => string | und
   return lines.filter((l, i, arr) => !(l === '' && arr[i - 1] === '')).join('\n');
 }
 
-const xml = (s: unknown): string => String(s ?? '').replace(/[<>&"']/g, (ch) => ({ '<': '&lt;', '>': '&gt;', '&': '&amp;', '"': '&quot;', "'": '&apos;' })[ch]!);
+const xml = (s: unknown): string =>
+  String(s ?? '').replace(/[<>&"']/g, (ch) => ({ '<': '&lt;', '>': '&gt;', '&': '&amp;', '"': '&quot;', "'": '&apos;' })[ch]!);
 
 /** JUnit XML, so a CI pipeline or a test management tool can import the result. */
 export function toJunit(run: E2eRun): string {
@@ -246,7 +268,12 @@ export function toJunit(run: E2eRun): string {
       const time = ((s.durationMs ?? 0) / 1000).toFixed(3);
       const body =
         s.status === 'failed'
-          ? `<failure message="${xml(s.error ?? 'failed')}">${xml(s.assertions.filter((a) => !a.passed).map((a) => a.message ?? a.label).join('\n') || s.error)}</failure>`
+          ? `<failure message="${xml(s.error ?? 'failed')}">${xml(
+              s.assertions
+                .filter((a) => !a.passed)
+                .map((a) => a.message ?? a.label)
+                .join('\n') || s.error,
+            )}</failure>`
           : s.status === 'skipped'
             ? `<skipped message="${xml(s.logs.at(-1) ?? 'skipped')}"/>`
             : '';

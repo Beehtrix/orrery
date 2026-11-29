@@ -5,7 +5,6 @@ import { str } from '../validate.js';
 import { HttpError, body, query } from '../http.js';
 import { guard } from '../http.js';
 
-
 export function registerLibraryRoutes(app: FastifyInstance): void {
   // ---------- agents and skills ----------
   app.get('/api/library', async () => listLibrary());

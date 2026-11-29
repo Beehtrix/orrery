@@ -1,7 +1,8 @@
 import type { TestFinding } from '../engine/types.js';
 import { newId } from '../util.js';
 
-export type StepKind = 'implement' | 'pr-review' | 'merge' | 'open-pr' | 'test-local' | 'wait-dev' | 'technical-test' | 'deploy-stg' | 'deploy-prd' | 'approval';
+export type StepKind =
+  'implement' | 'pr-review' | 'merge' | 'open-pr' | 'test-local' | 'wait-dev' | 'technical-test' | 'deploy-stg' | 'deploy-prd' | 'approval';
 /** each-task: repeated for every task, in a block with the each-task steps next to it; once: runs once for the story. */
 export type StepScope = 'each-task' | 'once';
 /** per-task: a pull request per task; single: tasks are coded on one story branch and share one pull request. */
@@ -13,11 +14,31 @@ export const STEP_KINDS: Record<StepKind, { label: string; scopes: StepScope[]; 
   merge: { label: 'Merge', scopes: ['each-task'], description: 'Merges when approved, green and without unresolved threads (auto-merge), or waits for you.' },
   // Added by the single pull request mode only, never picked in a template.
   'open-pr': { label: 'Open pull request', scopes: [], description: 'Pushes the story branch and opens one pull request for all its tasks.' },
-  'test-local': { label: 'Test locally', scopes: ['each-task', 'once'], description: 'Builds and runs the feature branch in the container and tests it end to end.' },
-  'wait-dev': { label: 'Wait for dev deploy', scopes: ['once', 'each-task'], description: 'Waits until the GitOps dev branch has the merged tag and Datadog dev logs show it.' },
-  'technical-test': { label: 'Technical test (DEV)', scopes: ['once', 'each-task'], description: 'Runs the Technical test on DEV and documents it in Confluence.' },
-  'deploy-stg': { label: 'Deploy to staging', scopes: ['once'], description: 'Starts the dev-to-stg release; you merge the release PR; waits for the rollout.' },
-  'deploy-prd': { label: 'Deploy to production', scopes: ['once'], description: 'Starts the stg-to-prd release; you merge the release PR; waits for the rollout.' },
+  'test-local': {
+    label: 'Test locally',
+    scopes: ['each-task', 'once'],
+    description: 'Builds and runs the feature branch in the container and tests it end to end.',
+  },
+  'wait-dev': {
+    label: 'Wait for dev deploy',
+    scopes: ['once', 'each-task'],
+    description: 'Waits until the GitOps dev branch has the merged tag and Datadog dev logs show it.',
+  },
+  'technical-test': {
+    label: 'Technical test (DEV)',
+    scopes: ['once', 'each-task'],
+    description: 'Runs the Technical test on DEV and documents it in Confluence.',
+  },
+  'deploy-stg': {
+    label: 'Deploy to staging',
+    scopes: ['once'],
+    description: 'Starts the dev-to-stg release; you merge the release PR; waits for the rollout.',
+  },
+  'deploy-prd': {
+    label: 'Deploy to production',
+    scopes: ['once'],
+    description: 'Starts the stg-to-prd release; you merge the release PR; waits for the rollout.',
+  },
   approval: { label: 'Wait for my go', scopes: ['once', 'each-task'], description: 'Pauses until you click Continue.' },
 };
 
@@ -210,7 +231,8 @@ export function templateOf(f: Pick<Flow, 'template' | 'steps' | 'story'>): Templ
 }
 
 /** Identity of a step across edits of the flow. */
-export const stepKey = (s: Pick<FlowStep, 'kind' | 'taskId' | 'state'>): string => `${s.kind}:${s.taskId ?? ''}${s.state?.fix ? `:fix${String(s.state.fix)}` : ''}`;
+export const stepKey = (s: Pick<FlowStep, 'kind' | 'taskId' | 'state'>): string =>
+  `${s.kind}:${s.taskId ?? ''}${s.state?.fix ? `:fix${String(s.state.fix)}` : ''}`;
 
 /** Fix cycles a technical test can start before its findings must be accepted or skipped. */
 export const MAX_TEST_FIX_CYCLES = 2;
@@ -264,7 +286,7 @@ export function expandTemplate(steps: TemplateStep[], tasks: FlowTask[], storyId
       out.push(processSteps.shift()!);
     }
   };
-  for (let i = 0; i < steps.length; ) {
+  for (let i = 0; i < steps.length;) {
     if (steps[i].scope === 'once') {
       if (PROCESS_ORDER.includes(steps[i].kind)) {
         flushBefore(steps[i].kind);

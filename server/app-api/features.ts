@@ -28,7 +28,8 @@ export const FEATURES: Feature[] = [
   {
     id: 'chat',
     title: 'Chats and agent runs',
-    summary: 'Investigation chats and every agent run (implement, test, review, subtask, automation, monitoring): transcripts, messages, stop, restart, fork, archive.',
+    summary:
+      'Investigation chats and every agent run (implement, test, review, subtask, automation, monitoring): transcripts, messages, stop, restart, fork, archive.',
     pages: ['/investigate', '/investigate/:id', '/runs', '/runs/:id'],
     prefixes: ['/api/chat', '/api/runs', '/api/models', '/api/usage', '/api/pr-labels'],
     notes: 'A chat run opens at /investigate/:id, other runs at /runs/:id.',
@@ -36,7 +37,8 @@ export const FEATURES: Feature[] = [
   {
     id: 'workitems',
     title: 'Work items',
-    summary: 'Sprint and backlog of the configured boards (Azure DevOps, Jira, GitHub, GitLab, Linear, Trello, ClickUp, Asana, monday.com): state and assignee changes, new tasks, and the agent runs started from a work item (implement, technical/FA test, subtask, sprint estimate).',
+    summary:
+      'Sprint and backlog of the configured boards (Azure DevOps, Jira, GitHub, GitLab, Linear, Trello, ClickUp, Asana, monday.com): state and assignee changes, new tasks, and the agent runs started from a work item (implement, technical/FA test, subtask, sprint estimate).',
     pages: ['/workitems'],
     prefixes: ['/api/workitems', '/api/areas', '/api/boards', '/api/people'],
     notes: '`area` is the name of an area configured in Settings (GET /api/settings lists them; omitted = the active area).',
@@ -44,14 +46,16 @@ export const FEATURES: Feature[] = [
   {
     id: 'flows',
     title: 'Flows',
-    summary: 'Multi-step pipelines for a user story (implement, review, test, publish, merge...) built from templates, or adopted from an existing pull request; pause, resume, stop and per-step actions.',
+    summary:
+      'Multi-step pipelines for a user story (implement, review, test, publish, merge...) built from templates, or adopted from an existing pull request; pause, resume, stop and per-step actions.',
     pages: ['/flows', '/flows/:id'],
     prefixes: ['/api/flows'],
   },
   {
     id: 'e2e',
     title: 'End-to-end tests',
-    summary: 'Design, import, run and inspect end-to-end tests (HTTP, browser, MCP, RabbitMQ, command, manual steps) against named environments; runs keep evidence and can be posted on the work item.',
+    summary:
+      'Design, import, run and inspect end-to-end tests (HTTP, browser, MCP, RabbitMQ, command, manual steps) against named environments; runs keep evidence and can be posted on the work item.',
     pages: ['/e2e', '/e2e/tests/:id', '/e2e/runs', '/e2e/runs/:id', '/e2e/environments', '/e2e/workitem/:id'],
     prefixes: ['/api/e2e'],
     notes: E2E_TEST_FORMAT,
@@ -66,7 +70,8 @@ export const FEATURES: Feature[] = [
   {
     id: 'monitoring',
     title: 'Monitoring',
-    summary: 'Daily monitoring reports (Datadog errors, Snyk, Dependabot) run by an agent, their configuration and instructions, services health, and delegating a finding to a fix run.',
+    summary:
+      'Daily monitoring reports (Datadog errors, Snyk, Dependabot) run by an agent, their configuration and instructions, services health, and delegating a finding to a fix run.',
     pages: ['/monitoring', '/monitoring/:id', '/monitoring/services'],
     prefixes: ['/api/monitoring'],
   },
@@ -124,9 +129,31 @@ export const FEATURES: Feature[] = [
   {
     id: 'settings',
     title: 'Settings and sign-ins',
-    summary: 'Engines and models, work tracking boards, repositories, git identity, permission level, vendor portals, sign-ins (GitHub, Azure, AWS, Windows), configuration export and import.',
-    pages: ['/settings', '/settings/general', '/settings/accounts', '/settings/azure-devops', '/settings/repositories', '/settings/share', '/settings/portals', '/settings/notifications', '/settings/chat'],
-    prefixes: ['/api/settings', '/api/engines', '/api/github', '/api/portals', '/api/signins', '/api/consoles', '/api/setup', '/api/notifications', '/api/team-chat', '/api/config'],
+    summary:
+      'Engines and models, work tracking boards, repositories, git identity, permission level, vendor portals, sign-ins (GitHub, Azure, AWS, Windows), configuration export and import.',
+    pages: [
+      '/settings',
+      '/settings/general',
+      '/settings/accounts',
+      '/settings/azure-devops',
+      '/settings/repositories',
+      '/settings/share',
+      '/settings/portals',
+      '/settings/notifications',
+      '/settings/chat',
+    ],
+    prefixes: [
+      '/api/settings',
+      '/api/engines',
+      '/api/github',
+      '/api/portals',
+      '/api/signins',
+      '/api/consoles',
+      '/api/setup',
+      '/api/notifications',
+      '/api/team-chat',
+      '/api/config',
+    ],
     notes: 'PUT /api/settings changes only the fields given. Secrets come back masked.',
   },
   {
@@ -149,18 +176,22 @@ export const HINTS: Record<string, string> = {
   'GET /api/workitems/search': 'Query q (text or id), area?.',
   'GET /api/workitems/states': 'Query type (work item type), area?.',
   'PUT /api/workitems/:id/state': 'Body { state, area? }.',
-  'POST /api/boards/check': 'Tests a board before or after it is saved. Body { board: { provider, organization, project, team? } }; returns what it found (sprints, item types, task states).',
+  'POST /api/boards/check':
+    'Tests a board before or after it is saved. Body { board: { provider, organization, project, team? } }; returns what it found (sprints, item types, task states).',
   'PUT /api/workitems/:id/assignee': 'Body { assignee (email or display name, empty to unassign), area? }.',
   'POST /api/workitems/:id/tasks': 'Creates a task under a story or bug. Body { title, area?, assignToMe? (default true) }.',
-  'POST /api/workitems/:id/implement': 'Starts an implement run (code, review, commit) on a task. Body { repo (a repository name from GET /api/settings), mode?: "container"|"local"|"vscode", model?, area? }.',
-  'POST /api/workitems/:id/test': 'Starts a technical (dev), FA (staging) or local test run. Body { environment: "dev"|"staging"|"local", repo? (required for local), area? }.',
+  'POST /api/workitems/:id/implement':
+    'Starts an implement run (code, review, commit) on a task. Body { repo (a repository name from GET /api/settings), mode?: "container"|"local"|"vscode", model?, area? }.',
+  'POST /api/workitems/:id/test':
+    'Starts a technical (dev), FA (staging) or local test run. Body { environment: "dev"|"staging"|"local", repo? (required for local), area? }.',
   'POST /api/workitems/:id/subtask': 'Starts a run that splits a story into tasks with you. Body { instructions?, area? }.',
   'POST /api/workitems/sprint-estimate': 'Estimates the sprint. Body { area?, iteration? }.',
   'GET /api/workitems/deploy-suggestions': 'Query env ("stg"|"prd"), area?.',
   'GET /api/workitems/:id/deploy-task': 'Query env ("stg"|"prd"), area?.',
   'GET /api/people': 'Query q (at least 2 characters), area? or organization?.',
   'PUT /api/areas/:name/sign-off': 'Body { signOff: list of sign-off people }.',
-  'POST /api/flows': 'Starts a flow. Body { area, story: { id, title, url? }, tasks: [{ id, title, repo }], templateId? (GET /api/flows/templates) or steps?: [{ kind, scope }], model?, autopilot?, autoMerge?, prMode?: "single"|"per-task" }. GET /api/flows/stories lists stories with their tasks.',
+  'POST /api/flows':
+    'Starts a flow. Body { area, story: { id, title, url? }, tasks: [{ id, title, repo }], templateId? (GET /api/flows/templates) or steps?: [{ kind, scope }], model?, autopilot?, autoMerge?, prMode?: "single"|"per-task" }. GET /api/flows/stories lists stories with their tasks.',
   'POST /api/flows/pull-request': 'Adopts an existing pull request into a flow. Body { url, autopilot? (default true), autoMerge?, model? }.',
   'PUT /api/flows/:id/tasks': 'Body { tasks: [{ id, title, repo }], prMode? }.',
   'PATCH /api/flows/:id': 'Body { autopilot?, autoMerge? }.',
@@ -171,8 +202,10 @@ export const HINTS: Record<string, string> = {
   'POST /api/e2e/tests': 'Creates a test (see the feature notes for the format). Returns it with its id; open it at /e2e/tests/:id.',
   'PUT /api/e2e/tests/:id': 'Replaces the fields given (send the whole steps list when changing steps; GET the test first).',
   'POST /api/e2e/tests/import': 'Body { format: "orrery-e2e-test", test } as produced by GET /api/e2e/tests/:id/definition.',
-  'POST /api/e2e/tests/:id/run': 'Body { envId (GET /api/e2e/environments), inputs?: { var: value }, only?: stepIds, fromStepId?, seedFromRunId? }. Returns the run; follow it with GET /api/e2e/runs/:id.',
-  'POST /api/e2e/workitems/:id/run': 'Runs every test of a story. Body { environment: "dev"|"staging", workItem?: { id, title } (the test task that keeps the evidence) }.',
+  'POST /api/e2e/tests/:id/run':
+    'Body { envId (GET /api/e2e/environments), inputs?: { var: value }, only?: stepIds, fromStepId?, seedFromRunId? }. Returns the run; follow it with GET /api/e2e/runs/:id.',
+  'POST /api/e2e/workitems/:id/run':
+    'Runs every test of a story. Body { environment: "dev"|"staging", workItem?: { id, title } (the test task that keeps the evidence) }.',
   'GET /api/e2e/runs': 'Query testId?, workItem?, limit?.',
   'POST /api/e2e/runs/:id/steps/:stepId/decision': 'Decides a manual step. Body { passed: boolean, note? }.',
   'POST /api/e2e/runs/:id/comment': 'Posts the run result as a comment on its work item.',
@@ -215,8 +248,10 @@ export const HINTS: Record<string, string> = {
   'PUT /api/library/file': 'Body { path, content }.',
   'DELETE /api/library/file': 'Query path.',
   'GET /api/audit': 'Query server? ("app" for the app actions of chats), limit?.',
-  'PUT /api/settings': 'Body with any of { engine, areas, activeArea, repos, git: { userName, userEmail }, branchPrefix, maxReviewCycles, permissionLevel: "strict"|"balanced"|"autonomous" }.',
-  'PUT /api/team-chat/channels': 'Replaces the team chat channels. Body { channels: [{ id, name, kind: "slack"|"teams"|"discord"|"webhook" (any JSON webhook), events: notification kinds, enabled }], urls?: { [id]: webhook URL } }; a stored URL is kept unless sent.',
+  'PUT /api/settings':
+    'Body with any of { engine, areas, activeArea, repos, git: { userName, userEmail }, branchPrefix, maxReviewCycles, permissionLevel: "strict"|"balanced"|"autonomous" }.',
+  'PUT /api/team-chat/channels':
+    'Replaces the team chat channels. Body { channels: [{ id, name, kind: "slack"|"teams"|"discord"|"webhook" (any JSON webhook), events: notification kinds, enabled }], urls?: { [id]: webhook URL } }; a stored URL is kept unless sent.',
   'POST /api/team-chat/channels/:id/test': 'Posts a test message to a saved channel; returns { ok, message }.',
   'POST /api/engines/:id/check': 'Validates the connection of a saved engine (signed in or key accepted) and returns its models and default model.',
   'POST /api/config/export': 'Body { sections?, includeSecrets?, password? (required with secrets) }.',
@@ -227,9 +262,7 @@ const BLOCKED: Record<string, string> = {
   'GET /api/events': 'it is the live event stream of the UI',
   'POST /api/runs/:id/permission': 'only the user answers permission requests',
 };
-const BLOCKED_PREFIXES: [string, string][] = [
-  ['/api/auth/', 'sign-in to the app belongs to the user'],
-];
+const BLOCKED_PREFIXES: [string, string][] = [['/api/auth/', 'sign-in to the app belongs to the user']];
 
 /**
  * Prefixes the chat may read but not change. They run commands, hold credentials or set the rules every run follows,
@@ -256,7 +289,9 @@ export function blockedReason(r: ApiRoute): string | undefined {
   const key = routeKey(r);
   const changes = r.method !== 'GET' && !READ_LIKE.has(key) && !/^POST \/api\/automations\/:id\/run$/.test(key);
 
-  return BLOCKED[key] ?? BLOCKED_PREFIXES.find(([p]) => r.url.startsWith(p))?.[1] ?? (changes ? BLOCKED_CHANGES.find(([p]) => r.url.startsWith(p))?.[1] : undefined);
+  return (
+    BLOCKED[key] ?? BLOCKED_PREFIXES.find(([p]) => r.url.startsWith(p))?.[1] ?? (changes ? BLOCKED_CHANGES.find(([p]) => r.url.startsWith(p))?.[1] : undefined)
+  );
 }
 
 export function kindOf(r: ApiRoute): ApiKind {
@@ -284,4 +319,19 @@ export function featureOf(url: string): Feature | undefined {
 }
 
 /** Top-level sections of the web UI (`#/<section>/...`). */
-export const PAGE_SECTIONS = ['investigate', 'runs', 'workitems', 'flows', 'e2e', 'deployments', 'monitoring', 'dependabot', 'automations', 'rabbitmq', 'mcp', 'library', 'audit', 'settings'];
+export const PAGE_SECTIONS = [
+  'investigate',
+  'runs',
+  'workitems',
+  'flows',
+  'e2e',
+  'deployments',
+  'monitoring',
+  'dependabot',
+  'automations',
+  'rabbitmq',
+  'mcp',
+  'library',
+  'audit',
+  'settings',
+];

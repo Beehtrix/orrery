@@ -79,7 +79,12 @@ export function Markdown({ text }: { text: string }) {
       {csvBlocks.length > 0 && (
         <div className="mt-3 flex flex-wrap gap-2">
           {csvBlocks.map((csv, i) => (
-            <Button key={i} variant="outline" size="sm" onClick={() => download(`report-${new Date().toISOString().slice(0, 19).replace(/[:T]/g, '-')}-${i + 1}.csv`, csv)}>
+            <Button
+              key={i}
+              variant="outline"
+              size="sm"
+              onClick={() => download(`report-${new Date().toISOString().slice(0, 19).replace(/[:T]/g, '-')}-${i + 1}.csv`, csv)}
+            >
               <DownloadIcon /> Download CSV {csvBlocks.length > 1 ? i + 1 : ''}
             </Button>
           ))}

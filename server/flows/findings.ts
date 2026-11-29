@@ -6,8 +6,7 @@ export interface FindingDecision {
   reason?: string;
 }
 
-const esc = (s: unknown): string =>
-  String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]!);
+const esc = (s: unknown): string => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]!);
 
 const link = (url: string | undefined, text: string): string => (url && /^https:\/\//i.test(url) ? `<a href="${esc(url)}">${esc(text)}</a>` : esc(text));
 

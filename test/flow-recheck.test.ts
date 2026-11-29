@@ -28,7 +28,14 @@ beforeEach(() => {
 /** A flow whose PR review step of task 11 needs you. */
 function blockedFlow(state: Record<string, unknown> = {}): StoredFlow {
   const f = flows.pause(
-    flows.create({ area: 'Team', story: { id: 10, title: 'Story' }, tasks: [{ id: 11, title: 't', repo: 'r' }], templateId: 'code-only', autopilot: true, autoMerge: true }).id,
+    flows.create({
+      area: 'Team',
+      story: { id: 10, title: 'Story' },
+      tasks: [{ id: 11, title: 't', repo: 'r' }],
+      templateId: 'code-only',
+      autopilot: true,
+      autoMerge: true,
+    }).id,
   );
   for (const s of f.steps) {
     s.prUrl = 'https://github.com/o/r/pull/5';
@@ -77,7 +84,10 @@ describe('watching a pull request opened outside Orrery', () => {
     const f = flows.pause((await flows.adoptPr({ url: 'https://github.com/O/R/pull/7', autopilot: true, autoMerge: false })).id);
 
     // Then the flow reviews and merges that pull request in the configured repository, and refuses a second flow for it
-    expect(f.steps.map((s) => `${s.kind}:${s.prUrl}:${s.taskId}`)).toEqual(['pr-review:https://github.com/o/r/pull/7:undefined', 'merge:https://github.com/o/r/pull/7:undefined']);
+    expect(f.steps.map((s) => `${s.kind}:${s.prUrl}:${s.taskId}`)).toEqual([
+      'pr-review:https://github.com/o/r/pull/7:undefined',
+      'merge:https://github.com/o/r/pull/7:undefined',
+    ]);
     expect(f.pr).toEqual({ url: 'https://github.com/o/r/pull/7', title: 'Fix login', repo: { name: 'r', url: 'https://github.com/o/r.git' } });
     expect(f.storyPickedUp).toBe(true);
     expect(flows.workItemUrls(f)).toEqual({});
@@ -87,6 +97,8 @@ describe('watching a pull request opened outside Orrery', () => {
   it('rejects closed pull requests and other URLs', async () => {
     vi.mocked(prState).mockResolvedValue(pr({ state: 'MERGED' }));
     await expect(flows.adoptPr({ url: 'https://github.com/o/r/pull/8', autopilot: true, autoMerge: false })).rejects.toThrow('merged');
-    await expect(flows.adoptPr({ url: 'https://dev.azure.com/o/p/_git/r/pullrequest/1', autopilot: true, autoMerge: false })).rejects.toThrow('GitHub pull request URL');
+    await expect(flows.adoptPr({ url: 'https://dev.azure.com/o/p/_git/r/pullrequest/1', autopilot: true, autoMerge: false })).rejects.toThrow(
+      'GitHub pull request URL',
+    );
   });
 });

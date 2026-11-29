@@ -10,7 +10,7 @@ services:
     restart: unless-stopped
     ports:
       # Bound to localhost only: the UI holds your sign-ins.
-      - "127.0.0.1:${HOST_PORT:-8090}:8080"
+      - '127.0.0.1:${HOST_PORT:-8090}:8080'
     environment:
       PUBLIC_URL: http://localhost:${HOST_PORT:-8090}
       # Fallback only; schedules use the time zone picked in the UI (defaults to your browser's).
@@ -24,11 +24,11 @@ services:
       # Optional PAT for private Azure Artifacts NuGet feeds; by default agents use your Azure sign-in.
       ARTIFACTS_CREDENTIALPROVIDER_EXTERNAL_FEED_ENDPOINTS: ${ARTIFACTS_CREDENTIALPROVIDER_EXTERNAL_FEED_ENDPOINTS:-}
     extra_hosts:
-      - "host.docker.internal:host-gateway"
+      - 'host.docker.internal:host-gateway'
     # Lets MCP servers configured as `docker run/exec ...` (e.g. dbhub) use the host's Docker, like VS Code does.
     # The Docker Desktop socket is root:root 660, hence group 0. Remove both to keep the container away from Docker.
     group_add:
-      - "${DOCKER_SOCKET_GID:-0}"
+      - '${DOCKER_SOCKET_GID:-0}'
     volumes:
       - orrery-data:/data
       - /var/run/docker.sock:/var/run/docker.sock

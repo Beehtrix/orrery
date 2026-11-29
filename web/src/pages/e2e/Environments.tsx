@@ -11,7 +11,19 @@ import { cn } from '@/lib/utils';
 import { del, put, useLoad } from '../../api';
 import { type E2eEnvironment, newId } from './model';
 
-function SecretValue({ envId, name, set, flush, onSaved }: { envId: string; name: string; set?: boolean; flush: () => Promise<void>; onSaved: (list: E2eEnvironment[]) => void }) {
+function SecretValue({
+  envId,
+  name,
+  set,
+  flush,
+  onSaved,
+}: {
+  envId: string;
+  name: string;
+  set?: boolean;
+  flush: () => Promise<void>;
+  onSaved: (list: E2eEnvironment[]) => void;
+}) {
   const [value, setValue] = useState('');
   const [state, setState] = useState<'idle' | 'saving' | 'saved' | 'error'>('idle');
   const [error, setError] = useState<string>();
@@ -49,7 +61,14 @@ function SecretValue({ envId, name, set, flush, onSaved }: { envId: string; name
       />
       {state === 'saved' && <CheckIcon className="size-4 shrink-0 text-emerald-500" aria-label="Saved" />}
       {set && !value && (
-        <Button variant="ghost" size="icon-sm" className="size-7 shrink-0" title="Clear the stored value" aria-label="Clear the secret" onClick={() => void commit('')}>
+        <Button
+          variant="ghost"
+          size="icon-sm"
+          className="size-7 shrink-0"
+          title="Clear the stored value"
+          aria-label="Clear the secret"
+          onClick={() => void commit('')}
+        >
           <XIcon className="size-3.5" />
         </Button>
       )}
@@ -75,7 +94,12 @@ export function EnvironmentsPanel() {
     envs && strip(envs),
     async (list) => {
       const saved = await put<E2eEnvironment[]>('/api/e2e/environments', { environments: list });
-      setEnvs((cur) => cur?.map((e) => ({ ...e, vars: e.vars.map((v) => ({ ...v, secretSet: saved.find((s) => s.id === e.id)?.vars.find((x) => x.key === v.key)?.secretSet })) })));
+      setEnvs((cur) =>
+        cur?.map((e) => ({
+          ...e,
+          vars: e.vars.map((v) => ({ ...v, secretSet: saved.find((s) => s.id === e.id)?.vars.find((x) => x.key === v.key)?.secretSet })),
+        })),
+      );
     },
     (list) => {
       if (list.some((e) => !e.name.trim())) {
@@ -101,13 +125,15 @@ export function EnvironmentsPanel() {
   }
   const env = envs.find((e) => e.id === selected);
   const update = (patch: Partial<E2eEnvironment>): void => setEnvs(envs.map((e) => (e.id === selected ? { ...e, ...patch } : e)));
-  const setVar = (i: number, patch: Partial<E2eEnvironment['vars'][number]>): void => env && update({ vars: env.vars.map((v, j) => (j === i ? { ...v, ...patch } : v)) });
+  const setVar = (i: number, patch: Partial<E2eEnvironment['vars'][number]>): void =>
+    env && update({ vars: env.vars.map((v, j) => (j === i ? { ...v, ...patch } : v)) });
 
   return (
     <div className="flex flex-col gap-3">
       <div className="flex items-center justify-between gap-2">
         <p className="max-w-3xl text-sm text-muted-foreground">
-          Steps use these as <code>{'{{name}}'}</code>, so one test runs against local, dev or staging. Secrets are encrypted, never shown again, and masked in every report.
+          Steps use these as <code>{'{{name}}'}</code>, so one test runs against local, dev or staging. Secrets are encrypted, never shown again, and masked in
+          every report.
         </p>
         <SaveStatus state={save.state} message={save.message} />
       </div>
@@ -119,7 +145,10 @@ export function EnvironmentsPanel() {
               data-slot="e2e-button"
               type="button"
               onClick={() => setSelected(e.id)}
-              className={cn('flex cursor-pointer items-center justify-between rounded-md border px-3 py-2 text-left text-sm hover:bg-muted/50', e.id === selected ? 'border-primary/60 bg-primary/5 font-medium' : 'border-transparent')}
+              className={cn(
+                'flex cursor-pointer items-center justify-between rounded-md border px-3 py-2 text-left text-sm hover:bg-muted/50',
+                e.id === selected ? 'border-primary/60 bg-primary/5 font-medium' : 'border-transparent',
+              )}
             >
               <span className="truncate">{e.name || 'Unnamed'}</span>
               <span className="text-xs text-muted-foreground">{e.vars.length}</span>
@@ -149,7 +178,12 @@ export function EnvironmentsPanel() {
               </Field>
             </div>
             <Field label="Description">
-              <Textarea rows={2} value={env.description} onChange={(e) => update({ description: e.target.value })} placeholder="What runs there, how to reach it (VPN, port-forward...)" />
+              <Textarea
+                rows={2}
+                value={env.description}
+                onChange={(e) => update({ description: e.target.value })}
+                placeholder="What runs there, how to reach it (VPN, port-forward...)"
+              />
             </Field>
             <div className="flex flex-col gap-2">
               <div className="flex items-center justify-between">
@@ -158,17 +192,61 @@ export function EnvironmentsPanel() {
               </div>
               {env.vars.map((v, i) => (
                 <div key={i} className="flex items-center gap-1.5">
-                  <Input value={v.key} placeholder="name" onChange={(e) => setVar(i, { key: e.target.value.replace(/[^\w-]/g, '') })} className="h-8 w-48 font-mono text-xs" aria-label="Variable name" disabled={v.secret && v.secretSet} title={v.secret && v.secretSet ? 'Clear the secret to rename it' : undefined} />
+                  <Input
+                    value={v.key}
+                    placeholder="name"
+                    onChange={(e) => setVar(i, { key: e.target.value.replace(/[^\w-]/g, '') })}
+                    className="h-8 w-48 font-mono text-xs"
+                    aria-label="Variable name"
+                    disabled={v.secret && v.secretSet}
+                    title={v.secret && v.secretSet ? 'Clear the secret to rename it' : undefined}
+                  />
                   {v.secret ? (
-                    <SecretValue envId={env.id} name={v.key} set={v.secretSet} flush={save.flush} onSaved={(list) => setEnvs((cur) => cur?.map((e) => (e.id === env.id ? { ...e, vars: e.vars.map((x) => ({ ...x, secretSet: list.find((l) => l.id === env.id)?.vars.find((y) => y.key === x.key)?.secretSet })) } : e)))} />
+                    <SecretValue
+                      envId={env.id}
+                      name={v.key}
+                      set={v.secretSet}
+                      flush={save.flush}
+                      onSaved={(list) =>
+                        setEnvs((cur) =>
+                          cur?.map((e) =>
+                            e.id === env.id
+                              ? {
+                                  ...e,
+                                  vars: e.vars.map((x) => ({
+                                    ...x,
+                                    secretSet: list.find((l) => l.id === env.id)?.vars.find((y) => y.key === x.key)?.secretSet,
+                                  })),
+                                }
+                              : e,
+                          ),
+                        )
+                      }
+                    />
                   ) : (
-                    <Input value={v.value} placeholder="value" onChange={(e) => setVar(i, { value: e.target.value })} className="h-8 flex-1 font-mono text-xs" aria-label={`Value of ${v.key}`} />
+                    <Input
+                      value={v.value}
+                      placeholder="value"
+                      onChange={(e) => setVar(i, { value: e.target.value })}
+                      className="h-8 flex-1 font-mono text-xs"
+                      aria-label={`Value of ${v.key}`}
+                    />
                   )}
                   <label className="flex shrink-0 items-center gap-1 text-xs text-muted-foreground" title="Secret: encrypted and masked in reports">
-                    <Switch checked={v.secret} onCheckedChange={(on) => setVar(i, { secret: on, value: on ? '' : v.value, secretSet: false })} aria-label="Secret" />
+                    <Switch
+                      checked={v.secret}
+                      onCheckedChange={(on) => setVar(i, { secret: on, value: on ? '' : v.value, secretSet: false })}
+                      aria-label="Secret"
+                    />
                     {v.secret ? <LockIcon className="size-3.5" /> : <KeyRoundIcon className="size-3.5 opacity-40" />}
                   </label>
-                  <Button variant="ghost" size="icon-sm" className="size-7" aria-label="Remove the variable" onClick={() => update({ vars: env.vars.filter((_, j) => j !== i) })}>
+                  <Button
+                    variant="ghost"
+                    size="icon-sm"
+                    className="size-7"
+                    aria-label="Remove the variable"
+                    onClick={() => update({ vars: env.vars.filter((_, j) => j !== i) })}
+                  >
                     <XIcon className="size-3.5" />
                   </Button>
                 </div>

@@ -55,7 +55,8 @@ export interface HttpConfig {
   followRedirects: boolean;
 }
 
-export type BrowserAction = 'navigate' | 'login' | 'click' | 'fill' | 'select' | 'check' | 'uncheck' | 'press' | 'hover' | 'wait' | 'waitUrl' | 'read' | 'screenshot' | 'evaluate';
+export type BrowserAction =
+  'navigate' | 'login' | 'click' | 'fill' | 'select' | 'check' | 'uncheck' | 'press' | 'hover' | 'wait' | 'waitUrl' | 'read' | 'screenshot' | 'evaluate';
 
 export interface BrowserConfig {
   action: BrowserAction;
@@ -374,7 +375,15 @@ const base = (type: StepType, title: string, config: unknown, assertions: Omit<A
   extract: [],
 });
 
-export const EMPTY_HTTP: HttpConfig = { method: 'GET', url: '{{baseUrl}}/', query: [], headers: [], body: { mode: 'none', text: '' }, auth: { type: 'none' }, followRedirects: true };
+export const EMPTY_HTTP: HttpConfig = {
+  method: 'GET',
+  url: '{{baseUrl}}/',
+  query: [],
+  headers: [],
+  body: { mode: 'none', text: '' },
+  auth: { type: 'none' },
+  followRedirects: true,
+};
 
 export const PALETTE: PaletteItem[] = [
   {
@@ -386,23 +395,25 @@ export const PALETTE: PaletteItem[] = [
     type: 'http',
     make: () => base('http', 'HTTP request', { ...EMPTY_HTTP }, [{ path: 'status', op: 'lt', expected: '400' }]),
   },
-  ...BROWSER_ACTIONS.map(
-    (a): PaletteItem => ({
-      id: `browser-${a.action}`,
-      group: 'Browser',
-      label: a.label,
-      hint: a.hint,
-      icon: a.icon,
-      type: 'browser',
-      make: () =>
-        base(
-          'browser',
-          a.label,
-          { action: a.action, url: a.action === 'navigate' || a.action === 'login' ? '{{baseUrl}}/' : undefined, selector: ['navigate', 'login', 'waitUrl', 'screenshot', 'evaluate'].includes(a.action) ? undefined : '' },
-          a.action === 'read' ? [{ path: 'visible', op: 'eq', expected: 'true' }] : [],
-        ),
-    }),
-  ),
+  ...BROWSER_ACTIONS.map((a): PaletteItem => ({
+    id: `browser-${a.action}`,
+    group: 'Browser',
+    label: a.label,
+    hint: a.hint,
+    icon: a.icon,
+    type: 'browser',
+    make: () =>
+      base(
+        'browser',
+        a.label,
+        {
+          action: a.action,
+          url: a.action === 'navigate' || a.action === 'login' ? '{{baseUrl}}/' : undefined,
+          selector: ['navigate', 'login', 'waitUrl', 'screenshot', 'evaluate'].includes(a.action) ? undefined : '',
+        },
+        a.action === 'read' ? [{ path: 'visible', op: 'eq', expected: 'true' }] : [],
+      ),
+  })),
   {
     id: 'sql',
     group: 'Data',
@@ -428,7 +439,16 @@ export const PALETTE: PaletteItem[] = [
     hint: 'Send a message to a RabbitMQ exchange',
     icon: SendIcon,
     type: 'rabbit-publish',
-    make: () => base('rabbit-publish', 'Publish message', { connectionId: '', vhost: '/', exchange: '', routingKey: '', payload: '{\n}', headers: '{}', contentType: 'application/json' }),
+    make: () =>
+      base('rabbit-publish', 'Publish message', {
+        connectionId: '',
+        vhost: '/',
+        exchange: '',
+        routingKey: '',
+        payload: '{\n}',
+        headers: '{}',
+        contentType: 'application/json',
+      }),
   },
   {
     id: 'rabbit-expect',
@@ -448,8 +468,24 @@ export const PALETTE: PaletteItem[] = [
     type: 'command',
     make: () => base('command', 'Shell command', { command: '' }, [{ path: 'exitCode', op: 'eq', expected: '0' }]),
   },
-  { id: 'wait', group: 'Flow', label: 'Wait', hint: 'Pause for a number of seconds', icon: ClockIcon, type: 'wait', make: () => base('wait', 'Wait', { seconds: 5 }) },
-  { id: 'set', group: 'Flow', label: 'Set variables', hint: 'Compute values for later steps', icon: VariableIcon, type: 'set', make: () => base('set', 'Set variables', { vars: [{ key: '', value: '' }] }) },
+  {
+    id: 'wait',
+    group: 'Flow',
+    label: 'Wait',
+    hint: 'Pause for a number of seconds',
+    icon: ClockIcon,
+    type: 'wait',
+    make: () => base('wait', 'Wait', { seconds: 5 }),
+  },
+  {
+    id: 'set',
+    group: 'Flow',
+    label: 'Set variables',
+    hint: 'Compute values for later steps',
+    icon: VariableIcon,
+    type: 'set',
+    make: () => base('set', 'Set variables', { vars: [{ key: '', value: '' }] }),
+  },
   {
     id: 'manual',
     group: 'Flow',
@@ -481,7 +517,12 @@ export function summaryOf(step: Step): string {
     case 'browser': {
       const a = c as BrowserConfig;
       const label = BROWSER_ACTIONS.find((x) => x.action === a.action)?.label ?? a.action;
-      const target = a.action === 'navigate' || a.action === 'waitUrl' || a.action === 'login' ? a.url : a.action === 'press' ? `${a.key ?? ''}${a.selector ? ` on ${a.selector}` : ''}` : a.selector;
+      const target =
+        a.action === 'navigate' || a.action === 'waitUrl' || a.action === 'login'
+          ? a.url
+          : a.action === 'press'
+            ? `${a.key ?? ''}${a.selector ? ` on ${a.selector}` : ''}`
+            : a.selector;
 
       return `${label}${target ? `: ${target}` : ''}${a.action === 'fill' || a.action === 'select' ? ` = ${a.value ?? ''}` : ''}`;
     }
@@ -513,7 +554,11 @@ export function outputFields(step: Pick<Step, 'type' | 'config'>): string[] {
     case 'browser': {
       const action = (step.config as BrowserConfig).action;
 
-      return action === 'evaluate' ? ['result', 'url', 'title'] : action === 'login' ? ['url', 'title', 'signedIn', 'reusedSignIn'] : ['url', 'title', 'text', 'value', 'visible', 'count'];
+      return action === 'evaluate'
+        ? ['result', 'url', 'title']
+        : action === 'login'
+          ? ['url', 'title', 'signedIn', 'reusedSignIn']
+          : ['url', 'title', 'text', 'value', 'visible', 'count'];
     }
     case 'mcp':
       return ['isError', 'text', 'json', 'json.<field>', 'json.records[0].<column>', 'json.rowCount', 'durationMs'];
@@ -561,5 +606,8 @@ export function variablesBefore(test: E2eTest, index: number, env?: E2eEnvironme
   });
   const seen = new Set<string>();
 
-  return out.reverse().filter((v) => (seen.has(v.name) ? false : (seen.add(v.name), true))).reverse();
+  return out
+    .reverse()
+    .filter((v) => (seen.has(v.name) ? false : (seen.add(v.name), true)))
+    .reverse();
 }

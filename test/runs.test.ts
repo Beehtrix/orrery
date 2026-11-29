@@ -16,7 +16,9 @@ describe('permission policy', () => {
     expect(decide(ctx, { kind: 'execute', rawInput: { command: 'git push --force origin AB#1' }, paths: [] }).decision).toBe('ask');
     expect(decide({ ...ctx, noPush: true }, { kind: 'execute', rawInput: { command: 'git push origin AB#1' }, paths: [] }).decision).toBe('deny');
     expect(decide({ ...ctx, branch: undefined }, { kind: 'execute', rawInput: { command: 'git push origin main' }, paths: [] }).decision).toBe('ask');
-    expect(decide({ ...ctx, branch: undefined, level: 'autonomous' }, { kind: 'execute', rawInput: { command: 'git push origin main' }, paths: [] }).decision).toBe('deny');
+    expect(
+      decide({ ...ctx, branch: undefined, level: 'autonomous' }, { kind: 'execute', rawInput: { command: 'git push origin main' }, paths: [] }).decision,
+    ).toBe('deny');
   });
 
   it.each([
@@ -63,7 +65,9 @@ describe('permission policy', () => {
   it('applies strict and autonomous levels', () => {
     const scratchDelete = { kind: 'execute', rawInput: { command: 'rm -rf /tmp/vt' }, paths: [] };
     expect(decide({ ...ctx, scratch: ['/tmp'], level: 'strict' }, scratchDelete).decision).toBe('ask');
-    expect(decide({ ...ctx, level: 'autonomous' }, { kind: 'execute', rawInput: { command: 'git push --force origin AB#1' }, paths: [] }).decision).toBe('deny');
+    expect(decide({ ...ctx, level: 'autonomous' }, { kind: 'execute', rawInput: { command: 'git push --force origin AB#1' }, paths: [] }).decision).toBe(
+      'deny',
+    );
     expect(decide({ ...ctx, level: 'autonomous' }, { kind: 'execute', rawInput: { command: 'npm test' }, paths: [] }).decision).toBe('allow');
   });
 });
@@ -85,7 +89,13 @@ describe('ADO MCP helpers', () => {
   });
 
   it('reads comment texts from list_comments, without deleted ones', () => {
-    const raw = { totalCount: 2, comments: [{ id: 1, text: 'first', createdBy: { displayName: 'A' } }, { id: 2, text: 'gone', isDeleted: true }] };
+    const raw = {
+      totalCount: 2,
+      comments: [
+        { id: 1, text: 'first', createdBy: { displayName: 'A' } },
+        { id: 2, text: 'gone', isDeleted: true },
+      ],
+    };
     expect(commentTexts(raw)).toEqual(['first']);
     expect(commentTexts('no comments')).toEqual(['no comments']);
   });

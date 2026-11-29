@@ -76,7 +76,15 @@ describe('process tasks in a flow', () => {
     const steps = expandTemplate(DEFAULT_TEMPLATES[0].steps, tasks, 10);
 
     // Then only the real task is coded
-    expect(steps.map((s) => `${s.kind}:${s.taskId}`)).toEqual(['implement:1', 'pr-review:1', 'test-local:1', 'merge:1', 'wait-dev:10', 'technical-test:10', 'deploy-stg:10']);
+    expect(steps.map((s) => `${s.kind}:${s.taskId}`)).toEqual([
+      'implement:1',
+      'pr-review:1',
+      'test-local:1',
+      'merge:1',
+      'wait-dev:10',
+      'technical-test:10',
+      'deploy-stg:10',
+    ]);
   });
 
   it('gives them their test or deploy step when the template has none, in release order', () => {
@@ -90,7 +98,11 @@ describe('process tasks in a flow', () => {
 
   it('places them among the story steps by release order', () => {
     // Given a template with a dev wait and a staging deploy for the story, but no technical test
-    const template = [{ kind: 'implement' as const, scope: 'each-task' as const }, { kind: 'wait-dev' as const, scope: 'once' as const }, { kind: 'deploy-stg' as const, scope: 'once' as const }];
+    const template = [
+      { kind: 'implement' as const, scope: 'each-task' as const },
+      { kind: 'wait-dev' as const, scope: 'once' as const },
+      { kind: 'deploy-stg' as const, scope: 'once' as const },
+    ];
 
     // When it is expanded
     const steps = expandTemplate(template, tasks, 10);
@@ -118,7 +130,9 @@ describe('release decision (as the Deploy dialog checks)', () => {
 describe('step progress', () => {
   it('summarizes the checks and lists the open ones, failures first, with where the running ones are', async () => {
     // Given a pull request with finished, failed, running and queued checks
-    const state = pr({ checkRuns: [check('lint', 'success'), check('build', 'running', 'u1'), check('e2e', 'queued'), check('unit', 'failure', 'u2'), check('docs', 'neutral')] });
+    const state = pr({
+      checkRuns: [check('lint', 'success'), check('build', 'running', 'u1'), check('e2e', 'queued'), check('unit', 'failure', 'u2'), check('docs', 'neutral')],
+    });
 
     // When its progress is read
     const p = await prProgress(state, async (c) => (c.name === 'build' ? 'Run tests' : undefined));
@@ -146,7 +160,13 @@ describe('step progress', () => {
 
   it('tells the stage, job and task an Azure pipeline is on, or the approval it waits for', () => {
     // Given pipeline timelines
-    const rec = (id: string, type: string, name: string, state: TimelineRecord['state'], parentId?: string): TimelineRecord => ({ id, type, name, state, parentId });
+    const rec = (id: string, type: string, name: string, state: TimelineRecord['state'], parentId?: string): TimelineRecord => ({
+      id,
+      type,
+      name,
+      state,
+      parentId,
+    });
     const running = [
       rec('s1', 'Stage', 'Build', 'completed'),
       rec('s2', 'Stage', 'Release', 'inProgress'),

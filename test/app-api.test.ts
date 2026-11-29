@@ -136,7 +136,18 @@ describe('app tools', () => {
       {
         method: 'POST',
         path: '/api/e2e/tests',
-        body: { name: 'Budgets', workItem: { id: 208324 }, steps: [{ type: 'http', title: 'List', config: { method: 'GET', url: '{{ baseUrl }}/budgets' }, assertions: [{ path: 'status', op: 'eq', expected: '200' }] }] },
+        body: {
+          name: 'Budgets',
+          workItem: { id: 208324 },
+          steps: [
+            {
+              type: 'http',
+              title: 'List',
+              config: { method: 'GET', url: '{{ baseUrl }}/budgets' },
+              assertions: [{ path: 'status', op: 'eq', expected: '200' }],
+            },
+          ],
+        },
       },
       'run1',
       h,
@@ -145,7 +156,11 @@ describe('app tools', () => {
     expect(result.isError).toBeFalsy();
     const created = JSON.parse(result.text.replace(/^HTTP 200\n/, '')) as { id: string; steps: unknown[] };
     expect(created.steps).toHaveLength(1);
-    expect(all<{ tool: string; source: string; ok: number }>("SELECT tool, source, ok FROM tool_calls WHERE server = 'app'")).toContainEqual({ tool: 'POST /api/e2e/tests', source: 'run:run1', ok: 1 });
+    expect(all<{ tool: string; source: string; ok: number }>("SELECT tool, source, ok FROM tool_calls WHERE server = 'app'")).toContainEqual({
+      tool: 'POST /api/e2e/tests',
+      source: 'run:run1',
+      ok: 1,
+    });
   });
 
   it('asks before deleting and refuses blocked or unknown endpoints', async () => {
@@ -206,7 +221,13 @@ describe('app tools', () => {
 });
 
 describe('orchestrator bridge', () => {
-  const handlers = (app?: AppToolHost): BridgeHandlers => ({ askHuman: () => {}, submitReview: () => {}, reportStatus: () => {}, reportProgress: () => {}, app });
+  const handlers = (app?: AppToolHost): BridgeHandlers => ({
+    askHuman: () => {},
+    submitReview: () => {},
+    reportStatus: () => {},
+    reportProgress: () => {},
+    app,
+  });
 
   async function connect(runId: string, h: BridgeHandlers): Promise<Client> {
     registerBridgeHandlers(runId, h);
@@ -227,7 +248,10 @@ describe('orchestrator bridge', () => {
 
     // When it lists and calls tools
     const names = (await client.listTools()).tools.map((t) => t.name);
-    const result = (await client.callTool({ name: 'app_call', arguments: { method: 'GET', path: '/api/e2e/environments' } })) as { content: { text: string }[]; isError?: boolean };
+    const result = (await client.callTool({ name: 'app_call', arguments: { method: 'GET', path: '/api/e2e/environments' } })) as {
+      content: { text: string }[];
+      isError?: boolean;
+    };
 
     // Then the app tools are there and work
     expect(names).toEqual(expect.arrayContaining(['app_features', 'app_endpoints', 'app_call', 'app_open_page', 'ask_human']));

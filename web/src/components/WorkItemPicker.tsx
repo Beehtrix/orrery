@@ -1,18 +1,11 @@
-import {
-  BookOpenIcon,
-  BugIcon,
-  CircleDotIcon,
-  SearchIcon,
-  SquareCheckBigIcon,
-  XIcon,
-} from "lucide-react";
-import { type ReactNode, useEffect, useId, useState } from "react";
-import { Badge } from "@/components/ui/badge";
-import { Button } from "@/components/ui/button";
-import { Input } from "@/components/ui/input";
-import { Spinner } from "@/components/ui/spinner";
-import { cn } from "@/lib/utils";
-import { get } from "../api";
+import { BookOpenIcon, BugIcon, CircleDotIcon, SearchIcon, SquareCheckBigIcon, XIcon } from 'lucide-react';
+import { type ReactNode, useEffect, useId, useState } from 'react';
+import { Badge } from '@/components/ui/badge';
+import { Button } from '@/components/ui/button';
+import { Input } from '@/components/ui/input';
+import { Spinner } from '@/components/ui/spinner';
+import { cn } from '@/lib/utils';
+import { get } from '../api';
 
 export interface WorkItemHit {
   id: number;
@@ -38,13 +31,10 @@ const SEARCH_DELAY_MS = 300;
 
 const TYPE_ICON: Record<string, ReactNode> = {
   task: <SquareCheckBigIcon className="text-amber-500" />,
-  "user story": <BookOpenIcon className="text-sky-500" />,
+  'user story': <BookOpenIcon className="text-sky-500" />,
   bug: <BugIcon className="text-rose-500" />,
 };
-const typeIcon = (type: string): ReactNode =>
-  TYPE_ICON[type.toLowerCase()] ?? (
-    <CircleDotIcon className="text-muted-foreground" />
-  );
+const typeIcon = (type: string): ReactNode => TYPE_ICON[type.toLowerCase()] ?? <CircleDotIcon className="text-muted-foreground" />;
 
 function HitRow({ hit }: { hit: WorkItemHit }) {
   return (
@@ -52,28 +42,19 @@ function HitRow({ hit }: { hit: WorkItemHit }) {
       {typeIcon(hit.type)}
       <span className="flex min-w-0 flex-1 flex-col">
         <span className="flex min-w-0 items-center gap-2">
-          <span className="shrink-0 font-mono text-xs text-muted-foreground">
-            {hit.key ?? hit.id}
-          </span>
+          <span className="shrink-0 font-mono text-xs text-muted-foreground">{hit.key ?? hit.id}</span>
           <span className="truncate" title={hit.title}>
             {hit.title}
           </span>
         </span>
         {hit.parentTitle && (
-          <span
-            className="truncate text-xs text-muted-foreground"
-            title={hit.parentTitle}
-          >
-            {hit.parentId ? `#${hit.parentId} ` : ""}
+          <span className="truncate text-xs text-muted-foreground" title={hit.parentTitle}>
+            {hit.parentId ? `#${hit.parentId} ` : ''}
             {hit.parentTitle}
           </span>
         )}
       </span>
-      {hit.hint && (
-        <span className="shrink-0 text-xs text-muted-foreground">
-          {hit.hint}
-        </span>
-      )}
+      {hit.hint && <span className="shrink-0 text-xs text-muted-foreground">{hit.hint}</span>}
       {hit.state && (
         <Badge variant="outline" className="shrink-0 py-0 text-[10px]">
           {hit.state}
@@ -91,9 +72,9 @@ export function WorkItemPicker({
   loadingSuggestions = false,
   onChange,
   accept,
-  placeholder = "Search by id, key or words of the title",
-  noun = "task, user story or bug",
-  emptyHint = "Nothing to suggest yet. Search for the task that holds the change, or its user story.",
+  placeholder = 'Search by id, key or words of the title',
+  noun = 'task, user story or bug',
+  emptyHint = 'Nothing to suggest yet. Search for the task that holds the change, or its user story.',
   autoFocus,
 }: {
   area?: string;
@@ -110,14 +91,14 @@ export function WorkItemPicker({
   emptyHint?: string;
   autoFocus?: boolean;
 }) {
-  const [text, setText] = useState("");
+  const [text, setText] = useState('');
   const [hits, setHits] = useState<WorkItemHit[]>([]);
-  const [searchedFor, setSearchedFor] = useState("");
+  const [searchedFor, setSearchedFor] = useState('');
   const [searching, setSearching] = useState(false);
   const [error, setError] = useState<string>();
   const [active, setActive] = useState(0);
   const listId = useId();
-  const q = text.trim().replace(/^(ab#|#)/i, "");
+  const q = text.trim().replace(/^(ab#|#)/i, '');
   const searchable = q.length >= 2 || /^\d+$/.test(q);
 
   useEffect(() => {
@@ -129,9 +110,7 @@ export function WorkItemPicker({
     let stale = false;
     const t = setTimeout(() => {
       setSearching(true);
-      get<{ items: WorkItemHit[] }>(
-        `/api/workitems/search?q=${encodeURIComponent(q)}${area ? `&area=${encodeURIComponent(area)}` : ""}`,
-      )
+      get<{ items: WorkItemHit[] }>(`/api/workitems/search?q=${encodeURIComponent(q)}${area ? `&area=${encodeURIComponent(area)}` : ''}`)
         .then((r) => {
           if (!stale) {
             setHits(accept ? r.items.filter(accept) : r.items);
@@ -168,7 +147,7 @@ export function WorkItemPicker({
   }
 
   const groups = searchable
-    ? [{ label: "Search results", items: hits }]
+    ? [{ label: 'Search results', items: hits }]
     : suggestions
         .map((g) => ({
           ...g,
@@ -178,7 +157,7 @@ export function WorkItemPicker({
   const flat = groups.flatMap((g) => g.items);
   const pick = (hit: WorkItemHit): void => {
     onChange(hit);
-    setText("");
+    setText('');
     setHits([]);
   };
 
@@ -200,13 +179,13 @@ export function WorkItemPicker({
             setActive(0);
           }}
           onKeyDown={(e) => {
-            if (e.key === "ArrowDown" && flat.length) {
+            if (e.key === 'ArrowDown' && flat.length) {
               e.preventDefault();
               setActive((i) => (i + 1) % flat.length);
-            } else if (e.key === "ArrowUp" && flat.length) {
+            } else if (e.key === 'ArrowUp' && flat.length) {
               e.preventDefault();
               setActive((i) => (i - 1 + flat.length) % flat.length);
-            } else if (e.key === "Enter" && flat[active]) {
+            } else if (e.key === 'Enter' && flat[active]) {
               e.preventDefault();
               pick(flat[active]);
             }
@@ -217,16 +196,10 @@ export function WorkItemPicker({
         )}
       </div>
       {flat.length > 0 && (
-        <div
-          id={listId}
-          role="listbox"
-          className="max-h-60 overflow-y-auto rounded-md border bg-popover p-1 shadow-sm"
-        >
+        <div id={listId} role="listbox" className="max-h-60 overflow-y-auto rounded-md border bg-popover p-1 shadow-sm">
           {groups.map((g) => (
             <div key={g.label} role="group" aria-label={g.label}>
-              <div className="px-2 pt-1.5 pb-1 text-[11px] font-medium text-muted-foreground uppercase">
-                {g.label}
-              </div>
+              <div className="px-2 pt-1.5 pb-1 text-[11px] font-medium text-muted-foreground uppercase">{g.label}</div>
               {g.items.map((hit) => {
                 const index = flat.indexOf(hit);
                 return (
@@ -234,10 +207,7 @@ export function WorkItemPicker({
                     key={`${g.label}-${hit.key ?? hit.id}`}
                     role="option"
                     aria-selected={index === active}
-                    className={cn(
-                      "flex cursor-pointer items-center rounded-sm px-2 py-1.5 text-sm",
-                      index === active && "bg-accent text-accent-foreground",
-                    )}
+                    className={cn('flex cursor-pointer items-center rounded-sm px-2 py-1.5 text-sm', index === active && 'bg-accent text-accent-foreground')}
                     onMouseEnter={() => setActive(index)}
                     onMouseDown={(e) => {
                       e.preventDefault();
@@ -252,18 +222,12 @@ export function WorkItemPicker({
           ))}
         </div>
       )}
-      {searchable &&
-        searchedFor === q &&
-        !searching &&
-        !error &&
-        hits.length === 0 && (
-          <p className="text-xs text-muted-foreground">
-            No {noun} found for "{q}".
-          </p>
-        )}
-      {!searchable && !loadingSuggestions && flat.length === 0 && (
-        <p className="text-xs text-muted-foreground">{emptyHint}</p>
+      {searchable && searchedFor === q && !searching && !error && hits.length === 0 && (
+        <p className="text-xs text-muted-foreground">
+          No {noun} found for "{q}".
+        </p>
       )}
+      {!searchable && !loadingSuggestions && flat.length === 0 && <p className="text-xs text-muted-foreground">{emptyHint}</p>}
       {error && <p className="text-xs text-destructive">{error}</p>}
     </div>
   );

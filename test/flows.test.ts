@@ -1,5 +1,15 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { AUTOPILOT_NEEDS_DECISION, AUTOPILOT_SIGNATURE, commentsToAddress, type PrState, mergeBlockers, mergePr, parsePrUrl, threadsToFix, threadsToResolve } from '../server/flows/github.js';
+import {
+  AUTOPILOT_NEEDS_DECISION,
+  AUTOPILOT_SIGNATURE,
+  commentsToAddress,
+  type PrState,
+  mergeBlockers,
+  mergePr,
+  parsePrUrl,
+  threadsToFix,
+  threadsToResolve,
+} from '../server/flows/github.js';
 import { pickUpFields } from '../server/flows/service.js';
 import { progressFields } from '../server/trackers/assignment.js';
 import { DEFAULT_TEMPLATES, expandTemplate } from '../server/flows/types.js';
@@ -22,7 +32,9 @@ function fakeGithub(accepted: string[], mergeQueue = false): string[] {
       const method = (JSON.parse(init!.body!) as { merge_method: string }).merge_method;
       tried.push(method);
       if (mergeQueue) {
-        return new Response(JSON.stringify({ message: 'Repository rule violations found\n\nChanges must be made through the merge queue\n\n' }), { status: 405 });
+        return new Response(JSON.stringify({ message: 'Repository rule violations found\n\nChanges must be made through the merge queue\n\n' }), {
+          status: 405,
+        });
       }
       return accepted.includes(method)
         ? new Response(JSON.stringify({ sha: 'merged-sha', merged: true, message: 'ok' }), { status: 200 })
@@ -100,10 +112,14 @@ const thread = (id: string, resolved: boolean, ...bodies: string[]) => ({
 
 describe('flows', () => {
   it('expands each-task blocks per task in order, then the once-steps for the story', () => {
-    const steps = expandTemplate(DEFAULT_TEMPLATES[0].steps, [
-      { id: 11, title: 'a', repo: 'r' },
-      { id: 12, title: 'b', repo: 'r' },
-    ], 10);
+    const steps = expandTemplate(
+      DEFAULT_TEMPLATES[0].steps,
+      [
+        { id: 11, title: 'a', repo: 'r' },
+        { id: 12, title: 'b', repo: 'r' },
+      ],
+      10,
+    );
     expect(steps.map((s) => `${s.kind}:${s.taskId}`)).toEqual([
       'implement:11',
       'pr-review:11',
@@ -179,7 +195,12 @@ describe('flows', () => {
     expect(pickUpFields({ state: 'New' }, states, me)).toEqual({ state: 'Active', assignee: 'Me@x.com' });
     expect(pickUpFields({ state: 'Active', assignedTo: { email: 'me@x.com' } }, states, me)).toEqual({});
     expect(pickUpFields({ state: 'Closed', assignedTo: { email: 'other@x.com' } }, states, me)).toEqual({ assignee: 'Me@x.com' });
-    expect(pickUpFields({ state: 'To Do' }, [{ name: 'To Do', category: 'Proposed' }, { name: 'In Progress', category: 'InProgress' }])).toEqual({ state: 'In Progress' });
+    expect(
+      pickUpFields({ state: 'To Do' }, [
+        { name: 'To Do', category: 'Proposed' },
+        { name: 'In Progress', category: 'InProgress' },
+      ]),
+    ).toEqual({ state: 'In Progress' });
   });
 
   it('moves a task to review while its pull request is reviewed, then closes it with no remaining work', () => {

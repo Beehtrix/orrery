@@ -69,7 +69,13 @@ const STYLE: Record<NotificationKind | 'brand', { color: [string, string]; label
 // Lucide glyphs (24x24, stroke): message-circle-question, git-merge, rocket, circle-check, git-pull-request, eye, download.
 const GLYPHS: Record<NotificationKind, { paths: string[]; circles?: [number, number, number][] }> = {
   agentInput: { paths: ['M7.9 20A9 9 0 1 0 4 16.1L2 22Z', 'M9.09 9a3 3 0 0 1 5.83 1c0 2-3 3-3 3', 'M12 17h.01'] },
-  prReady: { paths: ['M6 21V9a9 9 0 0 0 9 9'], circles: [[18, 18, 3], [6, 6, 3]] },
+  prReady: {
+    paths: ['M6 21V9a9 9 0 0 0 9 9'],
+    circles: [
+      [18, 18, 3],
+      [6, 6, 3],
+    ],
+  },
   deployment: {
     paths: [
       'M4.5 16.5c-1.5 1.26-2 5-2 5s3.74-.5 5-2c.71-.84.7-2.13-.09-2.91a2.18 2.18 0 0 0-2.91-.09z',
@@ -79,7 +85,13 @@ const GLYPHS: Record<NotificationKind, { paths: string[]; circles?: [number, num
     ],
   },
   flow: { paths: ['m9 12 2 2 4-4'], circles: [[12, 12, 10]] },
-  dependabot: { paths: ['M13 6h3a2 2 0 0 1 2 2v7', 'M6 9v12'], circles: [[18, 18, 3], [6, 6, 3]] },
+  dependabot: {
+    paths: ['M13 6h3a2 2 0 0 1 2 2v7', 'M6 9v12'],
+    circles: [
+      [18, 18, 3],
+      [6, 6, 3],
+    ],
+  },
   review: { paths: ['M2.062 12.348a1 1 0 0 1 0-.696 10.75 10.75 0 0 1 19.876 0 1 1 0 0 1 0 .696 10.75 10.75 0 0 1-19.876 0'], circles: [[12, 12, 3]] },
   update: { paths: ['M12 15V3', 'M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4', 'm7 10 5 5 5-5'] },
   e2e: { paths: ['M14 2v6a2 2 0 0 0 .245.96l5.51 10.08A2 2 0 0 1 18 22H6a2 2 0 0 1-1.755-2.96l5.51-10.08A2 2 0 0 0 10 8V2', 'M6.453 15h11.094', 'M8.5 2h7'] },
@@ -175,12 +187,17 @@ const pendingTests = new Map<string, () => void>();
 function displayed(note: Notification): Promise<string> {
   return new Promise((resolve) => {
     const timer = setTimeout(
-      () => resolve('The browser accepted the notification but did not confirm it was shown. Check that your OS allows notifications from the browser (Windows: Settings > System > Notifications, and Do not disturb / Focus assist; macOS: System Settings > Notifications).'),
+      () =>
+        resolve(
+          'The browser accepted the notification but did not confirm it was shown. Check that your OS allows notifications from the browser (Windows: Settings > System > Notifications, and Do not disturb / Focus assist; macOS: System Settings > Notifications).',
+        ),
       3000,
     );
     note.onshow = () => {
       clearTimeout(timer);
-      resolve('Delivered and shown by the browser. If you do not see it, your OS hides browser notifications (Do not disturb / Focus assist, or notifications turned off for the browser).');
+      resolve(
+        'Delivered and shown by the browser. If you do not see it, your OS hides browser notifications (Do not disturb / Focus assist, or notifications turned off for the browser).',
+      );
     };
     note.onerror = () => {
       clearTimeout(timer);

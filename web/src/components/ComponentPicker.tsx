@@ -38,7 +38,14 @@ export function ComponentPicker({
       <div className="flex items-center gap-2 rounded-md border bg-muted/30 px-3 py-2 text-sm">
         <BoxIcon className="size-4 shrink-0 text-muted-foreground" />
         <span className="flex-1 truncate font-medium">{value}</span>
-        <Button variant="ghost" size="icon" className="size-7 shrink-0 text-muted-foreground" aria-label="Choose another component" title="Choose another component" onClick={() => onChange('')}>
+        <Button
+          variant="ghost"
+          size="icon"
+          className="size-7 shrink-0 text-muted-foreground"
+          aria-label="Choose another component"
+          title="Choose another component"
+          onClick={() => onChange('')}
+        >
           <XIcon className="size-4" />
         </Button>
       </div>
@@ -48,7 +55,10 @@ export function ComponentPicker({
   const all = components ?? [];
   const shownGroups: ComponentGroup[] = q
     ? [{ label: 'Matching components', items: all.filter((c) => c.toLowerCase().includes(q)).slice(0, MAX_SHOWN) }]
-    : [...groups.map((g) => ({ ...g, items: g.items.filter((c) => all.length === 0 || all.includes(c)) })), { label: 'All components', items: all.filter((c) => !groups.some((g) => g.items.includes(c))) }];
+    : [
+        ...groups.map((g) => ({ ...g, items: g.items.filter((c) => all.length === 0 || all.includes(c)) })),
+        { label: 'All components', items: all.filter((c) => !groups.some((g) => g.items.includes(c))) },
+      ];
   const visible = shownGroups.filter((g) => g.items.length);
   const flat = visible.flatMap((g) => g.items);
   const choose = (c: string): void => {

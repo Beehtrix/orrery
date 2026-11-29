@@ -84,7 +84,12 @@ describe('datadog links', () => {
   });
 
   it('does not put unsafe correlation ids in queries', () => {
-    const [f] = enrichFindings([finding({ logs: [{ message: 'x', correlationId: 'a b OR *' }] })], 'https://app.datadoghq.com', '2026-11-18T11:00:00Z', '2026-11-19T11:00:00Z');
+    const [f] = enrichFindings(
+      [finding({ logs: [{ message: 'x', correlationId: 'a b OR *' }] })],
+      'https://app.datadoghq.com',
+      '2026-11-18T11:00:00Z',
+      '2026-11-19T11:00:00Z',
+    );
     expect(f.logs[0].correlationUrl).toBeUndefined();
     expect(new URL(f.logs[0].url!).searchParams.get('query')).not.toContain('OR *');
   });
@@ -101,7 +106,9 @@ describe('evidenceLogsUrl', () => {
 
     // Then it searches that id for the service and env in a window of 10 minutes each side
     expect(url.origin + url.pathname).toBe(`${app}/logs`);
-    expect(url.searchParams.get('query')).toBe('service:billing-api env:dev (@CorrelationId:11111111-2222-3333-4444-555555555555 OR @correlation.id:11111111-2222-3333-4444-555555555555 OR "11111111-2222-3333-4444-555555555555")');
+    expect(url.searchParams.get('query')).toBe(
+      'service:billing-api env:dev (@CorrelationId:11111111-2222-3333-4444-555555555555 OR @correlation.id:11111111-2222-3333-4444-555555555555 OR "11111111-2222-3333-4444-555555555555")',
+    );
     expect(Number(url.searchParams.get('from_ts'))).toBe(Date.parse(at) - 600_000);
     expect(Number(url.searchParams.get('to_ts'))).toBe(Date.parse(at) + 600_000);
   });

@@ -55,14 +55,23 @@ describe('one flow per story', () => {
 });
 
 describe('starting a flow', () => {
-  const input = { area: 'Team', story: { id: 10, title: 'Story' }, tasks: [{ id: 11, title: 't', repo: 'r' }], templateId: 'standard', autopilot: false, autoMerge: false };
+  const input = {
+    area: 'Team',
+    story: { id: 10, title: 'Story' },
+    tasks: [{ id: 11, title: 't', repo: 'r' }],
+    templateId: 'standard',
+    autopilot: false,
+    autoMerge: false,
+  };
   const states = [
     { name: 'New', category: 'Proposed' },
     { name: 'Approved', category: 'Proposed' },
     { name: 'Active', category: 'InProgress' },
   ];
   const stub = (state: string) => {
-    settings.set('tracker.areas', [{ name: 'Team', organization: 'o', project: 'p', team: 't', areaPath: 'p', workItemTypes: [], stateAfterPullRequest: 'Resolved' }]);
+    settings.set('tracker.areas', [
+      { name: 'Team', organization: 'o', project: 'p', team: 't', areaPath: 'p', workItemTypes: [], stateAfterPullRequest: 'Resolved' },
+    ]);
     const update = vi.spyOn(runs, 'updateWorkItem').mockResolvedValue({} as never);
     vi.spyOn(runs, 'workItem').mockResolvedValue({ id: 10, state, type: 'User Story' } as never);
     vi.spyOn(runs, 'workItemStates').mockResolvedValue(states as never);
@@ -110,7 +119,17 @@ describe('single pull request mode', () => {
     const steps = expandTemplate(DEFAULT_TEMPLATES[0].steps, tasks, 10, 'single');
 
     // Then the PR steps run once, after the open-pr step
-    expect(keys(steps)).toEqual(['implement:11', 'implement:12', 'open-pr:10', 'pr-review:10', 'test-local:10', 'merge:10', 'wait-dev:10', 'technical-test:10', 'deploy-stg:10']);
+    expect(keys(steps)).toEqual([
+      'implement:11',
+      'implement:12',
+      'open-pr:10',
+      'pr-review:10',
+      'test-local:10',
+      'merge:10',
+      'wait-dev:10',
+      'technical-test:10',
+      'deploy-stg:10',
+    ]);
   });
 
   it('needs all tasks in one repository', () => {
@@ -150,7 +169,19 @@ describe('editing a flow', () => {
     });
 
     // Then task 13 comes first, task 11 keeps its steps and task 12 is gone
-    expect(keys(edited.steps)).toEqual(['implement:13', 'pr-review:13', 'test-local:13', 'merge:13', 'implement:11', 'pr-review:11', 'test-local:11', 'merge:11', 'wait-dev:10', 'technical-test:10', 'deploy-stg:10']);
+    expect(keys(edited.steps)).toEqual([
+      'implement:13',
+      'pr-review:13',
+      'test-local:13',
+      'merge:13',
+      'implement:11',
+      'pr-review:11',
+      'test-local:11',
+      'merge:11',
+      'wait-dev:10',
+      'technical-test:10',
+      'deploy-stg:10',
+    ]);
     expect(edited.steps.find((s) => s.id === doneId)?.status).toBe('done');
     expect(edited.tasks.map((t) => t.id)).toEqual([13, 11]);
     expect(edited.events.at(-1)?.text).toBe('Edited: added #13; removed #12.');

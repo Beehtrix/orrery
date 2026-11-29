@@ -204,7 +204,11 @@ class Recorder {
         this.add(rec, { type: 'browser', title: `${ev.kind === 'check' ? 'Check' : 'Uncheck'} ${name}`, config: { action: ev.kind, selector: el.selector } });
         break;
       case 'select':
-        this.add(rec, { type: 'browser', title: `Select ${short(ev.value)} in ${name}`, config: { action: 'select', selector: el.selector, value: ev.value ?? '' } });
+        this.add(rec, {
+          type: 'browser',
+          title: `Select ${short(ev.value)} in ${name}`,
+          config: { action: 'select', selector: el.selector, value: ev.value ?? '' },
+        });
         break;
       case 'fill': {
         // Enter and the change that follows report the same value: keep one step.

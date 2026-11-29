@@ -52,7 +52,9 @@ function modelChoices(options: acp.SessionConfigOption[]): { models: AcpSession[
     return undefined;
   }
   const values = (option.options as (acp.SessionConfigSelectOption | acp.SessionConfigSelectGroup)[]).flatMap((o) => ('group' in o ? o.options : [o]));
-  return values.length ? { models: values.map((o) => ({ modelId: o.value, name: o.name, description: o.description ?? undefined })), current: option.currentValue } : undefined;
+  return values.length
+    ? { models: values.map((o) => ({ modelId: o.value, name: o.name, description: o.description ?? undefined })), current: option.currentValue }
+    : undefined;
 }
 
 /** The reasoning effort option of a session: its id, the levels the model offers and the one in use. */
@@ -61,7 +63,9 @@ function thoughtLevel(options: acp.SessionConfigOption[] | null | undefined): { 
   if (option?.type !== 'select') {
     return undefined;
   }
-  const levels = (option.options as (acp.SessionConfigSelectOption | acp.SessionConfigSelectGroup)[]).flatMap((o) => ('group' in o ? o.options : [o])).map((o) => o.value);
+  const levels = (option.options as (acp.SessionConfigSelectOption | acp.SessionConfigSelectGroup)[])
+    .flatMap((o) => ('group' in o ? o.options : [o]))
+    .map((o) => o.value);
   return levels.length ? { id: option.id, levels, current: option.currentValue } : undefined;
 }
 
@@ -110,7 +114,9 @@ export class AcpSession {
     ]).catch((e: unknown) => {
       if ((e as { code?: number })?.code === AUTH_REQUIRED) {
         const methods = (init.authMethods ?? []).map((m) => m.name).join(', ');
-        throw new Error(`${this.options.label} is not signed in (authentication required). Add its API key in Settings > Engines${methods ? `, or sign in with one of: ${methods}` : ''}.`);
+        throw new Error(
+          `${this.options.label} is not signed in (authentication required). Add its API key in Settings > Engines${methods ? `, or sign in with one of: ${methods}` : ''}.`,
+        );
       }
       throw e;
     });

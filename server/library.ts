@@ -125,7 +125,9 @@ export function agentInstructions(name: string): string | undefined {
   }
   const skills = path.join(root(), 'skills');
   return [
-    readLibraryFile(file.path).replace(/^---\r?\n[\s\S]*?\r?\n---\r?\n/, '').trim(),
+    readLibraryFile(file.path)
+      .replace(/^---\r?\n[\s\S]*?\r?\n---\r?\n/, '')
+      .trim(),
     `Skills referenced above are Markdown files in ${skills}/<skill name>/SKILL.md: read the matching file before following a skill.`,
   ].join('\n\n');
 }

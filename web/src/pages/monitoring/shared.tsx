@@ -77,7 +77,16 @@ export interface Finding {
 export interface Report extends SecurityReport {
   overallStatus: string;
   summary: string;
-  services: { service: string; env: string; status: string; errorCount?: number; errorChange?: string; p95LatencyMs?: number; latencyChange?: string; notes?: string }[];
+  services: {
+    service: string;
+    env: string;
+    status: string;
+    errorCount?: number;
+    errorChange?: string;
+    p95LatencyMs?: number;
+    latencyChange?: string;
+    notes?: string;
+  }[];
   findings: Finding[];
   performance: { service: string; env: string; metric: string; current: string; baseline: string; change: string; host?: string; notes?: string }[];
   incidents: { id: string; title: string; severity?: string; status?: string; url?: string }[];

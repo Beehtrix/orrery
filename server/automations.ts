@@ -32,7 +32,7 @@ export interface AutomationView extends Automation {
 export const AUTOMATION_TEMPLATES: Omit<Automation, 'id'>[] = [
   {
     name: 'Daily production error summary',
-    description: 'Summarize yesterday\'s production errors from Datadog and suggest likely causes.',
+    description: "Summarize yesterday's production errors from Datadog and suggest likely causes.",
     enabled: false,
     trigger: { type: 'cron', expr: '0 8 * * 1-5' },
     prompt:
@@ -44,7 +44,7 @@ export const AUTOMATION_TEMPLATES: Omit<Automation, 'id'>[] = [
   },
   {
     name: 'Daily standup notes',
-    description: 'What changed on the team\'s work items and pull requests since the last run.',
+    description: "What changed on the team's work items and pull requests since the last run.",
     enabled: false,
     trigger: { type: 'cron', expr: '30 8 * * 1-5' },
     prompt:
@@ -243,7 +243,13 @@ export class AutomationScheduler {
   /** Tells the app a run ended; the team chat channels that picked automations post it. */
   private notify(a: Automation, run: Run): void {
     const lastAnswer = [...run.transcript].reverse().find((m) => m.role === 'agent')?.text ?? '';
-    notifyApp({ kind: 'automation', title: `${a.name}: ${run.status}`, body: clip(run.meta.summary || lastAnswer, 3000), link: `/runs/${run.id}`, tag: `automation-${run.id}` });
+    notifyApp({
+      kind: 'automation',
+      title: `${a.name}: ${run.status}`,
+      body: clip(run.meta.summary || lastAnswer, 3000),
+      link: `/runs/${run.id}`,
+      tag: `automation-${run.id}`,
+    });
   }
 
   shutdown(): void {

@@ -144,7 +144,10 @@ export function readOutput(content: unknown, rawOutput: unknown): { text?: strin
   let image: ToolImage | undefined;
   if (Array.isArray(content)) {
     for (const entry of content) {
-      const block = (entry as { type?: string; content?: Record<string, unknown> }).type === 'content' ? (entry as { content?: Record<string, unknown> }).content : undefined;
+      const block =
+        (entry as { type?: string; content?: Record<string, unknown> }).type === 'content'
+          ? (entry as { content?: Record<string, unknown> }).content
+          : undefined;
       if (block?.type === 'text' && typeof block.text === 'string') {
         parts.push(block.text);
       } else if (block?.type === 'image' && typeof block.data === 'string' && typeof block.mimeType === 'string') {

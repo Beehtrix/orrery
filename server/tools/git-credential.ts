@@ -41,7 +41,16 @@ async function main(): Promise<void> {
       return;
     }
     // 499b84ac-... is the Azure DevOps resource id.
-    const r = await execText('az', ['account', 'get-access-token', '--resource', '499b84ac-1321-427f-aa17-267ca6975798', '--query', 'accessToken', '-o', 'tsv']);
+    const r = await execText('az', [
+      'account',
+      'get-access-token',
+      '--resource',
+      '499b84ac-1321-427f-aa17-267ca6975798',
+      '--query',
+      'accessToken',
+      '-o',
+      'tsv',
+    ]);
     if (r.code === 0 && r.stdout.trim()) {
       process.stdout.write(`username=azcli\npassword=${r.stdout.trim()}\n`);
     }

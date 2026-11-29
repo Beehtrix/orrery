@@ -1,6 +1,18 @@
 import { htmlToText, requestJson, sameUrl } from './common.js';
 import { requireToken } from './credentials.js';
-import type { ArtifactLink, FieldUpdate, Iteration, TeamMember, Tracker, TrackerArea, WorkItem, BoardLoad, WorkItemSource, WorkItemState, WorkItemViewKind } from './types.js';
+import type {
+  ArtifactLink,
+  FieldUpdate,
+  Iteration,
+  TeamMember,
+  Tracker,
+  TrackerArea,
+  WorkItem,
+  BoardLoad,
+  WorkItemSource,
+  WorkItemState,
+  WorkItemViewKind,
+} from './types.js';
 
 const API = 'https://api.github.com';
 const PER_PAGE = 100;
@@ -54,12 +66,17 @@ export class GitHubTracker implements Tracker {
   }
 
   private request<T>(url: string, method = 'GET', body?: unknown): Promise<T> {
-    return requestJson<T>('GitHub', url, {
-      Authorization: `Bearer ${requireToken('github', 'GitHub')}`,
-      Accept: 'application/vnd.github+json',
-      'X-GitHub-Api-Version': '2022-11-28',
-      'User-Agent': 'orrery',
-    }, { method, body });
+    return requestJson<T>(
+      'GitHub',
+      url,
+      {
+        Authorization: `Bearer ${requireToken('github', 'GitHub')}`,
+        Accept: 'application/vnd.github+json',
+        'X-GitHub-Api-Version': '2022-11-28',
+        'User-Agent': 'orrery',
+      },
+      { method, body },
+    );
   }
 
   private async list<T>(url: string, max = MAX_ITEMS): Promise<T[]> {
@@ -92,15 +109,14 @@ export class GitHubTracker implements Tracker {
       throw new Error(`Sprint ${iterationId} is not one of the team's iterations`);
     }
     const roots =
-      view === 'sprint'
-        ? iteration
-          ? await this.issues(`milestone=${encodeURIComponent(iteration.id)}&state=all`)
-          : []
-        : await this.issues('state=open');
+      view === 'sprint' ? (iteration ? await this.issues(`milestone=${encodeURIComponent(iteration.id)}&state=all`) : []) : await this.issues('state=open');
     const nodes = new Map<number, Node>(roots.map((issue) => [issue.number, { issue, source: view === 'sprint' ? 'sprint' : 'backlog' }]));
     await this.expand(nodes, roots);
     if (view === 'sprint') {
-      await this.addParents(nodes, [...nodes.values()].filter((n) => n.source === 'sprint' && n.parentId === undefined));
+      await this.addParents(
+        nodes,
+        [...nodes.values()].filter((n) => n.source === 'sprint' && n.parentId === undefined),
+      );
     }
     let items = [...nodes.values()].map((n) => this.toItem(n));
     if (view === 'backlog' && this.area.workItemTypes.length) {
@@ -206,7 +222,9 @@ export class GitHubTracker implements Tracker {
   }
 
   async links(id: number): Promise<ArtifactLink[]> {
-    const events = await this.list<{ event?: string; source?: { issue?: { html_url?: string; pull_request?: unknown } } }>(`${this.repo}/issues/${id}/timeline`);
+    const events = await this.list<{ event?: string; source?: { issue?: { html_url?: string; pull_request?: unknown } } }>(
+      `${this.repo}/issues/${id}/timeline`,
+    );
     const links: ArtifactLink[] = [];
     for (const e of events) {
       const url = e.source?.issue?.html_url;
@@ -229,7 +247,9 @@ export class GitHubTracker implements Tracker {
   }
 
   async teamMembers(): Promise<TeamMember[]> {
-    return (await this.list<GhUser>(`${this.repo}/assignees`)).map((u) => ({ name: u.login, email: u.login, id: u.id ? String(u.id) : undefined })).sort((a, b) => a.name.localeCompare(b.name));
+    return (await this.list<GhUser>(`${this.repo}/assignees`))
+      .map((u) => ({ name: u.login, email: u.login, id: u.id ? String(u.id) : undefined }))
+      .sort((a, b) => a.name.localeCompare(b.name));
   }
 
   async me(): Promise<TeamMember | undefined> {
@@ -324,7 +344,8 @@ export class GitHubTracker implements Tracker {
     const today = new Date().toISOString().slice(0, 10);
     const open = milestones.filter((m) => m.state === 'open');
     const current =
-      open.filter((m) => m.due_on && m.due_on.slice(0, 10) >= today).sort((a, b) => (a.due_on ?? '').localeCompare(b.due_on ?? ''))[0] ?? open.find((m) => !m.due_on);
+      open.filter((m) => m.due_on && m.due_on.slice(0, 10) >= today).sort((a, b) => (a.due_on ?? '').localeCompare(b.due_on ?? ''))[0] ??
+      open.find((m) => !m.due_on);
 
     return milestones.map((m) => ({
       id: String(m.number),

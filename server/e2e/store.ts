@@ -143,7 +143,8 @@ export function normalizeStep(s: Partial<Step>): Step {
     throw new E2eError(400, `Unknown step type "${String(s?.type)}"`);
   }
   const type = s.type as Step['type'];
-  const retry = s.retry && Number(s.retry.attempts) > 1 ? { attempts: int(s.retry.attempts, 1, 100, 1), intervalSec: int(s.retry.intervalSec, 0, 600, 5) } : undefined;
+  const retry =
+    s.retry && Number(s.retry.attempts) > 1 ? { attempts: int(s.retry.attempts, 1, 100, 1), intervalSec: int(s.retry.intervalSec, 0, 600, 5) } : undefined;
 
   return {
     id: ID.test(String(s.id ?? '')) ? String(s.id) : newId(),
@@ -172,7 +173,14 @@ export function workItemRef(v: unknown): WorkItemRef | undefined {
   const w = v as Partial<WorkItemRef> | undefined;
   const id = Number(w?.id);
 
-  return Number.isInteger(id) && id > 0 ? { id, key: typeof w?.key === 'string' && w.key.trim() ? text(w.key, 50) : undefined, title: w?.title ? text(w.title, 500) : undefined, url: w?.url && /^https:\/\//.test(w.url) ? text(w.url, 2000) : undefined } : undefined;
+  return Number.isInteger(id) && id > 0
+    ? {
+        id,
+        key: typeof w?.key === 'string' && w.key.trim() ? text(w.key, 50) : undefined,
+        title: w?.title ? text(w.title, 500) : undefined,
+        url: w?.url && /^https:\/\//.test(w.url) ? text(w.url, 2000) : undefined,
+      }
+    : undefined;
 }
 
 export function normalizeTest(input: Partial<E2eTest>, existing?: E2eTest): E2eTest {
@@ -267,7 +275,11 @@ const counts = (r: E2eRun): { passed: number; failed: number; skipped: number; t
 /** Tests of a work item: linked to it, or to one of its tasks when it is a story. */
 export function listTests(workItemId?: number): TestSummary[] {
   const rows = workItemId
-    ? all<{ data: string }>("SELECT data FROM e2e_tests WHERE work_item_id = ? OR json_extract(data, '$.story.id') = ? ORDER BY updated_at DESC", workItemId, workItemId)
+    ? all<{ data: string }>(
+        "SELECT data FROM e2e_tests WHERE work_item_id = ? OR json_extract(data, '$.story.id') = ? ORDER BY updated_at DESC",
+        workItemId,
+        workItemId,
+      )
     : all<{ data: string }>('SELECT data FROM e2e_tests ORDER BY updated_at DESC');
   const latest = new Map(
     all<{ test_id: string; data: string }>(
@@ -355,7 +367,9 @@ export function listRuns(filter: { testId?: string; workItemId?: number; limit?:
     : all<{ data: string }>('SELECT data FROM e2e_runs ORDER BY created_at DESC LIMIT ?', filter.workItemId ? 2000 : limit);
   const runs = rows.map((r) => JSON.parse(r.data) as E2eRun);
 
-  return (filter.workItemId ? runs.filter((r) => r.workItem?.id === filter.workItemId || r.story?.id === filter.workItemId).slice(0, limit) : runs).map(summarize);
+  return (filter.workItemId ? runs.filter((r) => r.workItem?.id === filter.workItemId || r.story?.id === filter.workItemId).slice(0, limit) : runs).map(
+    summarize,
+  );
 }
 
 export function deleteRun(id: string): void {
@@ -365,7 +379,11 @@ export function deleteRun(id: string): void {
 
 /** Keeps the latest runs of a test; older ones and their screenshots go. */
 export function pruneRuns(testId: string, keep = RUNS_KEPT_PER_TEST): void {
-  const old = all<{ id: string }>("SELECT id FROM e2e_runs WHERE test_id = ? AND status NOT IN ('running', 'waiting') ORDER BY created_at DESC LIMIT -1 OFFSET ?", testId, keep);
+  const old = all<{ id: string }>(
+    "SELECT id FROM e2e_runs WHERE test_id = ? AND status NOT IN ('running', 'waiting') ORDER BY created_at DESC LIMIT -1 OFFSET ?",
+    testId,
+    keep,
+  );
   old.forEach((r) => deleteRun(r.id));
 }
 
@@ -485,7 +503,16 @@ export function environmentValues(envId: string): { env: E2eEnvironment; vars: R
 
 /** Playwright storage state: cookies and local storage per origin. */
 export interface BrowserStorageState {
-  cookies: { name: string; value: string; domain: string; path: string; expires: number; httpOnly: boolean; secure: boolean; sameSite: 'Strict' | 'Lax' | 'None' }[];
+  cookies: {
+    name: string;
+    value: string;
+    domain: string;
+    path: string;
+    expires: number;
+    httpOnly: boolean;
+    secure: boolean;
+    sameSite: 'Strict' | 'Lax' | 'None';
+  }[];
   origins: { origin: string; localStorage: { name: string; value: string }[] }[];
 }
 

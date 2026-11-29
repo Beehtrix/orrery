@@ -27,7 +27,18 @@ const APP_NAMES: Record<ChatKind, string> = { slack: 'Slack', teams: 'Teams', di
 /** What a channel can pick: the app's notifications, and the release announcements people edit before they go out. */
 export type ChatEvent = NotificationKind | 'release';
 
-export const NOTIFICATION_KINDS: ChatEvent[] = ['agentInput', 'prReady', 'deployment', 'flow', 'dependabot', 'review', 'update', 'e2e', 'automation', 'release'];
+export const NOTIFICATION_KINDS: ChatEvent[] = [
+  'agentInput',
+  'prReady',
+  'deployment',
+  'flow',
+  'dependabot',
+  'review',
+  'update',
+  'e2e',
+  'automation',
+  'release',
+];
 
 export interface ChatChannel {
   id: string;
@@ -150,7 +161,13 @@ export function teamsPayload(m: ChatMessage): Record<string, unknown> {
  * Adaptive card of a message that tags people: `@Name` of a known person (one with an e-mail) becomes a mention, URLs become
  * links. Workflows that post the whole body need the card at the top, the Teams webhook template reads attachments: both are sent.
  */
-export function teamsCard(title: string, text: string, people: { name: string; email?: string }[], url?: string, linkTitle = 'Open in Orrery'): Record<string, unknown> {
+export function teamsCard(
+  title: string,
+  text: string,
+  people: { name: string; email?: string }[],
+  url?: string,
+  linkTitle = 'Open in Orrery',
+): Record<string, unknown> {
   const tagged = people.filter((p): p is { name: string; email: string } => !!p.email && text.includes(`@${p.name}`));
   let body = text.replace(/(?<!\]\()\bhttps?:\/\/[^\s)]+/g, (link) => `[${link}](${link})`);
   for (const p of tagged) {
@@ -320,7 +337,9 @@ export function saveChatChannels(input: unknown, urls: Record<string, string> = 
       throw new Error('two channels have the same id');
     }
     seen.add(id);
-    const name = String(c.name ?? '').trim().slice(0, 100);
+    const name = String(c.name ?? '')
+      .trim()
+      .slice(0, 100);
     if (!name) {
       throw new Error('every channel needs a name');
     }

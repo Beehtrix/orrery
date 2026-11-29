@@ -3,7 +3,16 @@ import { ACTIVE, type RunKind, type RunMeta, type RunStatus } from './run.js';
 
 export type TreeRunMeta = Pick<
   RunMeta,
-  'workItemId' | 'workItemUrl' | 'workItemTitle' | 'workItemType' | 'workItemParent' | 'areaName' | 'automationId' | 'monitoringReportId' | 'archived' | 'forkOf'
+  | 'workItemId'
+  | 'workItemUrl'
+  | 'workItemTitle'
+  | 'workItemType'
+  | 'workItemParent'
+  | 'areaName'
+  | 'automationId'
+  | 'monitoringReportId'
+  | 'archived'
+  | 'forkOf'
 >;
 
 export interface TreeRun {
@@ -72,7 +81,10 @@ export const nestsUnderParent = (type?: string): boolean => type?.toLowerCase() 
 
 export const OLD_DAYS = 5;
 
-export function workItemMeta(wi: WorkItem, parent?: WorkItem): Pick<RunMeta, 'workItemId' | 'workItemUrl' | 'workItemTitle' | 'workItemType' | 'workItemParent'> {
+export function workItemMeta(
+  wi: WorkItem,
+  parent?: WorkItem,
+): Pick<RunMeta, 'workItemId' | 'workItemUrl' | 'workItemTitle' | 'workItemType' | 'workItemParent'> {
   const p = parent && parent.id === wi.parentId ? parent : undefined;
   return {
     workItemId: wi.id,
@@ -91,12 +103,26 @@ function node(key: string, label: string, type: SessionNode['type'], extra: Part
 }
 
 function leaf(run: TreeRun, label: string, detail?: string): SessionLeaf {
-  return { id: run.id, kind: run.kind, label, detail, title: run.title, status: run.status, updatedAt: run.updatedAt, archived: run.meta.archived || undefined };
+  return {
+    id: run.id,
+    kind: run.kind,
+    label,
+    detail,
+    title: run.title,
+    status: run.status,
+    updatedAt: run.updatedAt,
+    archived: run.meta.archived || undefined,
+  };
 }
 
 /** "Technical test AB#12 Title" -> "Technical test"; implement runs ("AB#12 Title") fall back to the kind. */
 function workItemRunLabel(run: TreeRun): string {
-  return run.title.split(/\s*(?:AB)?#\d+/)[0].replace(/:$/, '').trim() || KIND_LABELS[run.kind];
+  return (
+    run.title
+      .split(/\s*(?:AB)?#\d+/)[0]
+      .replace(/:$/, '')
+      .trim() || KIND_LABELS[run.kind]
+  );
 }
 
 /** A session and its forks, all the way down. */
@@ -155,7 +181,8 @@ export function buildTree(runs: TreeRun[], ctx: { flows: TreeFlow[]; automations
     const i = info.get(id);
     return i?.parent && (!i.type || nestsUnderParent(i.type)) ? i.parent : undefined;
   };
-  const homeOf = (run: TreeRun): number | undefined => (run.meta.workItemId && run.kind !== 'subtask' ? (storyOf(run.meta.workItemId) ?? run.meta.workItemId) : undefined);
+  const homeOf = (run: TreeRun): number | undefined =>
+    run.meta.workItemId && run.kind !== 'subtask' ? (storyOf(run.meta.workItemId) ?? run.meta.workItemId) : undefined;
 
   // A fork sits under the session it came from while that one is listed.
   const byId = new Map(runs.map((r) => [r.id, r]));
@@ -204,7 +231,10 @@ export function buildTree(runs: TreeRun[], ctx: { flows: TreeFlow[]; automations
       }
       const i = info.get(id) ?? {};
       const flow = flowOf.get(id);
-      const n = node(`wi:${id}`, i.title ?? `#${id}`, 'workItem', { workItem: { id, type: i.type, url: i.url }, flow: flow && { id: flow.id, status: flow.status } });
+      const n = node(`wi:${id}`, i.title ?? `#${id}`, 'workItem', {
+        workItem: { id, type: i.type, url: i.url },
+        flow: flow && { id: flow.id, status: flow.status },
+      });
       placed.set(id, n);
       workItems.children.push(n);
       return n;
@@ -265,7 +295,10 @@ export function buildTree(runs: TreeRun[], ctx: { flows: TreeFlow[]; automations
 
   const filled = (g: SessionNode): boolean => g.runs.length > 0 || g.children.length > 0;
   // Chats stays even when empty: it is where new chats appear.
-  const roots = groups(runs.filter((r) => !isOld(r)), '').filter((g) => g.key === 'chats' || filled(g));
+  const roots = groups(
+    runs.filter((r) => !isOld(r)),
+    '',
+  ).filter((g) => g.key === 'chats' || filled(g));
   const older = groups(runs.filter(isOld), 'older:').filter(filled);
   if (older.length) {
     roots.push(node('older', `Older than ${OLD_DAYS} days`, 'folder', { children: older }));

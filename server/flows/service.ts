@@ -5,14 +5,7 @@ import { LIVE_CONSOLE } from '../runs/prompts.js';
 import { ACTIVE, type Run } from '../runs/run.js';
 import { type TrackerArea, defaults, type RepoConfig, settings } from '../settings.js';
 import { newId } from '../util.js';
-import {
-  AUTOPILOT_NEEDS_DECISION,
-  AUTOPILOT_SIGNATURE,
-  type PrComment,
-  type PrRef,
-  type PrState,
-  type ReviewThread,
-} from './github.js';
+import { AUTOPILOT_NEEDS_DECISION, AUTOPILOT_SIGNATURE, type PrComment, type PrRef, type PrState, type ReviewThread } from './github.js';
 import {
   DEFAULT_TEMPLATES,
   type Flow,
@@ -25,9 +18,26 @@ import {
   type StepScope,
 } from './types.js';
 import { type FindingDecision } from './findings.js';
-import { advance, onStepDone, moveTask, pickUp, followRun, prOf, merged, handlers, testStep, decideFindings, prLive, releaseTargets, commitComponents, deployStep, stopRuns, finish } from "./parts/steps.js";
-import { create, start, adoptPr, storyTasks, checkTasks, edit, update, pause, resume, stop, stepAction } from "./parts/operations.js";
-import { tick, recheck, fixProcessTasks, bindProcessTask, migrateProcessTasks } from "./parts/upkeep.js";
+import {
+  advance,
+  onStepDone,
+  moveTask,
+  pickUp,
+  followRun,
+  prOf,
+  merged,
+  handlers,
+  testStep,
+  decideFindings,
+  prLive,
+  releaseTargets,
+  commitComponents,
+  deployStep,
+  stopRuns,
+  finish,
+} from './parts/steps.js';
+import { create, start, adoptPr, storyTasks, checkTasks, edit, update, pause, resume, stop, stepAction } from './parts/operations.js';
+import { tick, recheck, fixProcessTasks, bindProcessTask, migrateProcessTasks } from './parts/upkeep.js';
 
 const TICK_MS = 20_000;
 /** Auto-pilot attempts per review thread before asking the human. */
@@ -54,7 +64,15 @@ export const toFlow = (r: Row): Flow => {
   const f = JSON.parse(r.data) as Flow;
   // FA test steps of older flows: the FA test is never part of a flow.
   const kept = (s: { kind: string }): boolean => s.kind !== 'fa-test';
-  return { ...f, steps: f.steps.filter(kept), template: f.template?.filter(kept), id: r.id, createdAt: r.created_at, updatedAt: r.updated_at, status: r.status };
+  return {
+    ...f,
+    steps: f.steps.filter(kept),
+    template: f.template?.filter(kept),
+    id: r.id,
+    createdAt: r.created_at,
+    updatedAt: r.updated_at,
+    status: r.status,
+  };
 };
 
 export { pickUpFields };
@@ -83,10 +101,14 @@ export function autopilotPrompt(
     `Sync: \`git fetch origin\`, stay on \`${pr.headBranch}\` and bring it up to date with origin/${pr.headBranch} (\`git pull --ff-only\`; if it diverged, rebase on origin/${pr.headBranch}).`,
     `Always merge the latest base: \`git merge origin/${pr.baseBranch}\`. Resolve every conflict keeping the intent of both sides; never drop changes of ${pr.baseBranch}.`,
     ...(problems.failingChecks
-      ? ['Read the failing checks of the pull request (GitHub MCP server: check runs and job logs of the head commit), reproduce the failure locally and fix its cause; never skip or disable tests to get green.']
+      ? [
+          'Read the failing checks of the pull request (GitHub MCP server: check runs and job logs of the head commit), reproduce the failure locally and fix its cause; never skip or disable tests to get green.',
+        ]
       : []),
     ...(threads.length || conversation.length
-      ? ['For each comment, make the change it asks for when it is correct. When you disagree, or it needs a human decision, do not change code for it and explain why in your reply.']
+      ? [
+          'For each comment, make the change it asks for when it is correct. When you disagree, or it needs a human decision, do not change code for it and explain why in your reply.',
+        ]
       : []),
     `Build and run the relevant tests. Commit following the repository conventions${taskId ? ` (subject starting with \`#${taskId} fix:\`)` : ' (reuse the work item reference of the existing commits of the branch, e.g. `AB#123 fix:`)'}, then push to origin ${pr.headBranch} with a normal push (never force). ${LIVE_CONSOLE}`,
     ...(threads.length
@@ -112,8 +134,13 @@ export function autopilotPrompt(
   ].join('\n');
 }
 
-export function normalizeTemplate(t: { name?: string; steps?: { kind: StepKind; scope: StepScope }[] }): { name: string; steps: { kind: StepKind; scope: StepScope }[] } {
-  const name = String(t.name ?? '').trim().slice(0, 100);
+export function normalizeTemplate(t: { name?: string; steps?: { kind: StepKind; scope: StepScope }[] }): {
+  name: string;
+  steps: { kind: StepKind; scope: StepScope }[];
+} {
+  const name = String(t.name ?? '')
+    .trim()
+    .slice(0, 100);
   if (!name) {
     throw new Error('The template needs a name.');
   }
@@ -410,7 +437,12 @@ export class FlowService {
   }
 
   /** Components to release and the tag the flow's work produced on each, as the Deploy button finds them. */
-  releaseTargets(f: Flow, s: FlowStep, env: 'stg' | 'prd', workItemId: number): Promise<{ targets: { component: string; taskTag?: string; repo?: string }[] } | { wait: string } | { attention: string }> {
+  releaseTargets(
+    f: Flow,
+    s: FlowStep,
+    env: 'stg' | 'prd',
+    workItemId: number,
+  ): Promise<{ targets: { component: string; taskTag?: string; repo?: string }[] } | { wait: string } | { attention: string }> {
     return releaseTargets(this, f, s, env, workItemId);
   }
 
@@ -429,7 +461,12 @@ export class FlowService {
     void this.migrateProcessTasks().finally(() => this.kick());
     bus.on('event', (e: { topic: string; data: unknown }) => {
       // A run or deployment of a flow changed: move the flow without waiting for the timer.
-      if (e.topic === 'deploy' || (e.topic === 'run' && (e.data as { snapshot?: { status?: string } }).snapshot?.status && !ACTIVE.includes((e.data as { snapshot: { status: Run['status'] } }).snapshot.status))) {
+      if (
+        e.topic === 'deploy' ||
+        (e.topic === 'run' &&
+          (e.data as { snapshot?: { status?: string } }).snapshot?.status &&
+          !ACTIVE.includes((e.data as { snapshot: { status: Run['status'] } }).snapshot.status))
+      ) {
         this.kick();
       }
     });

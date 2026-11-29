@@ -20,7 +20,14 @@ import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Card, CardAction, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
-import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuLabel, DropdownMenuSeparator, DropdownMenuTrigger } from '@/components/ui/dropdown-menu';
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuLabel,
+  DropdownMenuSeparator,
+  DropdownMenuTrigger,
+} from '@/components/ui/dropdown-menu';
 import { NativeSelect } from '@/components/ui/native-select';
 import { Spinner } from '@/components/ui/spinner';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
@@ -31,7 +38,7 @@ import { Markdown } from '../../components/Markdown';
 import { RunPanel, StatusBadge } from '../../components/RunPanel';
 import type { SettingsView } from '../../types';
 import { SecuritySection } from '../monitoring/Security';
-import { EXPORTS, EnvBadge, ErrorAlert, Finding, Issue, LogEntry, Overview, ReportRecord, SEVERITIES, SEVERITY_BORDERS, StatusPill, fmt } from "./shared";
+import { EXPORTS, EnvBadge, ErrorAlert, Finding, Issue, LogEntry, Overview, ReportRecord, SEVERITIES, SEVERITY_BORDERS, StatusPill, fmt } from './shared';
 
 function IssueAction({ issue, onDone }: { issue: Issue; onDone: () => void }) {
   if (issue.action === 'github-signin' || issue.action === 'azure-signin' || issue.action === 'windows-signin') {
@@ -63,7 +70,15 @@ function IssueAction({ issue, onDone }: { issue: Issue; onDone: () => void }) {
     );
   }
   return (
-    <Button size="xs" variant="outline" onClick={() => void post(`/api/mcp/${issue.server}/reconnect`).catch(() => undefined).finally(onDone)}>
+    <Button
+      size="xs"
+      variant="outline"
+      onClick={() =>
+        void post(`/api/mcp/${issue.server}/reconnect`)
+          .catch(() => undefined)
+          .finally(onDone)
+      }
+    >
       Reconnect
     </Button>
   );
@@ -127,7 +142,9 @@ async function copyForConfluence(id: string): Promise<string> {
   const body = /<body>([\s\S]*)<\/body>/.exec(html)?.[1] ?? html;
   const md = await getText(`/api/monitoring/reports/${id}/export?format=md`);
   if ('ClipboardItem' in window && navigator.clipboard?.write) {
-    await navigator.clipboard.write([new ClipboardItem({ 'text/html': new Blob([body], { type: 'text/html' }), 'text/plain': new Blob([md], { type: 'text/plain' }) })]);
+    await navigator.clipboard.write([
+      new ClipboardItem({ 'text/html': new Blob([body], { type: 'text/html' }), 'text/plain': new Blob([md], { type: 'text/plain' }) }),
+    ]);
   } else {
     await navigator.clipboard.writeText(md);
   }
@@ -199,7 +216,19 @@ function LogTable({ logs }: { logs: LogEntry[] }) {
   );
 }
 
-function FindingCard({ f, reportId, repos, navigate, onChange }: { f: Finding; reportId: string; repos: string[]; navigate: (p: string) => void; onChange: () => void }) {
+function FindingCard({
+  f,
+  reportId,
+  repos,
+  navigate,
+  onChange,
+}: {
+  f: Finding;
+  reportId: string;
+  repos: string[];
+  navigate: (p: string) => void;
+  onChange: () => void;
+}) {
   const [repo, setRepo] = useState('');
   const [error, setError] = useState<string>();
   const [busy, setBusy] = useState(false);
@@ -318,7 +347,11 @@ function FindingCard({ f, reportId, repos, navigate, onChange }: { f: Finding; r
                       <option key={r}>{r}</option>
                     ))}
                   </NativeSelect>
-                  <Button size="sm" disabled={busy} onClick={() => confirm(`Let Copilot fix "${f.title}" in a new branch and open a pull request?`) && void delegate()}>
+                  <Button
+                    size="sm"
+                    disabled={busy}
+                    onClick={() => confirm(`Let Copilot fix "${f.title}" in a new branch and open a pull request?`) && void delegate()}
+                  >
                     {busy ? <Spinner /> : <GitPullRequestIcon />} Delegate fix to Copilot (PR)
                   </Button>
                 </>
@@ -379,17 +412,28 @@ export function ReportView({ id, navigate }: { id: string; navigate: (p: string)
     );
   }
   const report = r.report;
-  const findings = (report?.findings ?? []).filter((f) => !severity || f.severity === severity).sort((a, b) => SEVERITIES.indexOf(a.severity) - SEVERITIES.indexOf(b.severity));
+  const findings = (report?.findings ?? [])
+    .filter((f) => !severity || f.severity === severity)
+    .sort((a, b) => SEVERITIES.indexOf(a.severity) - SEVERITIES.indexOf(b.severity));
   const findingsHigh = (report?.findings ?? []).some((f) => f.severity === 'critical' || f.severity === 'high');
   const securityAttention =
-    (report?.dependabot ?? []).filter((p) => p.ready || p.checks === 'failing').length + (report?.vulnerabilities ?? []).reduce((n, v) => n + v.critical + v.high, 0);
+    (report?.dependabot ?? []).filter((p) => p.ready || p.checks === 'failing').length +
+    (report?.vulnerabilities ?? []).reduce((n, v) => n + v.critical + v.high, 0);
   const missingRepos = (report?.repositories ?? []).filter((x) => r.config.services.includes(x.service) && !current.data?.config?.serviceRepos?.[x.service]);
   const saveRepos = async (): Promise<void> => {
     const config = current.data?.config;
     if (!config) {
       return;
     }
-    const add = Object.fromEntries(missingRepos.map((m) => [m.service, missingRepos.filter((x) => x.service === m.service).map((x) => x.repository).join(', ')]));
+    const add = Object.fromEntries(
+      missingRepos.map((m) => [
+        m.service,
+        missingRepos
+          .filter((x) => x.service === m.service)
+          .map((x) => x.repository)
+          .join(', '),
+      ]),
+    );
     try {
       await put('/api/monitoring/config', { serviceRepos: { ...(config.serviceRepos ?? {}), ...add } });
       current.reload();
@@ -430,14 +474,27 @@ export function ReportView({ id, navigate }: { id: string; navigate: (p: string)
                   {EXPORTS.map((x) => (
                     <DropdownMenuItem
                       key={x.format}
-                      onSelect={() => void download(`/api/monitoring/reports/${id}/export?format=${x.format}`, `monitoring-${id}-${x.format}.${x.format === 'confluence' ? 'xml' : x.format.replace(/^.*-/, '')}`)}
+                      onSelect={() =>
+                        void download(
+                          `/api/monitoring/reports/${id}/export?format=${x.format}`,
+                          `monitoring-${id}-${x.format}.${x.format === 'confluence' ? 'xml' : x.format.replace(/^.*-/, '')}`,
+                        )
+                      }
                     >
                       {x.label}
                     </DropdownMenuItem>
                   ))}
                 </DropdownMenuContent>
               </DropdownMenu>
-              <Button variant="outline" size="sm" onClick={() => void copyForConfluence(id).then(setMessage).catch((e: Error) => setMessage(e.message))}>
+              <Button
+                variant="outline"
+                size="sm"
+                onClick={() =>
+                  void copyForConfluence(id)
+                    .then(setMessage)
+                    .catch((e: Error) => setMessage(e.message))
+                }
+              >
                 <CopyIcon /> Copy for Confluence
               </Button>
             </CardAction>
@@ -495,94 +552,17 @@ export function ReportView({ id, navigate }: { id: string; navigate: (p: string)
             </TabsTrigger>
           </TabsList>
           <TabsContent value="overview" className="flex flex-col gap-4">
-          <Card>
-            <CardHeader>
-              <CardTitle>Summary</CardTitle>
-            </CardHeader>
-            <CardContent>
-              <Markdown text={report.summary} />
-            </CardContent>
-          </Card>
-          <Card>
-            <CardHeader>
-              <CardTitle>Service health</CardTitle>
-            </CardHeader>
-            <CardContent>
-              <Table>
-                <TableHeader>
-                  <TableRow>
-                    <TableHead>Service</TableHead>
-                    <TableHead>Env</TableHead>
-                    <TableHead>Status</TableHead>
-                    <TableHead className="text-right">Errors</TableHead>
-                    <TableHead>Change</TableHead>
-                    <TableHead className="text-right">p95 ms</TableHead>
-                    <TableHead>Change</TableHead>
-                    <TableHead>Notes</TableHead>
-                  </TableRow>
-                </TableHeader>
-                <TableBody>
-                  {report.services.map((s, i) => (
-                    <TableRow key={i}>
-                      <TableCell className="font-medium">{s.service}</TableCell>
-                      <TableCell>
-                        <EnvBadge env={s.env} />
-                      </TableCell>
-                      <TableCell>
-                        <StatusPill status={s.status} />
-                      </TableCell>
-                      <TableCell className="text-right tabular-nums">{s.errorCount ?? ''}</TableCell>
-                      <TableCell>{s.errorChange ?? ''}</TableCell>
-                      <TableCell className="text-right tabular-nums">{s.p95LatencyMs ?? ''}</TableCell>
-                      <TableCell>{s.latencyChange ?? ''}</TableCell>
-                      <TableCell className="whitespace-normal text-xs text-muted-foreground">{s.notes ?? ''}</TableCell>
-                    </TableRow>
-                  ))}
-                </TableBody>
-              </Table>
-            </CardContent>
-          </Card>
-          {report.incidents.length > 0 && (
             <Card>
               <CardHeader>
-                <CardTitle>Incidents</CardTitle>
+                <CardTitle>Summary</CardTitle>
               </CardHeader>
               <CardContent>
-                <Table>
-                  <TableHeader>
-                    <TableRow>
-                      <TableHead>ID</TableHead>
-                      <TableHead>Title</TableHead>
-                      <TableHead>Severity</TableHead>
-                      <TableHead>Status</TableHead>
-                    </TableRow>
-                  </TableHeader>
-                  <TableBody>
-                    {report.incidents.map((i) => (
-                      <TableRow key={i.id}>
-                        <TableCell className="font-medium">
-                          {i.url ? (
-                            <a className="inline-flex items-center gap-1 text-primary hover:underline" href={i.url} target="_blank" rel="noreferrer">
-                              {i.id} <ExternalLinkIcon className="size-3" />
-                            </a>
-                          ) : (
-                            i.id
-                          )}
-                        </TableCell>
-                        <TableCell className="whitespace-normal">{i.title}</TableCell>
-                        <TableCell>{i.severity && <StatusPill status={i.severity} />}</TableCell>
-                        <TableCell className="text-muted-foreground">{i.status}</TableCell>
-                      </TableRow>
-                    ))}
-                  </TableBody>
-                </Table>
+                <Markdown text={report.summary} />
               </CardContent>
             </Card>
-          )}
-          {report.performance.length > 0 && (
             <Card>
               <CardHeader>
-                <CardTitle>Performance degradations</CardTitle>
+                <CardTitle>Service health</CardTitle>
               </CardHeader>
               <CardContent>
                 <Table>
@@ -590,63 +570,140 @@ export function ReportView({ id, navigate }: { id: string; navigate: (p: string)
                     <TableRow>
                       <TableHead>Service</TableHead>
                       <TableHead>Env</TableHead>
-                      <TableHead>Metric</TableHead>
-                      <TableHead>Current</TableHead>
-                      <TableHead>Baseline</TableHead>
+                      <TableHead>Status</TableHead>
+                      <TableHead className="text-right">Errors</TableHead>
                       <TableHead>Change</TableHead>
-                      <TableHead>Host</TableHead>
+                      <TableHead className="text-right">p95 ms</TableHead>
+                      <TableHead>Change</TableHead>
                       <TableHead>Notes</TableHead>
                     </TableRow>
                   </TableHeader>
                   <TableBody>
-                    {report.performance.map((p, i) => (
+                    {report.services.map((s, i) => (
                       <TableRow key={i}>
-                        <TableCell className="font-medium">{p.service}</TableCell>
+                        <TableCell className="font-medium">{s.service}</TableCell>
                         <TableCell>
-                          <EnvBadge env={p.env} />
+                          <EnvBadge env={s.env} />
                         </TableCell>
-                        <TableCell>{p.metric}</TableCell>
-                        <TableCell className="tabular-nums">{p.current}</TableCell>
-                        <TableCell className="tabular-nums">{p.baseline}</TableCell>
-                        <TableCell>{p.change}</TableCell>
-                        <TableCell>{p.host ?? ''}</TableCell>
-                        <TableCell className="whitespace-normal text-xs text-muted-foreground">{p.notes ?? ''}</TableCell>
+                        <TableCell>
+                          <StatusPill status={s.status} />
+                        </TableCell>
+                        <TableCell className="text-right tabular-nums">{s.errorCount ?? ''}</TableCell>
+                        <TableCell>{s.errorChange ?? ''}</TableCell>
+                        <TableCell className="text-right tabular-nums">{s.p95LatencyMs ?? ''}</TableCell>
+                        <TableCell>{s.latencyChange ?? ''}</TableCell>
+                        <TableCell className="whitespace-normal text-xs text-muted-foreground">{s.notes ?? ''}</TableCell>
                       </TableRow>
                     ))}
                   </TableBody>
                 </Table>
               </CardContent>
             </Card>
-          )}
-          {report.recommendations.length > 0 && (
-            <Card>
-              <CardHeader>
-                <CardTitle>Recommendations</CardTitle>
-              </CardHeader>
-              <CardContent>
-                <ul className="flex list-disc flex-col gap-1 pl-5 text-sm">
-                  {report.recommendations.map((x, i) => (
-                    <li key={i}>{x}</li>
-                  ))}
-                </ul>
-              </CardContent>
-            </Card>
-          )}
+            {report.incidents.length > 0 && (
+              <Card>
+                <CardHeader>
+                  <CardTitle>Incidents</CardTitle>
+                </CardHeader>
+                <CardContent>
+                  <Table>
+                    <TableHeader>
+                      <TableRow>
+                        <TableHead>ID</TableHead>
+                        <TableHead>Title</TableHead>
+                        <TableHead>Severity</TableHead>
+                        <TableHead>Status</TableHead>
+                      </TableRow>
+                    </TableHeader>
+                    <TableBody>
+                      {report.incidents.map((i) => (
+                        <TableRow key={i.id}>
+                          <TableCell className="font-medium">
+                            {i.url ? (
+                              <a className="inline-flex items-center gap-1 text-primary hover:underline" href={i.url} target="_blank" rel="noreferrer">
+                                {i.id} <ExternalLinkIcon className="size-3" />
+                              </a>
+                            ) : (
+                              i.id
+                            )}
+                          </TableCell>
+                          <TableCell className="whitespace-normal">{i.title}</TableCell>
+                          <TableCell>{i.severity && <StatusPill status={i.severity} />}</TableCell>
+                          <TableCell className="text-muted-foreground">{i.status}</TableCell>
+                        </TableRow>
+                      ))}
+                    </TableBody>
+                  </Table>
+                </CardContent>
+              </Card>
+            )}
+            {report.performance.length > 0 && (
+              <Card>
+                <CardHeader>
+                  <CardTitle>Performance degradations</CardTitle>
+                </CardHeader>
+                <CardContent>
+                  <Table>
+                    <TableHeader>
+                      <TableRow>
+                        <TableHead>Service</TableHead>
+                        <TableHead>Env</TableHead>
+                        <TableHead>Metric</TableHead>
+                        <TableHead>Current</TableHead>
+                        <TableHead>Baseline</TableHead>
+                        <TableHead>Change</TableHead>
+                        <TableHead>Host</TableHead>
+                        <TableHead>Notes</TableHead>
+                      </TableRow>
+                    </TableHeader>
+                    <TableBody>
+                      {report.performance.map((p, i) => (
+                        <TableRow key={i}>
+                          <TableCell className="font-medium">{p.service}</TableCell>
+                          <TableCell>
+                            <EnvBadge env={p.env} />
+                          </TableCell>
+                          <TableCell>{p.metric}</TableCell>
+                          <TableCell className="tabular-nums">{p.current}</TableCell>
+                          <TableCell className="tabular-nums">{p.baseline}</TableCell>
+                          <TableCell>{p.change}</TableCell>
+                          <TableCell>{p.host ?? ''}</TableCell>
+                          <TableCell className="whitespace-normal text-xs text-muted-foreground">{p.notes ?? ''}</TableCell>
+                        </TableRow>
+                      ))}
+                    </TableBody>
+                  </Table>
+                </CardContent>
+              </Card>
+            )}
+            {report.recommendations.length > 0 && (
+              <Card>
+                <CardHeader>
+                  <CardTitle>Recommendations</CardTitle>
+                </CardHeader>
+                <CardContent>
+                  <ul className="flex list-disc flex-col gap-1 pl-5 text-sm">
+                    {report.recommendations.map((x, i) => (
+                      <li key={i}>{x}</li>
+                    ))}
+                  </ul>
+                </CardContent>
+              </Card>
+            )}
           </TabsContent>
           <TabsContent value="findings" className="flex flex-col gap-4">
-          <div className="flex flex-wrap items-center justify-between gap-2">
-            <h2 className="text-lg font-semibold">Findings ({report.findings.length})</h2>
-            <NativeSelect size="sm" className="w-44" value={severity} onChange={(e) => setSeverity(e.target.value)}>
-              <option value="">All severities</option>
-              {SEVERITIES.map((s) => (
-                <option key={s}>{s}</option>
-              ))}
-            </NativeSelect>
-          </div>
-          {findings.length === 0 && <EmptyState icon={<CheckCircle2Icon />} title="No findings." />}
-          {findings.map((f) => (
-            <FindingCard key={f.id} f={f} reportId={id} repos={settings.data?.repos.map((x) => x.name) ?? []} navigate={navigate} onChange={rec.reload} />
-          ))}
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <h2 className="text-lg font-semibold">Findings ({report.findings.length})</h2>
+              <NativeSelect size="sm" className="w-44" value={severity} onChange={(e) => setSeverity(e.target.value)}>
+                <option value="">All severities</option>
+                {SEVERITIES.map((s) => (
+                  <option key={s}>{s}</option>
+                ))}
+              </NativeSelect>
+            </div>
+            {findings.length === 0 && <EmptyState icon={<CheckCircle2Icon />} title="No findings." />}
+            {findings.map((f) => (
+              <FindingCard key={f.id} f={f} reportId={id} repos={settings.data?.repos.map((x) => x.name) ?? []} navigate={navigate} onChange={rec.reload} />
+            ))}
           </TabsContent>
           <TabsContent value="security">
             <SecuritySection report={report} missingRepos={missingRepos} onSaveRepos={() => void saveRepos()} />

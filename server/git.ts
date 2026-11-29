@@ -102,7 +102,14 @@ export async function ensureHostCheckout(repo: RepoConfig, branch: string): Prom
       () => true,
       () => false,
     );
-    await git(local ? ['checkout', branch] : remote ? ['checkout', '-b', branch, '--track', `origin/${branch}`] : ['checkout', '-b', branch, '--no-track', `origin/${base}`], dir);
+    await git(
+      local
+        ? ['checkout', branch]
+        : remote
+          ? ['checkout', '-b', branch, '--track', `origin/${branch}`]
+          : ['checkout', '-b', branch, '--no-track', `origin/${base}`],
+      dir,
+    );
   }
   return { dir, base, note: await syncBranch(dir, base) };
 }
@@ -155,7 +162,10 @@ export function repoPath(repo: RepoConfig): string {
 
 /** Why the repository cannot be read with the app's sign-ins (git ls-remote), or undefined when it can. */
 export async function repoReadError(url: string): Promise<string | undefined> {
-  const r = await execText('git', ['ls-remote', '--heads', url], { timeoutMs: 30_000, env: { ...process.env, GIT_TERMINAL_PROMPT: '0', GCM_INTERACTIVE: 'never' } });
+  const r = await execText('git', ['ls-remote', '--heads', url], {
+    timeoutMs: 30_000,
+    env: { ...process.env, GIT_TERMINAL_PROMPT: '0', GCM_INTERACTIVE: 'never' },
+  });
 
   return r.code === 0 ? undefined : (r.stderr || r.stdout || 'git ls-remote failed').trim().split('\n').slice(-2).join(' ').slice(0, 300);
 }

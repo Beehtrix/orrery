@@ -116,7 +116,8 @@ export function UpdateBanner({ activeRuns }: { activeRuns: number }) {
       <Alert variant="info">
         <Spinner />
         <AlertTitle>
-          Updating Orrery to {short(job.to) || data.branch}: {restarting ? 'restarting the container' : job.phase === 'pulling' ? `pulling ${data.branch}` : 'building the image'}...
+          Updating Orrery to {short(job.to) || data.branch}:{' '}
+          {restarting ? 'restarting the container' : job.phase === 'pulling' ? `pulling ${data.branch}` : 'building the image'}...
         </AlertTitle>
         <AlertDescription>
           <p>The app restarts when the new image is ready; this page reconnects on its own. Runs in progress stop at the restart.</p>
@@ -182,7 +183,9 @@ export function UpdateBanner({ activeRuns }: { activeRuns: number }) {
                 </Button>
               </span>
             </TooltipTrigger>
-            <TooltipContent className="max-w-sm">{data.blocker ?? `Pull ${data.branch} into ${data.clone ?? 'the clone'} and rebuild the container.`}</TooltipContent>
+            <TooltipContent className="max-w-sm">
+              {data.blocker ?? `Pull ${data.branch} into ${data.clone ?? 'the clone'} and rebuild the container.`}
+            </TooltipContent>
           </Tooltip>
           <Button size="xs" variant="ghost" aria-label="Dismiss until the next commit" title="Dismiss until the next commit" onClick={dismiss}>
             <XIcon />
@@ -203,7 +206,8 @@ export function UpdateBanner({ activeRuns }: { activeRuns: number }) {
               Update Orrery to {short(data.latest)} ({data.behind} commit{data.behind === 1 ? '' : 's'})
             </DialogTitle>
             <DialogDescription>
-              Pulls {data.branch} of {data.repo} into {data.clone}, rebuilds the image with docker compose and restarts the container. Running {data.current.short}
+              Pulls {data.branch} of {data.repo} into {data.clone}, rebuilds the image with docker compose and restarts the container. Running{' '}
+              {data.current.short}
               {data.current.source === 'clone' ? ' (from the clone; this image was built without GIT_SHA)' : ''}.
             </DialogDescription>
           </DialogHeader>

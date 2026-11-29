@@ -20,7 +20,17 @@ beforeAll(() => {
   openDb(path.join(dir, 'app.db'));
 });
 
-const area = (patch: Partial<TrackerArea>): TrackerArea => ({ name: 'b', provider: 'github', organization: 'acme', project: 'app', team: '', areaPath: '', workItemTypes: [], stateAfterPullRequest: '', ...patch });
+const area = (patch: Partial<TrackerArea>): TrackerArea => ({
+  name: 'b',
+  provider: 'github',
+  organization: 'acme',
+  project: 'app',
+  team: '',
+  areaPath: '',
+  workItemTypes: [],
+  stateAfterPullRequest: '',
+  ...patch,
+});
 
 describe('work item references', () => {
   it.each([
@@ -61,7 +71,15 @@ describe('trackers', () => {
   });
 
   it('treats boards saved before providers existed as Azure DevOps', () => {
-    const legacy = { name: 'old', organization: 'org', project: 'p', team: 't', areaPath: 'p', workItemTypes: [], stateAfterPullRequest: 'Resolved' } as unknown as TrackerArea;
+    const legacy = {
+      name: 'old',
+      organization: 'org',
+      project: 'p',
+      team: 't',
+      areaPath: 'p',
+      workItemTypes: [],
+      stateAfterPullRequest: 'Resolved',
+    } as unknown as TrackerArea;
     expect(normalizeArea(legacy).provider).toBe('azure-devops');
     expect(trackerFor(legacy).kind).toBe('azure-devops');
   });
@@ -82,7 +100,14 @@ describe('trackers', () => {
 });
 
 describe('engines', () => {
-  const ollama = { id: 'local', name: 'Ollama', preset: 'ollama' as const, endpoint: 'http://localhost:11434/v1/chat/completions', model: 'qwen3:14b', authHeader: 'none' as const };
+  const ollama = {
+    id: 'local',
+    name: 'Ollama',
+    preset: 'ollama' as const,
+    endpoint: 'http://localhost:11434/v1/chat/completions',
+    model: 'qwen3:14b',
+    authHeader: 'none' as const,
+  };
 
   it('offers the enabled agents and the enabled API connections', () => {
     // Given Copilot on by default, Claude Code enabled, Codex disabled, an Ollama connection and a new connection not tested yet
@@ -150,7 +175,11 @@ describe('engines', () => {
   });
 
   it('sends the Anthropic key and version headers to the Anthropic API only', () => {
-    expect(apiHeaders('https://api.anthropic.com/v1/chat/completions', 'bearer', 'k')).toEqual({ Authorization: 'Bearer k', 'x-api-key': 'k', 'anthropic-version': '2023-06-01' });
+    expect(apiHeaders('https://api.anthropic.com/v1/chat/completions', 'bearer', 'k')).toEqual({
+      Authorization: 'Bearer k',
+      'x-api-key': 'k',
+      'anthropic-version': '2023-06-01',
+    });
     expect(apiHeaders('https://api.openai.com/v1/chat/completions', 'bearer', 'k')).toEqual({ Authorization: 'Bearer k' });
     expect(apiHeaders('https://x.openai.azure.com/openai/v1/chat/completions', 'api-key', 'k')).toEqual({ 'api-key': 'k' });
     expect(apiHeaders('http://localhost:11434/v1/chat/completions', 'none', 'k')).toEqual({});
@@ -158,7 +187,18 @@ describe('engines', () => {
 });
 
 describe('boards on any tracker', () => {
-  const board = (patch: Partial<TrackerArea>): TrackerArea => normalizeArea({ name: 'b', provider: 'github', organization: '', project: '', team: '', areaPath: '', workItemTypes: [], stateAfterPullRequest: '', ...patch });
+  const board = (patch: Partial<TrackerArea>): TrackerArea =>
+    normalizeArea({
+      name: 'b',
+      provider: 'github',
+      organization: '',
+      project: '',
+      team: '',
+      areaPath: '',
+      workItemTypes: [],
+      stateAfterPullRequest: '',
+      ...patch,
+    });
 
   it('describes every tracker: its connection fields, sprint and child names, and token', () => {
     for (const kind of TRACKER_KINDS) {

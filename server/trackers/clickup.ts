@@ -84,7 +84,10 @@ export class ClickUpTracker implements Tracker {
     }
     const [{ statuses }, tasks] = await Promise.all([this.listInfo(), this.listTasks()]);
     const finished = new Set(statuses.filter((s) => isFinished(s)).map((s) => s.status.toLowerCase()));
-    let items = this.toItems(tasks.filter((t) => !finished.has((t.status?.status ?? '').toLowerCase())), statuses);
+    let items = this.toItems(
+      tasks.filter((t) => !finished.has((t.status?.status ?? '').toLowerCase())),
+      statuses,
+    );
     if (this.area.workItemTypes.length) {
       items = keepTypes(items, this.area.workItemTypes);
     }
@@ -98,7 +101,12 @@ export class ClickUpTracker implements Tracker {
   async items(ids: number[]): Promise<WorkItem[]> {
     const { statuses } = await this.listInfo();
     const tasks = await Promise.all(this.refs.remotes(ids).map((r) => this.task(r).catch(() => undefined)));
-    const byId = new Map(this.toItems(tasks.filter((t): t is CuTask => !!t), statuses).map((w) => [w.id, w]));
+    const byId = new Map(
+      this.toItems(
+        tasks.filter((t): t is CuTask => !!t),
+        statuses,
+      ).map((w) => [w.id, w]),
+    );
     return ids.flatMap((id) => byId.get(id) ?? []);
   }
 
@@ -180,7 +188,10 @@ export class ClickUpTracker implements Tracker {
     if ((await this.links(id)).some((l) => sameUrl(l.url, url))) {
       return false;
     }
-    await this.call(`/task/${encodeURIComponent(this.refs.remote(id))}/comment`, 'POST', { comment_text: comment ? `${comment}: ${url}` : url, notify_all: false });
+    await this.call(`/task/${encodeURIComponent(this.refs.remote(id))}/comment`, 'POST', {
+      comment_text: comment ? `${comment}: ${url}` : url,
+      notify_all: false,
+    });
     return true;
   }
 
@@ -253,13 +264,17 @@ export class ClickUpTracker implements Tracker {
       return {
         id: this.refs.local(t.id),
         key: t.custom_id || t.id,
-        type: typeFromLabels(!!t.parent, (t.tags ?? []).map((x) => x.name ?? '')),
+        type: typeFromLabels(
+          !!t.parent,
+          (t.tags ?? []).map((x) => x.name ?? ''),
+        ),
         title: t.name,
         state: t.status?.status ?? '',
         stateCategory: status ? stateCategory(status) : undefined,
         parentId: t.parent ? this.refs.local(t.parent) : undefined,
         description: t.markdown_description ?? t.text_content ?? t.description ?? undefined,
-        originalEstimate: t.time_estimate !== null && t.time_estimate !== undefined && Number.isFinite(estimate) ? Math.round((estimate / MS_PER_HOUR) * 100) / 100 : undefined,
+        originalEstimate:
+          t.time_estimate !== null && t.time_estimate !== undefined && Number.isFinite(estimate) ? Math.round((estimate / MS_PER_HOUR) * 100) / 100 : undefined,
         assignedTo: assignee ? { name: assignee.username || assignee.email || String(assignee.id), email: assignee.email ?? undefined } : undefined,
         rank: t.orderindex !== null && t.orderindex !== undefined && Number.isFinite(Number(t.orderindex)) ? Number(t.orderindex) : undefined,
         url: t.url,

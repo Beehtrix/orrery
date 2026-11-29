@@ -51,7 +51,9 @@ describe('team pull requests', () => {
     const authors = Array.from({ length: 25 }, (_, i) => `u${i}`);
     const queries = searchQueries({ teams: ['acme/raven', 'acme/owl', 'globex/x'], repos: [], includeDrafts: false }, authors);
     expect(queries).toHaveLength(2);
-    expect(queries[1]).toBe('is:pr is:open archived:false org:acme org:globex author:u20 author:u21 author:u22 author:u23 author:u24 draft:false sort:created-desc');
+    expect(queries[1]).toBe(
+      'is:pr is:open archived:false org:acme org:globex author:u20 author:u21 author:u22 author:u23 author:u24 draft:false sort:created-desc',
+    );
     expect(queries[0]).not.toContain('review-requested');
     expect(searchQueries({ teams: ['acme/raven'], repos: [], includeDrafts: true }, [])).toEqual([]);
   });
@@ -68,7 +70,14 @@ describe('team pull requests', () => {
     const prs = matchingPrs(
       [
         item(1, 'bob', {
-          latestOpinionatedReviews: reviews(['APPROVED', 'Me'], ['CHANGES_REQUESTED', 'dave'], ['APPROVED', 'alice_acme'], ['DISMISSED', 'eve'], ['APPROVED', null], ['APPROVED', 'carol', 'old']),
+          latestOpinionatedReviews: reviews(
+            ['APPROVED', 'Me'],
+            ['CHANGES_REQUESTED', 'dave'],
+            ['APPROVED', 'alice_acme'],
+            ['DISMISSED', 'eve'],
+            ['APPROVED', null],
+            ['APPROVED', 'carol', 'old'],
+          ),
         }),
         item(2, 'bob'),
       ],

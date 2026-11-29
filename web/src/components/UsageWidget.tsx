@@ -52,7 +52,8 @@ export function UsageWidget() {
             <div>
               <div className="text-sm font-semibold">Copilot usage</div>
               <div className="text-xs text-muted-foreground">
-                Since {usage.data ? new Date(usage.data.since).toLocaleDateString(undefined, { timeZone: 'UTC', month: 'long', day: 'numeric' }) : 'the 1st'} (UTC)
+                Since {usage.data ? new Date(usage.data.since).toLocaleDateString(undefined, { timeZone: 'UTC', month: 'long', day: 'numeric' }) : 'the 1st'}{' '}
+                (UTC)
                 {usage.data && ` · ${usage.data.sessions} sessions`}
               </div>
             </div>
@@ -119,7 +120,8 @@ export function UsageWidget() {
                 </table>
               )}
               <p className="text-[11px] text-muted-foreground">
-                From the Copilot CLI session logs of this host (agent runs and chats). Cost is estimated at $0.01 per AI credit; your GitHub bill may differ (included allowances, org plans).
+                From the Copilot CLI session logs of this host (agent runs and chats). Cost is estimated at $0.01 per AI credit; your GitHub bill may differ
+                (included allowances, org plans).
               </p>
             </div>
           )}

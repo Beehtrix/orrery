@@ -63,9 +63,16 @@ export async function refreshKerberosTicket(): Promise<{ ok: boolean; message: s
   const ok = result.code === 0;
   const message = ok
     ? `Kerberos ticket obtained for ${principal}`
-    : (result.stderr || result.stdout || 'kinit failed').replace(/Password for [^:]+:\s*/g, '').trim() || 'kinit timed out (domain controllers unreachable? check the VPN)';
+    : (result.stderr || result.stdout || 'kinit failed').replace(/Password for [^:]+:\s*/g, '').trim() ||
+      'kinit timed out (domain controllers unreachable? check the VPN)';
   const missing = result.code === -1 && /ENOENT|not found|not recognized/i.test(result.stderr);
-  settings.set('signin.windows', { domain: id.domain, realm: id.realm, user: id.user, lastTicketAt: ok ? Date.now() : id.lastTicketAt, lastTicketError: ok || missing ? undefined : message });
+  settings.set('signin.windows', {
+    domain: id.domain,
+    realm: id.realm,
+    user: id.user,
+    lastTicketAt: ok ? Date.now() : id.lastTicketAt,
+    lastTicketError: ok || missing ? undefined : message,
+  });
   return missing ? { ok: true, message: 'Stored (kinit is not installed here; NTLM is used for SQL Server).' } : { ok, message };
 }
 
@@ -121,7 +128,18 @@ function writeAwsFiles(s: AwsSignIn): void {
   mkdirSync(awsDir(), { recursive: true, mode: 0o700 });
   const profile =
     s.mode === 'sso'
-      ? [`[profile ${AWS_PROFILE}]`, `sso_session = ${AWS_PROFILE}`, `sso_account_id = ${s.accountId}`, `sso_role_name = ${s.roleName}`, `region = ${s.region}`, '', `[sso-session ${AWS_PROFILE}]`, `sso_start_url = ${s.ssoStartUrl}`, `sso_region = ${s.ssoRegion || s.region}`, 'sso_registration_scopes = sso:account:access']
+      ? [
+          `[profile ${AWS_PROFILE}]`,
+          `sso_session = ${AWS_PROFILE}`,
+          `sso_account_id = ${s.accountId}`,
+          `sso_role_name = ${s.roleName}`,
+          `region = ${s.region}`,
+          '',
+          `[sso-session ${AWS_PROFILE}]`,
+          `sso_start_url = ${s.ssoStartUrl}`,
+          `sso_region = ${s.ssoRegion || s.region}`,
+          'sso_registration_scopes = sso:account:access',
+        ]
       : [`[profile ${AWS_PROFILE}]`, `region = ${s.region}`];
   writeFileSync(path.join(awsDir(), 'config'), `${profile.join('\n')}\n`, { mode: 0o600 });
   const secret = secrets.get('aws.secretAccessKey');
@@ -205,7 +223,7 @@ export async function checkGithub(): Promise<SignInStatus['github']> {
   try {
     const res = await fetch('https://api.github.com/user', { headers: { Authorization: `Bearer ${token}`, 'User-Agent': 'orrery' } });
     const body = (await res.json()) as { login?: string; message?: string };
-    githubCache = { at: Date.now(), token, user: body.login, error: res.ok ? undefined : body.message ?? `HTTP ${res.status}` };
+    githubCache = { at: Date.now(), token, user: body.login, error: res.ok ? undefined : (body.message ?? `HTTP ${res.status}`) };
   } catch (e) {
     githubCache = { at: Date.now(), token, error: errorMessage(e) };
   }
@@ -290,7 +308,10 @@ export function startConsole(kind: ConsoleKind, options: { tenant?: string } = {
         continue;
       }
       state.lines.push(line);
-      state.url ??= /(https:\/\/(?:github\.com\/login\/device|microsoft\.com\/devicelogin|login\.microsoft\.com\/device|[\w.-]+\.awsapps\.com\/start[^\s'"]*|device\.sso\.[\w-]+\.amazonaws\.com)[^\s'"]*)/i.exec(line)?.[1];
+      state.url ??=
+        /(https:\/\/(?:github\.com\/login\/device|microsoft\.com\/devicelogin|login\.microsoft\.com\/device|[\w.-]+\.awsapps\.com\/start[^\s'"]*|device\.sso\.[\w-]+\.amazonaws\.com)[^\s'"]*)/i.exec(
+          line,
+        )?.[1];
       state.code ??= /(?:code[: ]+|code\s+)([A-Z0-9]{4}-[A-Z0-9]{4}|[A-Z0-9]{8,9})\b/i.exec(line)?.[1];
       if (/press enter/i.test(line)) {
         child.stdin?.write('\n');

@@ -1,12 +1,4 @@
-import {
-  ActivityIcon,
-  CalendarClockIcon,
-  PencilIcon,
-  PlayIcon,
-  ScrollTextIcon,
-  ServerIcon,
-  Trash2Icon,
-} from 'lucide-react';
+import { ActivityIcon, CalendarClockIcon, PencilIcon, PlayIcon, ScrollTextIcon, ServerIcon, Trash2Icon } from 'lucide-react';
 import { useState } from 'react';
 import { PageHeader } from '@/components/layout';
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert';
@@ -17,9 +9,9 @@ import { Spinner } from '@/components/ui/spinner';
 import { cn } from '@/lib/utils';
 import { del, post, timeAgo, useEvents, useLoad } from '../api';
 import { StatusBadge } from '../components/RunPanel';
-import { EnvBadge, ErrorAlert, Overview, ReportRecord, Stat, StatusPill, describeSchedule, fmt } from "./monitoring/shared";
-import { InstructionsEditor, Setup } from "./monitoring/MonitoringSetup";
-import { ActiveBanner, ReportView } from "./monitoring/ReportView";
+import { EnvBadge, ErrorAlert, Overview, ReportRecord, Stat, StatusPill, describeSchedule, fmt } from './monitoring/shared';
+import { InstructionsEditor, Setup } from './monitoring/MonitoringSetup';
+import { ActiveBanner, ReportView } from './monitoring/ReportView';
 
 export function MonitoringPage({ reportId, navigate }: { reportId?: string; navigate: (p: string) => void }) {
   const overview = useLoad<Overview>('/api/monitoring');
@@ -69,7 +61,12 @@ export function MonitoringPage({ reportId, navigate }: { reportId?: string; navi
   }
   if (!config || editing) {
     return (
-      <Setup initial={config ?? undefined} defaults={overview.data.defaults} onSaved={() => (setEditing(false), reload())} onCancel={config ? () => setEditing(false) : undefined} />
+      <Setup
+        initial={config ?? undefined}
+        defaults={overview.data.defaults}
+        onSaved={() => (setEditing(false), reload())}
+        onCancel={config ? () => setEditing(false) : undefined}
+      />
     );
   }
   if (editingInstructions) {
@@ -174,7 +171,10 @@ export function MonitoringPage({ reportId, navigate }: { reportId?: string; navi
                   <Button
                     variant="ghost"
                     size="icon-sm"
-                    className={cn('size-6 text-muted-foreground opacity-0 transition-opacity hover:text-destructive group-hover:opacity-100 focus-visible:opacity-100', r.findingCount === undefined && 'ml-auto')}
+                    className={cn(
+                      'size-6 text-muted-foreground opacity-0 transition-opacity hover:text-destructive group-hover:opacity-100 focus-visible:opacity-100',
+                      r.findingCount === undefined && 'ml-auto',
+                    )}
                     aria-label="Delete report"
                     title="Delete report"
                     onClick={(e) => {

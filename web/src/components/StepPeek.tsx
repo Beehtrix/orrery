@@ -124,7 +124,12 @@ export function StepPeek({ runId, title, status, detail, error, style }: StepPee
             <li key={i} className="flex min-w-0 items-start gap-1.5">
               {m.tool ? (
                 <>
-                  <span className={cn('mt-1 size-1.5 shrink-0 rounded-full', m.tool.status === 'completed' ? 'bg-emerald-500' : m.tool.status === 'failed' ? 'bg-rose-500' : 'bg-sky-500')} />
+                  <span
+                    className={cn(
+                      'mt-1 size-1.5 shrink-0 rounded-full',
+                      m.tool.status === 'completed' ? 'bg-emerald-500' : m.tool.status === 'failed' ? 'bg-rose-500' : 'bg-sky-500',
+                    )}
+                  />
                   <span className="shrink-0 text-muted-foreground">{m.tool.category}</span>
                   <span className="min-w-0 truncate" title={m.tool.detail ?? m.tool.title}>
                     {m.tool.detail && !m.tool.detail.startsWith('{') ? m.tool.detail : m.tool.title}
@@ -142,10 +147,18 @@ export function StepPeek({ runId, title, status, detail, error, style }: StepPee
           <span className="flex items-center gap-1 text-muted-foreground">
             <TerminalIcon className="size-3" /> Console
           </span>
-          <pre className="m-0 max-h-28 overflow-hidden whitespace-pre-wrap break-words rounded bg-black p-2 font-mono text-[11px] leading-snug text-zinc-200">{consoleTail}</pre>
+          <pre className="m-0 max-h-28 overflow-hidden whitespace-pre-wrap break-words rounded bg-black p-2 font-mono text-[11px] leading-snug text-zinc-200">
+            {consoleTail}
+          </pre>
         </div>
       )}
-      {frame !== undefined && runId && <img src={frame.src ?? `/api/runs/${runId}/browser/${frame.n}`} alt="The agent's browser now" className="max-h-40 w-full rounded border object-contain" />}
+      {frame !== undefined && runId && (
+        <img
+          src={frame.src ?? `/api/runs/${runId}/browser/${frame.n}`}
+          alt="The agent's browser now"
+          className="max-h-40 w-full rounded border object-contain"
+        />
+      )}
       {!runId && !detail && !error && <p className="text-muted-foreground">No agent works on this step.</p>}
       <span className="text-[10px] text-muted-foreground">Click the step for details.</span>
     </div>

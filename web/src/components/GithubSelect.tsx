@@ -21,7 +21,19 @@ const split = (v: string): string[] =>
     .filter(Boolean);
 
 /** Searchable multi-select of GitHub repositories; the value stays the comma-separated owner/repo list. Typing owner/repo and Enter adds a repository that is not listed. */
-export function GithubRepoSelect({ value, onChange, repos, orgs, placeholder }: { value: string; onChange: (v: string) => void; repos?: GithubRepoOption[]; orgs: string[]; placeholder?: string }) {
+export function GithubRepoSelect({
+  value,
+  onChange,
+  repos,
+  orgs,
+  placeholder,
+}: {
+  value: string;
+  onChange: (v: string) => void;
+  repos?: GithubRepoOption[];
+  orgs: string[];
+  placeholder?: string;
+}) {
   const [query, setQuery] = useState('');
   const [open, setOpen] = useState(false);
   const [active, setActive] = useState(0);
@@ -68,7 +80,13 @@ export function GithubRepoSelect({ value, onChange, repos, orgs, placeholder }: 
         {selected.map((s) => (
           <Badge key={s} variant="secondary" className="gap-1 py-0.5">
             {s}
-            <button type="button" data-slot="chip-remove" aria-label={`Remove ${s}`} className="rounded-sm opacity-70 hover:opacity-100" onClick={() => remove(s)}>
+            <button
+              type="button"
+              data-slot="chip-remove"
+              aria-label={`Remove ${s}`}
+              className="rounded-sm opacity-70 hover:opacity-100"
+              onClick={() => remove(s)}
+            >
               <XIcon className="size-3" />
             </button>
           </Badge>
@@ -113,7 +131,11 @@ export function GithubRepoSelect({ value, onChange, repos, orgs, placeholder }: 
           ))}
           {!suggestions.length && (
             <p className="px-2 py-1.5 text-sm text-muted-foreground">
-              {repos === undefined ? 'GitHub repositories are not loaded: type owner/repo and press Enter.' : /\//.test(query) ? 'Not in your repositories: press Enter to add it anyway.' : 'No repository matches.'}
+              {repos === undefined
+                ? 'GitHub repositories are not loaded: type owner/repo and press Enter.'
+                : /\//.test(query)
+                  ? 'Not in your repositories: press Enter to add it anyway.'
+                  : 'No repository matches.'}
             </p>
           )}
         </div>

@@ -55,7 +55,16 @@ describe('toTapBindings', () => {
 });
 
 describe('connection store', () => {
-  const input = { name: 'Staging', host: '127.0.0.1', mgmtPort: 15672, amqpPort: 5672, username: 'guest', password: 'pw', tls: false, forward: { enabled: false, commands: '' } };
+  const input = {
+    name: 'Staging',
+    host: '127.0.0.1',
+    mgmtPort: 15672,
+    amqpPort: 5672,
+    username: 'guest',
+    password: 'pw',
+    tls: false,
+    forward: { enabled: false, commands: '' },
+  };
 
   it('stores the password as a secret, not in the connection', () => {
     const conn = saveConnection(input);

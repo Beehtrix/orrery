@@ -9,7 +9,17 @@ import { toHtml, toJunit, toMarkdown, toZip } from '../server/e2e/report';
 import { e2eRunner, explainError, withPageSetup } from '../server/e2e/runner';
 import { recorder } from '../server/e2e/recorder';
 import { withRecords } from '../server/e2e/steps';
-import { environmentValues, getRun, listEnvironments, listRuns, listTests, runDir, saveEnvironments, saveTest, setEnvironmentSecret } from '../server/e2e/store';
+import {
+  environmentValues,
+  getRun,
+  listEnvironments,
+  listRuns,
+  listTests,
+  runDir,
+  saveEnvironments,
+  saveTest,
+  setEnvironmentSecret,
+} from '../server/e2e/store';
 import { readPageSnapshot } from '../server/e2e/snapshot';
 import { coerce, evaluate, extractValue, getPath, maskSecrets, render } from '../server/e2e/template';
 import type { E2eRun, Step } from '../server/e2e/types';
@@ -37,7 +47,17 @@ beforeAll(() => {
 });
 
 describe('getPath', () => {
-  const data = { status: 200, headers: { 'content-type': 'application/json' }, body: { items: [{ id: 1, tags: ['a'] }, { id: 2, tags: ['b'] }], 'odd key': true } };
+  const data = {
+    status: 200,
+    headers: { 'content-type': 'application/json' },
+    body: {
+      items: [
+        { id: 1, tags: ['a'] },
+        { id: 2, tags: ['b'] },
+      ],
+      'odd key': true,
+    },
+  };
 
   it('reads nested keys, indexes, quoted keys and lengths', () => {
     expect(getPath(data, 'body.items[1].id')).toBe(2);
@@ -122,7 +142,9 @@ describe('helpers', () => {
   });
 
   it('masks secret values and auth headers anywhere in the evidence', () => {
-    const masked = maskSecrets({ url: 'http://x?key=s3cr3t-value', headers: { Authorization: 'Bearer abc', other: 'ok' }, nested: ['s3cr3t-value'] }, ['s3cr3t-value']);
+    const masked = maskSecrets({ url: 'http://x?key=s3cr3t-value', headers: { Authorization: 'Bearer abc', other: 'ok' }, nested: ['s3cr3t-value'] }, [
+      's3cr3t-value',
+    ]);
     expect(JSON.stringify(masked)).not.toContain('s3cr3t-value');
     expect(masked.headers.Authorization).toBe('••••••');
     expect(masked.headers.other).toBe('ok');
@@ -161,8 +183,16 @@ describe('parseCurl', () => {
 });
 
 describe('withPageSetup', () => {
-  const step = (id: string, type: Step['type'], action?: string, disabled?: boolean): Step => ({ id, type, title: id, config: { action }, assertions: [], extract: [], disabled }) as Step;
-  const plan = [step('api', 'http'), step('open', 'browser', 'navigate'), step('off', 'browser', 'click', true), step('click', 'browser', 'click'), step('sql', 'mcp'), step('check', 'browser', 'read')];
+  const step = (id: string, type: Step['type'], action?: string, disabled?: boolean): Step =>
+    ({ id, type, title: id, config: { action }, assertions: [], extract: [], disabled }) as Step;
+  const plan = [
+    step('api', 'http'),
+    step('open', 'browser', 'navigate'),
+    step('off', 'browser', 'click', true),
+    step('click', 'browser', 'click'),
+    step('sql', 'mcp'),
+    step('check', 'browser', 'read'),
+  ];
 
   it('brings the browser steps from the nearest Open page before a chosen browser step', () => {
     const { only, replayed } = withPageSetup(plan, ['check']);
@@ -227,7 +257,17 @@ describe('environments', () => {
   });
 
   it('keeps secrets out of the settings and drops them with their variable', () => {
-    saveEnvironments([{ id: 'qa', name: 'QA', description: '', vars: [{ key: 'baseUrl', value: 'http://qa', secret: false }, { key: 'token', value: 'leak', secret: true }] }]);
+    saveEnvironments([
+      {
+        id: 'qa',
+        name: 'QA',
+        description: '',
+        vars: [
+          { key: 'baseUrl', value: 'http://qa', secret: false },
+          { key: 'token', value: 'leak', secret: true },
+        ],
+      },
+    ]);
     setEnvironmentSecret('qa', 'token', 'tok-secret');
     const listed = listEnvironments().find((e) => e.id === 'qa')!;
     expect(JSON.stringify(listed)).not.toContain('tok-secret');
@@ -268,7 +308,17 @@ describe('runner', () => {
     });
     await new Promise<void>((r) => server.listen(0, '127.0.0.1', r));
     base = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
-    saveEnvironments([{ id: 'test', name: 'Test', description: '', vars: [{ key: 'baseUrl', value: base, secret: false }, { key: 'token', value: '', secret: true }] }]);
+    saveEnvironments([
+      {
+        id: 'test',
+        name: 'Test',
+        description: '',
+        vars: [
+          { key: 'baseUrl', value: base, secret: false },
+          { key: 'token', value: '', secret: true },
+        ],
+      },
+    ]);
     setEnvironmentSecret('test', 'token', 'super-secret-token');
   });
 
@@ -309,15 +359,26 @@ describe('runner', () => {
       name: 'Order lifecycle',
       vars: [{ key: 'customer', value: 'Contoso' }],
       steps: [
-        http('Create order', 'POST', '{{baseUrl}}/orders', {
-          assertions: [{ id: 'a1', path: 'status', op: 'eq', expected: '201' }],
-          extract: [{ id: 'x1', name: 'orderId', path: 'body.id' }],
-        }, '{"customer":"{{customer}}"}'),
+        http(
+          'Create order',
+          'POST',
+          '{{baseUrl}}/orders',
+          {
+            assertions: [{ id: 'a1', path: 'status', op: 'eq', expected: '201' }],
+            extract: [{ id: 'x1', name: 'orderId', path: 'body.id' }],
+          },
+          '{"customer":"{{customer}}"}',
+        ),
         { type: 'set', title: 'Remember', config: { vars: [{ key: 'expectedStatus', value: 'Active' }] } },
         http('Read order', 'GET', '{{baseUrl}}/orders/{{orderId}}', {
           assertions: [{ id: 'a2', path: 'body.status', op: 'eq', expected: '{{expectedStatus}}' }],
         }),
-        { type: 'command', title: 'Echo', config: { command: process.platform === 'win32' ? 'Write-Output ok' : 'echo ok' }, assertions: [{ id: 'a3', path: 'stdout', op: 'contains', expected: 'ok' }] },
+        {
+          type: 'command',
+          title: 'Echo',
+          config: { command: process.platform === 'win32' ? 'Write-Output ok' : 'echo ok' },
+          assertions: [{ id: 'a3', path: 'stdout', op: 'contains', expected: 'ok' }],
+        },
       ] as Step[],
     });
     const run = await finished(e2eRunner.start(test.id, { envId: 'test', inputs: { customer: 'Fabrikam' } }).id);
@@ -356,7 +417,15 @@ describe('runner', () => {
   it('retries until the assertions pass, then gives up with the last error', async () => {
     const test = saveTest({
       name: 'Retry',
-      steps: [{ type: 'set', title: 'Never true', config: { vars: [{ key: 'x', value: '1' }] }, assertions: [{ id: 'a', path: 'x', op: 'eq', expected: '2' }], retry: { attempts: 3, intervalSec: 0 } }] as Step[],
+      steps: [
+        {
+          type: 'set',
+          title: 'Never true',
+          config: { vars: [{ key: 'x', value: '1' }] },
+          assertions: [{ id: 'a', path: 'x', op: 'eq', expected: '2' }],
+          retry: { attempts: 3, intervalSec: 0 },
+        },
+      ] as Step[],
     });
     const run = await finished(e2eRunner.start(test.id, { envId: 'test' }).id);
     expect(run.steps[0].attempts).toBe(3);
@@ -374,7 +443,11 @@ describe('runner', () => {
     const started = e2eRunner.start(test.id, { envId: 'test', only: [test.steps[1].id] });
     await new Promise((r) => setTimeout(r, 50));
     expect(getRun(started.id).status).toBe('waiting');
-    e2eRunner.decide(started.id, test.steps[1].id, { passed: false, note: 'Not received', images: [{ mimeType: 'image/png', data: Buffer.from('png').toString('base64') }] });
+    e2eRunner.decide(started.id, test.steps[1].id, {
+      passed: false,
+      note: 'Not received',
+      images: [{ mimeType: 'image/png', data: Buffer.from('png').toString('base64') }],
+    });
     const run = await finished(started.id);
     expect(run.trigger).toBe('partial');
     expect(run.steps[0].status).toBe('skipped');
@@ -394,7 +467,12 @@ describe('runner', () => {
 
   it("lists a task's tests on its story and records a test task's run on that task", async () => {
     // Given a test designed on dev task 501 of story 500
-    const test = saveTest({ name: 'Task test', workItem: { id: 501, title: 'Implement refunds' }, story: { id: 500, title: 'Refunds' }, steps: [{ type: 'wait', title: 'Quick', config: { seconds: 0 } }] as Step[] });
+    const test = saveTest({
+      name: 'Task test',
+      workItem: { id: 501, title: 'Implement refunds' },
+      story: { id: 500, title: 'Refunds' },
+      steps: [{ type: 'wait', title: 'Quick', config: { seconds: 0 } }] as Step[],
+    });
 
     // Then the story lists it with the task's own tests
     expect(listTests(500).map((t) => t.id)).toEqual([test.id]);
@@ -411,147 +489,177 @@ describe('runner', () => {
   });
 
   // Starts a real browser (Edge on Windows, the image's Chromium in Docker): ORRERY_E2E_BROWSER=1 npx vitest run test/e2e.test.ts
-  it.runIf(process.env.ORRERY_E2E_BROWSER === '1')('pauses an Open page step that the app redirects to its sign-in, then goes on from that page', { timeout: 60_000 }, async () => {
-    // Like the partner portal: the page loads, its API answers 401, its script redirects to the identity provider.
-    const site = createServer((req, res) => {
-      const signedIn = /session=ok/.test(req.headers.cookie ?? '');
-      if (req.url === '/bff/user') {
-        res.writeHead(signedIn ? 200 : 401, { 'Content-Type': 'application/json' });
-        res.end(signedIn ? '{"name":"me"}' : '{}');
-      } else if (req.url?.startsWith('/oidc/done')) {
-        res.writeHead(302, { 'Set-Cookie': 'session=ok; Path=/', Location: '/partners/araxco/profile' });
-        res.end();
-      } else if (req.url?.startsWith('/oidc/hrd')) {
-        res.writeHead(200, { 'Content-Type': 'text/html' });
-        res.end('<title>Sign in</title><button>Continue with Microsoft</button>');
-      } else {
-        res.writeHead(200, { 'Content-Type': 'text/html' });
-        res.end(
-          `<title>Profile</title><h1>Loading</h1><script>fetch('/bff/user').then(r => { if (r.status === 401) { setTimeout(() => location.href = '/oidc/hrd?ReturnUrl=' + encodeURIComponent(location.pathname), 300); } else { document.querySelector('h1').textContent = 'Profile'; } })</script>`,
-        );
-      }
-    });
-    await new Promise<void>((r) => site.listen(0, '127.0.0.1', r));
-    const url = `http://127.0.0.1:${(site.address() as AddressInfo).port}`;
-    saveEnvironments([...listEnvironments().filter((e) => e.id !== 'portal'), { id: 'portal', name: 'Portal', description: '', vars: [{ key: 'baseUrl', value: url, secret: false }] }]);
-    try {
-      const test = saveTest({
-        name: 'Protected page',
-        steps: [
-          { type: 'browser', title: 'Open the profile', config: { action: 'navigate', url: '{{baseUrl}}/partners/araxco/profile' } },
-          { type: 'browser', title: 'Profile shows', config: { action: 'read', selector: 'h1' }, assertions: [{ id: 'a', path: 'text', op: 'eq', expected: 'Profile' }] },
-        ] as Step[],
+  it.runIf(process.env.ORRERY_E2E_BROWSER === '1')(
+    'pauses an Open page step that the app redirects to its sign-in, then goes on from that page',
+    { timeout: 60_000 },
+    async () => {
+      // Like the partner portal: the page loads, its API answers 401, its script redirects to the identity provider.
+      const site = createServer((req, res) => {
+        const signedIn = /session=ok/.test(req.headers.cookie ?? '');
+        if (req.url === '/bff/user') {
+          res.writeHead(signedIn ? 200 : 401, { 'Content-Type': 'application/json' });
+          res.end(signedIn ? '{"name":"me"}' : '{}');
+        } else if (req.url?.startsWith('/oidc/done')) {
+          res.writeHead(302, { 'Set-Cookie': 'session=ok; Path=/', Location: '/partners/araxco/profile' });
+          res.end();
+        } else if (req.url?.startsWith('/oidc/hrd')) {
+          res.writeHead(200, { 'Content-Type': 'text/html' });
+          res.end('<title>Sign in</title><button>Continue with Microsoft</button>');
+        } else {
+          res.writeHead(200, { 'Content-Type': 'text/html' });
+          res.end(
+            `<title>Profile</title><h1>Loading</h1><script>fetch('/bff/user').then(r => { if (r.status === 401) { setTimeout(() => location.href = '/oidc/hrd?ReturnUrl=' + encodeURIComponent(location.pathname), 300); } else { document.querySelector('h1').textContent = 'Profile'; } })</script>`,
+          );
+        }
       });
-      const first = e2eRunner.start(test.id, { envId: 'portal' });
-      for (let i = 0; i < 150 && getRun(first.id).status !== 'waiting'; i++) {
-        await new Promise((r) => setTimeout(r, 100));
+      await new Promise<void>((r) => site.listen(0, '127.0.0.1', r));
+      const url = `http://127.0.0.1:${(site.address() as AddressInfo).port}`;
+      saveEnvironments([
+        ...listEnvironments().filter((e) => e.id !== 'portal'),
+        { id: 'portal', name: 'Portal', description: '', vars: [{ key: 'baseUrl', value: url, secret: false }] },
+      ]);
+      try {
+        const test = saveTest({
+          name: 'Protected page',
+          steps: [
+            { type: 'browser', title: 'Open the profile', config: { action: 'navigate', url: '{{baseUrl}}/partners/araxco/profile' } },
+            {
+              type: 'browser',
+              title: 'Profile shows',
+              config: { action: 'read', selector: 'h1' },
+              assertions: [{ id: 'a', path: 'text', op: 'eq', expected: 'Profile' }],
+            },
+          ] as Step[],
+        });
+        const first = e2eRunner.start(test.id, { envId: 'portal' });
+        for (let i = 0; i < 150 && getRun(first.id).status !== 'waiting'; i++) {
+          await new Promise((r) => setTimeout(r, 100));
+        }
+        expect(getRun(first.id).steps[0].signIn).toMatchObject({ waiting: true });
+        await e2eRunner.liveInput(first.id, { type: 'navigate', url: `${url}/oidc/done` });
+        const done = await finished(first.id);
+        expect(done.steps.map((s) => s.status)).toEqual(['passed', 'passed']);
+        expect(done.steps[0].output).toMatchObject({ url: `${url}/partners/araxco/profile` });
+
+        const second = await finished(e2eRunner.start(test.id, { envId: 'portal' }).id);
+        expect(second.steps.map((s) => s.status)).toEqual(['passed', 'passed']);
+        expect(second.steps[0].signIn).toBeUndefined();
+      } finally {
+        site.close();
       }
-      expect(getRun(first.id).steps[0].signIn).toMatchObject({ waiting: true });
-      await e2eRunner.liveInput(first.id, { type: 'navigate', url: `${url}/oidc/done` });
-      const done = await finished(first.id);
-      expect(done.steps.map((s) => s.status)).toEqual(['passed', 'passed']);
-      expect(done.steps[0].output).toMatchObject({ url: `${url}/partners/araxco/profile` });
+    },
+  );
 
-      const second = await finished(e2eRunner.start(test.id, { envId: 'portal' }).id);
-      expect(second.steps.map((s) => s.status)).toEqual(['passed', 'passed']);
-      expect(second.steps[0].signIn).toBeUndefined();
-    } finally {
-      site.close();
-    }
-  });
-
-  it.runIf(process.env.ORRERY_E2E_BROWSER === '1')('keeps the elements of the page so checks can be picked, with selectors that find exactly them', { timeout: 60_000 }, async () => {
-    const page = createServer((_req, res) => {
-      res.writeHead(200, { 'Content-Type': 'text/html' });
-      res.end(`<title>Profile</title><main>
+  it.runIf(process.env.ORRERY_E2E_BROWSER === '1')(
+    'keeps the elements of the page so checks can be picked, with selectors that find exactly them',
+    { timeout: 60_000 },
+    async () => {
+      const page = createServer((_req, res) => {
+        res.writeHead(200, { 'Content-Type': 'text/html' });
+        res.end(`<title>Profile</title><main>
 <section><h2>Company</h2><dl><dt>Full name</dt><dd>Araxco Ltd</dd></dl></section>
 <section><h2>Primary contact</h2><dl><dt>Full name</dt><dd>Jordan Lee</dd><dt>Email</dt><dd>jordan@example.com</dd></dl>
 <label for="phone">Phone</label><input id="phone" value="555-0100"><input type="password" name="pw" value="hunter2">
 <button class="b1">Edit contact</button></section>
 <div style="display:none">Hidden text</div></main>`);
-    });
-    await new Promise<void>((r) => page.listen(0, '127.0.0.1', r));
-    const url = `http://127.0.0.1:${(page.address() as AddressInfo).port}`;
-    try {
-      const test = saveTest({
-        name: 'Snapshot',
-        vars: [{ key: 'site', value: url }],
-        steps: [
-          { type: 'browser', title: 'Open', config: { action: 'navigate', url: '{{site}}/' } },
-          // No element: the assertion looks at all the text of the page.
-          { type: 'browser', title: 'Whole page', config: { action: 'read' }, assertions: [{ id: 'a', path: 'text', op: 'contains', expected: 'Jordan Lee' }] },
-        ] as Step[],
       });
-      const run = await finished(e2eRunner.start(test.id, { envId: 'test' }).id);
-      expect(run.steps.map((s) => s.status)).toEqual(['passed', 'passed']);
-      expect(run.steps[0].page?.elements).toBeGreaterThan(5);
-      const snapshot = readPageSnapshot(runDir(run.id), run.steps[0].stepId)!;
-      expect(JSON.stringify(snapshot)).not.toMatch(/Hidden text|hunter2/);
-      const name = snapshot.elements.find((e) => e.text === 'Jordan Lee')!;
-      expect(name).toMatchObject({ kind: 'text', label: 'Full name', context: 'Primary contact' });
-      // The company has a "Full name" too: the selector must still point at the primary contact's.
-      const other = snapshot.elements.find((e) => e.text === 'Araxco Ltd')!;
-      expect(name.selector).not.toBe(other.selector);
-      // A value with a unique label is found through the label, which survives layout changes.
-      expect(snapshot.elements.find((e) => e.text === 'jordan@example.com')).toMatchObject({ label: 'Email', selector: expect.stringMatching(/^xpath=/) });
-      expect(snapshot.elements.find((e) => e.text === 'Phone')?.label).toBeUndefined();
-      expect(snapshot.elements.find((e) => e.value === '555-0100')).toMatchObject({ kind: 'field', label: 'Phone', selector: '#phone' });
-      expect(snapshot.elements.find((e) => e.text === 'Edit contact')?.kind).toBe('button');
+      await new Promise<void>((r) => page.listen(0, '127.0.0.1', r));
+      const url = `http://127.0.0.1:${(page.address() as AddressInfo).port}`;
+      try {
+        const test = saveTest({
+          name: 'Snapshot',
+          vars: [{ key: 'site', value: url }],
+          steps: [
+            { type: 'browser', title: 'Open', config: { action: 'navigate', url: '{{site}}/' } },
+            // No element: the assertion looks at all the text of the page.
+            {
+              type: 'browser',
+              title: 'Whole page',
+              config: { action: 'read' },
+              assertions: [{ id: 'a', path: 'text', op: 'contains', expected: 'Jordan Lee' }],
+            },
+          ] as Step[],
+        });
+        const run = await finished(e2eRunner.start(test.id, { envId: 'test' }).id);
+        expect(run.steps.map((s) => s.status)).toEqual(['passed', 'passed']);
+        expect(run.steps[0].page?.elements).toBeGreaterThan(5);
+        const snapshot = readPageSnapshot(runDir(run.id), run.steps[0].stepId)!;
+        expect(JSON.stringify(snapshot)).not.toMatch(/Hidden text|hunter2/);
+        const name = snapshot.elements.find((e) => e.text === 'Jordan Lee')!;
+        expect(name).toMatchObject({ kind: 'text', label: 'Full name', context: 'Primary contact' });
+        // The company has a "Full name" too: the selector must still point at the primary contact's.
+        const other = snapshot.elements.find((e) => e.text === 'Araxco Ltd')!;
+        expect(name.selector).not.toBe(other.selector);
+        // A value with a unique label is found through the label, which survives layout changes.
+        expect(snapshot.elements.find((e) => e.text === 'jordan@example.com')).toMatchObject({ label: 'Email', selector: expect.stringMatching(/^xpath=/) });
+        expect(snapshot.elements.find((e) => e.text === 'Phone')?.label).toBeUndefined();
+        expect(snapshot.elements.find((e) => e.value === '555-0100')).toMatchObject({ kind: 'field', label: 'Phone', selector: '#phone' });
+        expect(snapshot.elements.find((e) => e.text === 'Edit contact')?.kind).toBe('button');
 
-      // A step with that selector asserts on the text, wherever the label is.
-      const check = saveTest({
-        name: 'Picked check',
-        vars: [{ key: 'site', value: url }],
-        steps: [
-          { type: 'browser', title: 'Open', config: { action: 'navigate', url: '{{site}}/' } },
-          { type: 'browser', title: 'Contact name', config: { action: 'read', selector: name.selector }, assertions: [{ id: 'b', path: 'text', op: 'eq', expected: 'Jordan Lee' }] },
-        ] as Step[],
-      });
-      const picked = await finished(e2eRunner.start(check.id, { envId: 'test' }).id);
-      expect(picked.steps.map((s) => s.status)).toEqual(['passed', 'passed']);
-    } finally {
-      page.close();
-    }
-  });
-
-  it.runIf(process.env.ORRERY_E2E_BROWSER === '1')('keeps the page of a script-rendered app once it shows, with selectors anchored to a stable id', { timeout: 60_000 }, async () => {
-    // Like the partner portal: an empty shell at `load`, the content comes from an API a moment later.
-    const page = createServer((req, res) => {
-      if (req.url === '/api/profile') {
-        setTimeout(() => {
-          res.writeHead(200, { 'Content-Type': 'application/json' });
-          res.end('{"name":"Jordan Lee"}');
-        }, 800);
-        return;
+        // A step with that selector asserts on the text, wherever the label is.
+        const check = saveTest({
+          name: 'Picked check',
+          vars: [{ key: 'site', value: url }],
+          steps: [
+            { type: 'browser', title: 'Open', config: { action: 'navigate', url: '{{site}}/' } },
+            {
+              type: 'browser',
+              title: 'Contact name',
+              config: { action: 'read', selector: name.selector },
+              assertions: [{ id: 'b', path: 'text', op: 'eq', expected: 'Jordan Lee' }],
+            },
+          ] as Step[],
+        });
+        const picked = await finished(e2eRunner.start(check.id, { envId: 'test' }).id);
+        expect(picked.steps.map((s) => s.status)).toEqual(['passed', 'passed']);
+      } finally {
+        page.close();
       }
-      res.writeHead(200, { 'Content-Type': 'text/html' });
-      res.end(`<title></title><div id="app"></div><script>fetch('/api/profile').then(r => r.json()).then(p => {
+    },
+  );
+
+  it.runIf(process.env.ORRERY_E2E_BROWSER === '1')(
+    'keeps the page of a script-rendered app once it shows, with selectors anchored to a stable id',
+    { timeout: 60_000 },
+    async () => {
+      // Like the partner portal: an empty shell at `load`, the content comes from an API a moment later.
+      const page = createServer((req, res) => {
+        if (req.url === '/api/profile') {
+          setTimeout(() => {
+            res.writeHead(200, { 'Content-Type': 'application/json' });
+            res.end('{"name":"Jordan Lee"}');
+          }, 800);
+          return;
+        }
+        res.writeHead(200, { 'Content-Type': 'text/html' });
+        res.end(`<title></title><div id="app"></div><script>fetch('/api/profile').then(r => r.json()).then(p => {
 document.title = 'Show Partner';
 document.getElementById('app').innerHTML = '<div><div><div id="test-admin-primarycontact-block"><h4>Primary Contact</h4><div><div><div><address><span>' + p.name + '</span><span>mail</span></address></div></div></div></div></div></div><div><address><span>Other</span></address></div>';
 });</script>`);
-    });
-    await new Promise<void>((r) => page.listen(0, '127.0.0.1', r));
-    const url = `http://127.0.0.1:${(page.address() as AddressInfo).port}`;
-    try {
-      const test = saveTest({
-        name: 'Rendered later',
-        vars: [{ key: 'site', value: url }],
-        steps: [
-          { type: 'browser', title: 'Open', config: { action: 'navigate', url: '{{site}}/' } },
-          { type: 'browser', title: 'Whole page', config: { action: 'read' }, assertions: [{ id: 'a', path: 'visible', op: 'eq', expected: 'true' }] },
-        ] as Step[],
       });
-      const run = await finished(e2eRunner.start(test.id, { envId: 'test' }).id);
-      expect(run.steps.map((s) => s.status)).toEqual(['passed', 'passed']);
-      const snapshot = readPageSnapshot(runDir(run.id), run.steps[0].stepId)!;
-      expect(snapshot.title).toBe('Show Partner');
-      const name = snapshot.elements.find((e) => e.text === 'Jordan Lee')!;
-      expect(name).toMatchObject({ context: 'Primary Contact' });
-      expect(name.selector).toMatch(/^#test-admin-primarycontact-block /);
-    } finally {
-      page.close();
-    }
-  });
+      await new Promise<void>((r) => page.listen(0, '127.0.0.1', r));
+      const url = `http://127.0.0.1:${(page.address() as AddressInfo).port}`;
+      try {
+        const test = saveTest({
+          name: 'Rendered later',
+          vars: [{ key: 'site', value: url }],
+          steps: [
+            { type: 'browser', title: 'Open', config: { action: 'navigate', url: '{{site}}/' } },
+            { type: 'browser', title: 'Whole page', config: { action: 'read' }, assertions: [{ id: 'a', path: 'visible', op: 'eq', expected: 'true' }] },
+          ] as Step[],
+        });
+        const run = await finished(e2eRunner.start(test.id, { envId: 'test' }).id);
+        expect(run.steps.map((s) => s.status)).toEqual(['passed', 'passed']);
+        const snapshot = readPageSnapshot(runDir(run.id), run.steps[0].stepId)!;
+        expect(snapshot.title).toBe('Show Partner');
+        const name = snapshot.elements.find((e) => e.text === 'Jordan Lee')!;
+        expect(name).toMatchObject({ context: 'Primary Contact' });
+        expect(name.selector).toMatch(/^#test-admin-primarycontact-block /);
+      } finally {
+        page.close();
+      }
+    },
+  );
 
   it.runIf(process.env.ORRERY_E2E_BROWSER === '1')('records what a person does in the live browser as steps that replay', { timeout: 90_000 }, async () => {
     const page = createServer((_req, res) => {
@@ -563,7 +671,10 @@ document.getElementById('app').innerHTML = '<div><div><div id="test-admin-primar
     });
     await new Promise<void>((r) => page.listen(0, '127.0.0.1', r));
     const url = `http://127.0.0.1:${(page.address() as AddressInfo).port}`;
-    saveEnvironments([...listEnvironments().filter((e) => e.id !== 'greeter'), { id: 'greeter', name: 'Greeter', description: '', vars: [{ key: 'baseUrl', value: url, secret: false }] }]);
+    saveEnvironments([
+      ...listEnvironments().filter((e) => e.id !== 'greeter'),
+      { id: 'greeter', name: 'Greeter', description: '', vars: [{ key: 'baseUrl', value: url, secret: false }] },
+    ]);
     const test = saveTest({ name: 'Recorded' });
     const rec = await recorder.start({ testId: test.id, envId: 'greeter', url: '{{baseUrl}}/' });
     try {
@@ -615,7 +726,12 @@ document.getElementById('app').innerHTML = '<div><div><div id="test-admin-primar
         name: 'Sign-in',
         vars: [{ key: 'site', value: url }],
         steps: [
-          { type: 'browser', title: 'Sign in', config: { action: 'login', url: '{{site}}/app', doneSelector: 'text=Dashboard' }, assertions: [{ id: 'a', path: 'title', op: 'eq', expected: 'App' }] },
+          {
+            type: 'browser',
+            title: 'Sign in',
+            config: { action: 'login', url: '{{site}}/app', doneSelector: 'text=Dashboard' },
+            assertions: [{ id: 'a', path: 'title', op: 'eq', expected: 'App' }],
+          },
         ] as Step[],
       });
       const first = e2eRunner.start(test.id, { envId: 'test' });
@@ -641,7 +757,9 @@ document.getElementById('app').innerHTML = '<div><div><div id="test-admin-primar
   it.runIf(process.env.ORRERY_E2E_BROWSER === '1')('drives a browser and keeps screenshots as evidence', { timeout: 60_000 }, async () => {
     const page = createServer((_req, res) => {
       res.writeHead(200, { 'Content-Type': 'text/html' });
-      res.end('<title>Shop</title><input id="q"><button onclick="document.getElementById(\'out\').textContent = \'Hello \' + document.getElementById(\'q\').value">Go</button><p id="out"></p>');
+      res.end(
+        '<title>Shop</title><input id="q"><button onclick="document.getElementById(\'out\').textContent = \'Hello \' + document.getElementById(\'q\').value">Go</button><p id="out"></p>',
+      );
     });
     await new Promise<void>((r) => page.listen(0, '127.0.0.1', r));
     const url = `http://127.0.0.1:${(page.address() as AddressInfo).port}`;
@@ -650,7 +768,12 @@ document.getElementById('app').innerHTML = '<div><div><div id="test-admin-primar
         name: 'Browser',
         vars: [{ key: 'site', value: url }],
         steps: [
-          { type: 'browser', title: 'Open', config: { action: 'navigate', url: '{{site}}' }, assertions: [{ id: 'a', path: 'title', op: 'eq', expected: 'Shop' }] },
+          {
+            type: 'browser',
+            title: 'Open',
+            config: { action: 'navigate', url: '{{site}}' },
+            assertions: [{ id: 'a', path: 'title', op: 'eq', expected: 'Shop' }],
+          },
           { type: 'browser', title: 'Type', config: { action: 'fill', selector: '#q', value: 'world' } },
           { type: 'browser', title: 'Click', config: { action: 'click', selector: 'text=Go' } },
           {

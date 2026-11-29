@@ -50,7 +50,15 @@ describe('VS Code hand-off', () => {
 
   const ctx = {
     workItem: { id: 42, key: 'AB#42', type: 'Task', title: 'Add "retry" policy', state: 'New', url: 'u', source: 'sprint' as const, parentId: 7 },
-    parent: { id: 7, type: 'User Story', title: 'Resilient payments', state: 'Active', url: 'u', source: 'sprint' as const, acceptanceCriteria: '<p>Retries 3 times</p>' },
+    parent: {
+      id: 7,
+      type: 'User Story',
+      title: 'Resilient payments',
+      state: 'Active',
+      url: 'u',
+      source: 'sprint' as const,
+      acceptanceCriteria: '<p>Retries 3 times</p>',
+    },
     branch: 'AB#42',
     baseBranch: 'main',
     adoProject: 'P',
@@ -61,7 +69,7 @@ describe('VS Code hand-off', () => {
     const text = handoffPrompt(ctx);
     expect(text.startsWith('---\nmode: agent\n')).toBe(true);
     expect(text).toContain('AB#42');
-    expect(text).toContain("titled \"AB#42 Add 'retry' policy\"");
+    expect(text).toContain('titled "AB#42 Add \'retry\' policy"');
     expect(text).toContain('Retries 3 times');
   });
 

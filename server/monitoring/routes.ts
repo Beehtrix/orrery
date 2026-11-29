@@ -54,7 +54,11 @@ export function registerMonitoringRoutes(app: FastifyInstance): void {
     }
   });
 
-  app.get('/api/monitoring/instructions', async () => ({ ...monitoring.instructions(), builtin: DEFAULT_MONITORING_INSTRUCTIONS, variables: PROMPT_VARIABLES }));
+  app.get('/api/monitoring/instructions', async () => ({
+    ...monitoring.instructions(),
+    builtin: DEFAULT_MONITORING_INSTRUCTIONS,
+    variables: PROMPT_VARIABLES,
+  }));
 
   app.put('/api/monitoring/instructions', async (req) => {
     const template = (req.body as { template?: unknown } | undefined)?.template;

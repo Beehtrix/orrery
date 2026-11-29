@@ -133,7 +133,8 @@ export function registerRunsRoutes(app: FastifyInstance): void {
     if (!listEngines().some((e) => e.id === engine)) {
       throw new HttpError(400, 'Unknown engine');
     }
-    const configured = engine === 'copilot' ? s.copilotModel : isAcpEngine(engine) ? s.acp?.[engine]?.model : s.apis?.find((c) => `api:${c.id}` === engine)?.model;
+    const configured =
+      engine === 'copilot' ? s.copilotModel : isAcpEngine(engine) ? s.acp?.[engine]?.model : s.apis?.find((c) => `api:${c.id}` === engine)?.model;
     try {
       const list = await engineModels(engine, !!q.refresh);
       return { ...list, engine, configured: configured ?? null, last: lastModels() };

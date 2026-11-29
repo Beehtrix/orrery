@@ -1,5 +1,18 @@
 import { describe, expect, it } from 'vitest';
-import { compareVersions, guessComponents, isApproved, matchContributors, parseComponentValues, parseContributors, parseReleaseLink, type PrInfo, releaseBranch, releaseNumberInTitle, releaseTagOf, sameVersion } from '../server/deploy/ado.js';
+import {
+  compareVersions,
+  guessComponents,
+  isApproved,
+  matchContributors,
+  parseComponentValues,
+  parseContributors,
+  parseReleaseLink,
+  type PrInfo,
+  releaseBranch,
+  releaseNumberInTitle,
+  releaseTagOf,
+  sameVersion,
+} from '../server/deploy/ado.js';
 import { teamsCard } from '../server/chat.js';
 import { approvalWarning, prStep, releaseMessage, rolloutFromLogs, rolloutStart, type Deployment } from '../server/deploy/service.js';
 
@@ -91,7 +104,17 @@ describe('deploy helpers', () => {
   });
 
   it('requires every reviewer to approve when the PR lists no contributors', () => {
-    const pr = { id: 1, title: '', status: 'active', url: 'u', contributors: [], reviewers: [{ name: 'A', email: 'a', vote: 10, required: true }, { name: 'B', email: 'b', vote: 0, required: false }] };
+    const pr = {
+      id: 1,
+      title: '',
+      status: 'active',
+      url: 'u',
+      contributors: [],
+      reviewers: [
+        { name: 'A', email: 'a', vote: 10, required: true },
+        { name: 'B', email: 'b', vote: 0, required: false },
+      ],
+    };
     expect(isApproved(pr)).toBe(false);
     expect(approvalWarning({ pr, approved: false })).toBe('Waiting for the approval of: B.');
     expect(isApproved({ ...pr, reviewers: [pr.reviewers[0], { ...pr.reviewers[1], vote: 5 }] })).toBe(true);
@@ -99,7 +122,8 @@ describe('deploy helpers', () => {
   });
 
   it('reads the contributors checklist of the changelog', () => {
-    const text = '## Changelogs\n|a|b|\n\n## Contributors 🏋️‍♂️\n- [ ] Charles-Etienne Carriere\n- [x] Ann Smith\n- [ ] Christophe Chenel\n\n## Other\n- [ ] Not me';
+    const text =
+      '## Changelogs\n|a|b|\n\n## Contributors 🏋️‍♂️\n- [ ] Charles-Etienne Carriere\n- [x] Ann Smith\n- [ ] Christophe Chenel\n\n## Other\n- [ ] Not me';
     expect(parseContributors(text)).toEqual([
       { name: 'Charles-Etienne Carriere', checked: false },
       { name: 'Ann Smith', checked: true },
@@ -145,16 +169,15 @@ describe('deploy helpers', () => {
         ],
       },
     } as Deployment;
-    const { title, text, people } = releaseMessage(d, [
-      { name: 'Ann', email: 'ann@x' },
-      { name: 'Bob', email: 'bob@x' },
-      { name: 'Cy' },
-    ]);
+    const { title, text, people } = releaseMessage(d, [{ name: 'Ann', email: 'ann@x' }, { name: 'Bob', email: 'bob@x' }, { name: 'Cy' }]);
     expect(title).toBe('orders-hub - stg - v4.37.31');
     expect(text).toContain('Release PR: https://pr/7');
     expect(text).toContain('Contributors: @Ann, @Bob, @Cy');
     expect(text).toContain('Work item: #42');
-    expect(releaseMessage(d).people).toEqual([{ name: 'Ann', email: 'ann@x' }, { name: 'Bob', email: undefined }]);
+    expect(releaseMessage(d).people).toEqual([
+      { name: 'Ann', email: 'ann@x' },
+      { name: 'Bob', email: undefined },
+    ]);
 
     const payload = teamsCard(title, text.replace('@Bob, ', ''), people, 'https://pr/7') as { type: string; attachments: { content: { type: string } }[] };
     // The card is the top-level body (workflows that post the whole body) and in attachments (webhook template).
@@ -171,7 +194,15 @@ describe('deploy helpers', () => {
   });
 
   it('tags the sign-off members on production only', () => {
-    const d = { env: 'prd', component: 'pi-hub', releaseTag: 'v1', signOff: [{ name: 'Po', email: 'po@x' }, { name: 'Ann', email: 'ann@x' }] } as Deployment;
+    const d = {
+      env: 'prd',
+      component: 'pi-hub',
+      releaseTag: 'v1',
+      signOff: [
+        { name: 'Po', email: 'po@x' },
+        { name: 'Ann', email: 'ann@x' },
+      ],
+    } as Deployment;
     const { text, people } = releaseMessage(d, [{ name: 'Ann', email: 'ann@x' }]);
     expect(text).toContain('Sign-off: @Po, @Ann');
     expect(text).toContain('Please review and approve the PR.');

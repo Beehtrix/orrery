@@ -51,7 +51,8 @@ describe('NuGet.Config import', () => {
   });
 });
 
-describe('run owners', () => {  it('treats runs of this process, dead processes and other containers as not driven elsewhere', () => {
+describe('run owners', () => {
+  it('treats runs of this process, dead processes and other containers as not driven elsewhere', () => {
     expect(ownedByOther(undefined)).toBe(false);
     expect(ownedByOther({ pid: process.pid, port: 1, host: os.hostname() })).toBe(false);
     expect(ownedByOther({ pid: 2 ** 22 + 7, port: 1, host: os.hostname() })).toBe(false);

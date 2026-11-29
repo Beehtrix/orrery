@@ -112,7 +112,12 @@ describe('changing the settings of a chat', () => {
     expect(run.pendingSettings).toBe('restart');
 
     // Then everything is kept
-    expect(JSON.parse(db.one<{ meta: string }>('SELECT meta FROM runs WHERE id = ?', 's1')!.meta)).toMatchObject({ model: 'm', effort: 'high', servers: ['ado', 'datadog'], environment: 'prd' });
+    expect(JSON.parse(db.one<{ meta: string }>('SELECT meta FROM runs WHERE id = ?', 's1')!.meta)).toMatchObject({
+      model: 'm',
+      effort: 'high',
+      servers: ['ado', 'datadog'],
+      environment: 'prd',
+    });
   });
 
   it('changes nothing when the values stay the same, and refuses other runs', () => {

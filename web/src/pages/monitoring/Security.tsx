@@ -111,7 +111,13 @@ function SeverityBadge({ level }: { level: Level }) {
   return <span className={cn('inline-flex rounded px-1.5 py-0.5 text-[11px] font-semibold uppercase', LEVEL_STYLES[level])}>{level}</span>;
 }
 
-const CHECK_VARIANT: Record<DependabotPr['checks'], BadgeVariant> = { passing: 'success', failing: 'destructive', pending: 'info', none: 'secondary', unknown: 'secondary' };
+const CHECK_VARIANT: Record<DependabotPr['checks'], BadgeVariant> = {
+  passing: 'success',
+  failing: 'destructive',
+  pending: 'info',
+  none: 'secondary',
+  unknown: 'secondary',
+};
 const MERGE_VARIANT: Record<DependabotPr['mergeable'], BadgeVariant> = { clean: 'success', conflicts: 'destructive', blocked: 'warning', unknown: 'secondary' };
 const UPDATE_VARIANT: Record<DependabotPr['updateType'], BadgeVariant> = { major: 'warning', minor: 'info', patch: 'secondary', unknown: 'outline' };
 
@@ -138,7 +144,12 @@ function ExternalLink({ href, children, className }: { href?: string; children: 
     return <span className={className}>{children}</span>;
   }
   return (
-    <a href={href} target="_blank" rel="noreferrer" className={cn('inline-flex items-center gap-1 text-foreground hover:text-primary hover:underline', className)}>
+    <a
+      href={href}
+      target="_blank"
+      rel="noreferrer"
+      className={cn('inline-flex items-center gap-1 text-foreground hover:text-primary hover:underline', className)}
+    >
       {children}
       <ExternalLinkIcon className="size-3 shrink-0 opacity-60" />
     </a>
@@ -148,11 +159,20 @@ function ExternalLink({ href, children, className }: { href?: string; children: 
 function DependabotTable({ prs }: { prs: DependabotPr[] }) {
   const [readyOnly, setReadyOnly] = useState(false);
   const shown = useMemo(
-    () => [...prs].filter((p) => !readyOnly || p.ready).sort((a, b) => Number(b.ready) - Number(a.ready) || Number(b.security) - Number(a.security) || (b.ageDays ?? 0) - (a.ageDays ?? 0)),
+    () =>
+      [...prs]
+        .filter((p) => !readyOnly || p.ready)
+        .sort((a, b) => Number(b.ready) - Number(a.ready) || Number(b.security) - Number(a.security) || (b.ageDays ?? 0) - (a.ageDays ?? 0)),
     [prs, readyOnly],
   );
   if (!prs.length) {
-    return <EmptyState icon={<CheckCircle2Icon />} title="No open Dependabot pull requests" description="Every dependency update of these repositories is merged or closed." />;
+    return (
+      <EmptyState
+        icon={<CheckCircle2Icon />}
+        title="No open Dependabot pull requests"
+        description="Every dependency update of these repositories is merged or closed."
+      />
+    );
   }
   return (
     <div className="flex flex-col gap-3">
@@ -193,7 +213,11 @@ function DependabotTable({ prs }: { prs: DependabotPr[] }) {
                 </TableCell>
                 <TableCell className="align-top">
                   <div className="flex flex-col gap-1">
-                    {p.package && <span className="max-w-56 truncate font-mono text-xs" title={p.package}>{p.package}</span>}
+                    {p.package && (
+                      <span className="max-w-56 truncate font-mono text-xs" title={p.package}>
+                        {p.package}
+                      </span>
+                    )}
                     {(p.fromVersion || p.toVersion) && (
                       <span className="font-mono text-xs text-muted-foreground">
                         {p.fromVersion ?? '?'} → {p.toVersion ?? '?'}
@@ -216,7 +240,9 @@ function DependabotTable({ prs }: { prs: DependabotPr[] }) {
                     <span className="text-xs text-muted-foreground">review: {p.review.replace('_', ' ')}</span>
                   </div>
                 </TableCell>
-                <TableCell className="whitespace-nowrap text-right align-top tabular-nums text-muted-foreground">{p.ageDays !== undefined ? `${p.ageDays} d` : ''}</TableCell>
+                <TableCell className="whitespace-nowrap text-right align-top tabular-nums text-muted-foreground">
+                  {p.ageDays !== undefined ? `${p.ageDays} d` : ''}
+                </TableCell>
                 <TableCell className="whitespace-nowrap align-top">
                   <Badge variant={state.variant}>{state.label}</Badge>
                 </TableCell>
@@ -233,7 +259,13 @@ function DependabotTable({ prs }: { prs: DependabotPr[] }) {
 function VulnerabilityProjects({ vulns }: { vulns: VulnerabilityProject[] }) {
   const [open, setOpen] = useState<string | undefined>(() => [...vulns].sort((a, b) => b.critical - a.critical || b.high - a.high)[0]?.project);
   if (!vulns.length) {
-    return <EmptyState icon={<ShieldCheckIcon />} title="No Snyk projects reported" description="The repositories are not imported in Snyk, or Snyk was not checked for this run." />;
+    return (
+      <EmptyState
+        icon={<ShieldCheckIcon />}
+        title="No Snyk projects reported"
+        description="The repositories are not imported in Snyk, or Snyk was not checked for this run."
+      />
+    );
   }
   const sorted = [...vulns].sort((a, b) => b.critical - a.critical || b.high - a.high || b.medium - a.medium);
   return (
@@ -253,7 +285,14 @@ function VulnerabilityProjects({ vulns }: { vulns: VulnerabilityProject[] }) {
               <div className="flex min-w-0 flex-1 flex-col">
                 <span className="truncate text-sm font-medium">{v.project}</span>
                 <span className="text-xs text-muted-foreground">
-                  {[v.target, v.service, v.lastTested ? `tested ${new Date(v.lastTested).toLocaleDateString()}` : undefined, `${v.issues.length} issue${v.issues.length === 1 ? '' : 's'} listed`].filter(Boolean).join(' · ')}
+                  {[
+                    v.target,
+                    v.service,
+                    v.lastTested ? `tested ${new Date(v.lastTested).toLocaleDateString()}` : undefined,
+                    `${v.issues.length} issue${v.issues.length === 1 ? '' : 's'} listed`,
+                  ]
+                    .filter(Boolean)
+                    .join(' · ')}
                 </span>
               </div>
               <SeverityCounts counts={{ critical: v.critical, high: v.high, medium: v.medium, low: v.low }} />
@@ -291,7 +330,15 @@ function VulnerabilityProjects({ vulns }: { vulns: VulnerabilityProject[] }) {
                           <TableCell className="max-w-[360px] whitespace-normal">
                             <ExternalLink href={i.url}>{i.title}</ExternalLink>
                             <div className="mt-0.5 font-mono text-[11px] text-muted-foreground">
-                              {[i.id, i.cve, i.cwe, i.score !== undefined ? `score ${i.score}` : undefined, i.cvss !== undefined ? `CVSS ${i.cvss}` : undefined, i.exploitMaturity, i.product]
+                              {[
+                                i.id,
+                                i.cve,
+                                i.cwe,
+                                i.score !== undefined ? `score ${i.score}` : undefined,
+                                i.cvss !== undefined ? `CVSS ${i.cvss}` : undefined,
+                                i.exploitMaturity,
+                                i.product,
+                              ]
                                 .filter(Boolean)
                                 .join(' · ')}
                             </div>
@@ -350,7 +397,13 @@ export function SecuritySection({
     <div className="flex flex-col gap-4">
       <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-4">
         <Kpi icon={<GitPullRequestIcon />} label="Dependabot PRs ready" value={ready} hint={`${prs.length} open`} tone={ready ? 'success' : 'muted'} />
-        <Kpi icon={<GitPullRequestIcon />} label="PRs needing attention" value={failing} hint="failing checks or conflicts" tone={failing ? 'danger' : 'muted'} />
+        <Kpi
+          icon={<GitPullRequestIcon />}
+          label="PRs needing attention"
+          value={failing}
+          hint="failing checks or conflicts"
+          tone={failing ? 'danger' : 'muted'}
+        />
         <Card className="gap-1 py-4">
           <CardContent className="flex flex-col gap-2 px-4">
             <span className="flex items-center gap-1.5 text-xs font-medium text-muted-foreground">
@@ -359,7 +412,13 @@ export function SecuritySection({
             <SeverityCounts counts={totals} size="lg" />
           </CardContent>
         </Card>
-        <Kpi icon={<ShieldAlertIcon />} label="Critical/high without a fix PR" value={uncovered} hint={`${vulns.length} Snyk project${vulns.length === 1 ? '' : 's'}`} tone={uncovered ? 'danger' : 'muted'} />
+        <Kpi
+          icon={<ShieldAlertIcon />}
+          label="Critical/high without a fix PR"
+          value={uncovered}
+          hint={`${vulns.length} Snyk project${vulns.length === 1 ? '' : 's'}`}
+          tone={uncovered ? 'danger' : 'muted'}
+        />
       </div>
       {report.securitySummary && (
         <Card>
@@ -424,7 +483,15 @@ function Kpi({ icon, label, value, hint, tone }: { icon: ReactNode; label: strin
         <span className="flex items-center gap-1.5 text-xs font-medium text-muted-foreground [&_svg]:size-3.5">
           {icon} {label}
         </span>
-        <span className={cn('text-2xl font-semibold tabular-nums', tone === 'success' && 'text-emerald-600 dark:text-emerald-400', tone === 'danger' && 'text-rose-600 dark:text-rose-400')}>{value}</span>
+        <span
+          className={cn(
+            'text-2xl font-semibold tabular-nums',
+            tone === 'success' && 'text-emerald-600 dark:text-emerald-400',
+            tone === 'danger' && 'text-rose-600 dark:text-rose-400',
+          )}
+        >
+          {value}
+        </span>
         {hint && <span className="text-xs text-muted-foreground">{hint}</span>}
       </CardContent>
     </Card>

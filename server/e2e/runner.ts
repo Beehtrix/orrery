@@ -5,11 +5,38 @@ import { bus, notify } from '../events.js';
 import { rabbitmq } from '../rabbitmq/service.js';
 import { errorMessage } from '../util.js';
 import { BrowserSession, type LiveFrame, type LiveInput, type SignInCheck } from './browser.js';
-import { type StepOutcome, runCommand, runHttp, runMcp, runRabbitExpect, runRabbitPublish, runSet, sleep, type TapWatch, watchQueue, withTimeout } from './steps.js';
+import {
+  type StepOutcome,
+  runCommand,
+  runHttp,
+  runMcp,
+  runRabbitExpect,
+  runRabbitPublish,
+  runSet,
+  sleep,
+  type TapWatch,
+  watchQueue,
+  withTimeout,
+} from './steps.js';
 import { writePageSnapshot } from './snapshot.js';
 import { E2eError, ensureRunDir, environmentValues, getRun, getTest, loadSignIn, newId, pruneRuns, saveRun, saveSignIn, closeInterrupted } from './store.js';
 import { clipDeep, coerce, evaluate, extractValue, maskSecrets, render } from './template.js';
-import type { Artifact, BrowserConfig, CommandConfig, E2eRun, HttpConfig, ManualConfig, McpConfig, RabbitExpectConfig, RabbitPublishConfig, SetConfig, Step, StepResult, WaitConfig, WorkItemRef } from './types.js';
+import type {
+  Artifact,
+  BrowserConfig,
+  CommandConfig,
+  E2eRun,
+  HttpConfig,
+  ManualConfig,
+  McpConfig,
+  RabbitExpectConfig,
+  RabbitPublishConfig,
+  SetConfig,
+  Step,
+  StepResult,
+  WaitConfig,
+  WorkItemRef,
+} from './types.js';
 
 export interface StartOptions {
   envId: string;
@@ -138,7 +165,15 @@ class E2eRunner {
       inputs,
       test,
       steps: plan.map((s, i) => {
-        const excluded = s.disabled ? 'Disabled in the test' : only?.length ? (!only.includes(s.id) ? 'Not part of this run' : undefined) : i < fromIndex ? 'Before the start step of this run' : undefined;
+        const excluded = s.disabled
+          ? 'Disabled in the test'
+          : only?.length
+            ? !only.includes(s.id)
+              ? 'Not part of this run'
+              : undefined
+            : i < fromIndex
+              ? 'Before the start step of this run'
+              : undefined;
 
         return {
           stepId: s.id,
@@ -542,7 +577,11 @@ class E2eRunner {
     result.attempts = 1;
     let check: SignInCheck;
     try {
-      check = { startUrl: render(c.url, vars).trim(), doneUrl: c.doneUrl ? render(c.doneUrl, vars) : undefined, doneSelector: c.doneSelector ? render(c.doneSelector, vars) : undefined };
+      check = {
+        startUrl: render(c.url, vars).trim(),
+        doneUrl: c.doneUrl ? render(c.doneUrl, vars) : undefined,
+        doneSelector: c.doneSelector ? render(c.doneSelector, vars) : undefined,
+      };
       new URL(check.startUrl);
     } catch (e) {
       result.error = e instanceof TypeError ? 'The sign-in step needs the absolute URL of a page that requires the sign-in' : errorMessage(e);
@@ -559,7 +598,7 @@ class E2eRunner {
     }
     // Redirects to the identity provider (or back, with a saved sign-in) take a moment.
     let signedIn = false;
-    for (const until = Date.now() + SIGN_IN_SETTLE_MS; Date.now() < until && !signedIn; ) {
+    for (const until = Date.now() + SIGN_IN_SETTLE_MS; Date.now() < until && !signedIn;) {
       await sleep(500, a.abort.signal).catch(() => undefined);
       signedIn = await browser.signedIn(check);
     }
@@ -600,7 +639,13 @@ class E2eRunner {
   }
 
   /** Pauses the run until the person signs in in the live browser (or decides), up to the step timeout or 10 minutes. */
-  private async waitForSignIn(a: Active, step: Step, result: StepResult, check: SignInCheck, browser: BrowserSession): Promise<{ signedIn: boolean; reason: string }> {
+  private async waitForSignIn(
+    a: Active,
+    step: Step,
+    result: StepResult,
+    check: SignInCheck,
+    browser: BrowserSession,
+  ): Promise<{ signedIn: boolean; reason: string }> {
     const { run } = a;
     const waitSec = step.timeoutSec && step.type === 'browser' && (step.config as BrowserConfig).action === 'login' ? step.timeoutSec : SIGN_IN_WAIT_SEC;
     result.status = 'waiting';
@@ -650,7 +695,15 @@ class E2eRunner {
    * "Open page" that lands on a sign-in page (the app redirected to its identity provider): the run pauses for the person
    * to sign in, then goes on from the page that was asked for.
    */
-  private async signInAfterRedirect(a: Active, step: Step, result: StepResult, requested: string, browser: BrowserSession, outcome: StepOutcome, secure: <T>(v: T) => T): Promise<StepOutcome> {
+  private async signInAfterRedirect(
+    a: Active,
+    step: Step,
+    result: StepResult,
+    requested: string,
+    browser: BrowserSession,
+    outcome: StepOutcome,
+    secure: <T>(v: T) => T,
+  ): Promise<StepOutcome> {
     if (!(await browser.landedOnSignIn(requested))) {
       return outcome;
     }
@@ -675,7 +728,13 @@ class E2eRunner {
     return { ...outcome, output: { ...page, durationMs: (outcome.output as { durationMs?: number }).durationMs, signedIn: true } };
   }
 
-  private async manualStep(a: Active, step: Step, result: StepResult, vars: Record<string, unknown>, addImage: (img: { mimeType: string; data: string }, i: number) => void): Promise<void> {
+  private async manualStep(
+    a: Active,
+    step: Step,
+    result: StepResult,
+    vars: Record<string, unknown>,
+    addImage: (img: { mimeType: string; data: string }, i: number) => void,
+  ): Promise<void> {
     const { run } = a;
     result.status = 'waiting';
     run.status = 'waiting';
@@ -689,7 +748,13 @@ class E2eRunner {
     const { secretValues } = environmentValues(run.env.id);
     result.manual = { instructions: maskSecrets(shown, secretValues) };
     this.save(run);
-    notify({ kind: 'e2e', title: `${run.testName} needs you`, body: `Manual check: ${step.title}`, link: `/e2e/runs/${run.id}`, tag: `e2e-${run.id}-${step.id}` });
+    notify({
+      kind: 'e2e',
+      title: `${run.testName} needs you`,
+      body: `Manual check: ${step.title}`,
+      link: `/e2e/runs/${run.id}`,
+      tag: `e2e-${run.id}-${step.id}`,
+    });
     try {
       const decision = await new Promise<ManualDecision>((resolve, reject) => {
         a.manual = { stepId: step.id, resolve };

@@ -150,5 +150,4 @@ export class AzureDevOpsTracker implements Tracker {
   me(): Promise<TeamMember | undefined> {
     return this.rest.me();
   }
-
 }

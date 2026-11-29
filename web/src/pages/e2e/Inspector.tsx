@@ -5,7 +5,14 @@ import { Alert, AlertDescription } from '@/components/ui/alert';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
-import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuLabel, DropdownMenuSeparator, DropdownMenuTrigger } from '@/components/ui/dropdown-menu';
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuLabel,
+  DropdownMenuSeparator,
+  DropdownMenuTrigger,
+} from '@/components/ui/dropdown-menu';
 import { Input } from '@/components/ui/input';
 import { NativeSelect } from '@/components/ui/native-select';
 import { Switch } from '@/components/ui/switch';
@@ -69,7 +76,9 @@ function VarMenu({ onPick }: { onPick: (name: string) => void }) {
       </DropdownMenuTrigger>
       <DropdownMenuContent align="end" className="max-h-80 w-72">
         <DropdownMenuLabel>Variables</DropdownMenuLabel>
-        {vars.length === 0 && <div className="px-2 pb-1 text-xs text-muted-foreground">None yet. Add environment variables, test inputs, or extract values in earlier steps.</div>}
+        {vars.length === 0 && (
+          <div className="px-2 pb-1 text-xs text-muted-foreground">None yet. Add environment variables, test inputs, or extract values in earlier steps.</div>
+        )}
         {vars.map((v) => (
           <DropdownMenuItem key={v.name} onSelect={() => onPick(v.name)}>
             <span className="font-mono text-xs">{v.name}</span>
@@ -89,7 +98,13 @@ function VarMenu({ onPick }: { onPick: (name: string) => void }) {
 }
 
 /** Input that takes `{{variables}}`, with a menu that inserts one at the cursor. */
-export function VarInput({ value, onChange, className, mono, ...rest }: { value: string; onChange: (v: string) => void; className?: string; mono?: boolean } & Omit<React.ComponentProps<'input'>, 'value' | 'onChange'>) {
+export function VarInput({
+  value,
+  onChange,
+  className,
+  mono,
+  ...rest
+}: { value: string; onChange: (v: string) => void; className?: string; mono?: boolean } & Omit<React.ComponentProps<'input'>, 'value' | 'onChange'>) {
   const ref = useRef<HTMLInputElement>(null);
 
   return (
@@ -100,12 +115,32 @@ export function VarInput({ value, onChange, className, mono, ...rest }: { value:
   );
 }
 
-export function VarTextarea({ value, onChange, rows = 6, placeholder, mono = true }: { value: string; onChange: (v: string) => void; rows?: number; placeholder?: string; mono?: boolean }) {
+export function VarTextarea({
+  value,
+  onChange,
+  rows = 6,
+  placeholder,
+  mono = true,
+}: {
+  value: string;
+  onChange: (v: string) => void;
+  rows?: number;
+  placeholder?: string;
+  mono?: boolean;
+}) {
   const ref = useRef<HTMLTextAreaElement>(null);
 
   return (
     <div className="relative">
-      <Textarea ref={ref} rows={rows} value={value} placeholder={placeholder} spellCheck={false} onChange={(e) => onChange(e.target.value)} className={cn('pr-9 [field-sizing:fixed]', mono && 'font-mono text-xs')} />
+      <Textarea
+        ref={ref}
+        rows={rows}
+        value={value}
+        placeholder={placeholder}
+        spellCheck={false}
+        onChange={(e) => onChange(e.target.value)}
+        className={cn('pr-9 [field-sizing:fixed]', mono && 'font-mono text-xs')}
+      />
       <div className="absolute top-1 right-1">
         <VarMenu onPick={(n) => onChange(insertAt(ref.current, value, `{{${n}}}`))} />
       </div>
@@ -113,14 +148,33 @@ export function VarTextarea({ value, onChange, rows = 6, placeholder, mono = tru
   );
 }
 
-export function KeyValueEditor({ rows, onChange, keyPlaceholder = 'Name', valuePlaceholder = 'Value', toggles = true }: { rows: KeyValue[]; onChange: (rows: KeyValue[]) => void; keyPlaceholder?: string; valuePlaceholder?: string; toggles?: boolean }) {
+export function KeyValueEditor({
+  rows,
+  onChange,
+  keyPlaceholder = 'Name',
+  valuePlaceholder = 'Value',
+  toggles = true,
+}: {
+  rows: KeyValue[];
+  onChange: (rows: KeyValue[]) => void;
+  keyPlaceholder?: string;
+  valuePlaceholder?: string;
+  toggles?: boolean;
+}) {
   const set = (i: number, patch: Partial<KeyValue>): void => onChange(rows.map((r, j) => (j === i ? { ...r, ...patch } : r)));
 
   return (
     <div className="flex flex-col gap-1.5">
       {rows.map((r, i) => (
         <div key={i} className="flex items-center gap-1.5">
-          {toggles && <Switch checked={r.enabled !== false} onCheckedChange={(on) => set(i, { enabled: on })} aria-label="Enabled" title={r.enabled === false ? 'Disabled' : 'Enabled'} />}
+          {toggles && (
+            <Switch
+              checked={r.enabled !== false}
+              onCheckedChange={(on) => set(i, { enabled: on })}
+              aria-label="Enabled"
+              title={r.enabled === false ? 'Disabled' : 'Enabled'}
+            />
+          )}
           <Input value={r.key} placeholder={keyPlaceholder} onChange={(e) => set(i, { key: e.target.value })} className="h-8 w-[38%] font-mono text-xs" />
           <VarInput value={r.value} placeholder={valuePlaceholder} onChange={(v) => set(i, { value: v })} className="flex-1" mono />
           <Button variant="ghost" size="icon-sm" className="size-7 shrink-0" aria-label="Remove" onClick={() => onChange(rows.filter((_, j) => j !== i))}>
@@ -137,16 +191,28 @@ export function KeyValueEditor({ rows, onChange, keyPlaceholder = 'Name', valueP
 
 // ---------- checks ----------
 
-function AssertionRows({ rows, onChange, fields, emptyText }: { rows: Assertion[]; onChange: (rows: Assertion[]) => void; fields: string[]; emptyText: string }) {
+function AssertionRows({
+  rows,
+  onChange,
+  fields,
+  emptyText,
+}: {
+  rows: Assertion[];
+  onChange: (rows: Assertion[]) => void;
+  fields: string[];
+  emptyText: string;
+}) {
   const listId = useRef(`paths-${newId()}`).current;
   const set = (i: number, patch: Partial<Assertion>): void => onChange(rows.map((r, j) => (j === i ? { ...r, ...patch } : r)));
 
   return (
     <div className="flex flex-col gap-2">
       <datalist id={listId}>
-        {fields.filter((f) => !f.includes('<')).map((f) => (
-          <option key={f} value={f} />
-        ))}
+        {fields
+          .filter((f) => !f.includes('<'))
+          .map((f) => (
+            <option key={f} value={f} />
+          ))}
       </datalist>
       {rows.length === 0 && <div className="text-xs text-muted-foreground">{emptyText}</div>}
       {rows.map((a, i) => {
@@ -155,7 +221,14 @@ function AssertionRows({ rows, onChange, fields, emptyText }: { rows: Assertion[
         return (
           <div key={a.id} className="flex flex-col gap-1.5 rounded-md border p-2">
             <div className="flex items-center gap-1.5">
-              <Input value={a.path} list={listId} placeholder="Path, e.g. body.id" onChange={(e) => set(i, { path: e.target.value })} className="h-8 flex-1 font-mono text-xs" aria-label="Path" />
+              <Input
+                value={a.path}
+                list={listId}
+                placeholder="Path, e.g. body.id"
+                onChange={(e) => set(i, { path: e.target.value })}
+                className="h-8 flex-1 font-mono text-xs"
+                aria-label="Path"
+              />
               <NativeSelect size="sm" value={a.op} onChange={(e) => set(i, { op: e.target.value as Assertion['op'] })} className="w-36" aria-label="Operator">
                 {OPS.map((o) => (
                   <option key={o.op} value={o.op}>
@@ -163,12 +236,30 @@ function AssertionRows({ rows, onChange, fields, emptyText }: { rows: Assertion[
                   </option>
                 ))}
               </NativeSelect>
-              <Button variant="ghost" size="icon-sm" className="size-7 shrink-0" aria-label="Remove the check" onClick={() => onChange(rows.filter((_, j) => j !== i))}>
+              <Button
+                variant="ghost"
+                size="icon-sm"
+                className="size-7 shrink-0"
+                aria-label="Remove the check"
+                onClick={() => onChange(rows.filter((_, j) => j !== i))}
+              >
                 <Trash2Icon className="size-3.5" />
               </Button>
             </div>
-            {needsValue && <VarInput value={a.expected ?? ''} placeholder="Expected value (text, number, JSON or {{variable}})" onChange={(v) => set(i, { expected: v })} mono />}
-            <Input value={a.label ?? ''} placeholder="Description in the report (optional)" onChange={(e) => set(i, { label: e.target.value || undefined })} className="h-7 text-xs" />
+            {needsValue && (
+              <VarInput
+                value={a.expected ?? ''}
+                placeholder="Expected value (text, number, JSON or {{variable}})"
+                onChange={(v) => set(i, { expected: v })}
+                mono
+              />
+            )}
+            <Input
+              value={a.label ?? ''}
+              placeholder="Description in the report (optional)"
+              onChange={(e) => set(i, { label: e.target.value || undefined })}
+              className="h-7 text-xs"
+            />
           </div>
         );
       })}
@@ -183,17 +274,40 @@ function ExtractRows({ rows, onChange, fields }: { rows: Extraction[]; onChange:
   return (
     <div className="flex flex-col gap-2">
       <datalist id={listId}>
-        {fields.filter((f) => !f.includes('<')).map((f) => (
-          <option key={f} value={f} />
-        ))}
+        {fields
+          .filter((f) => !f.includes('<'))
+          .map((f) => (
+            <option key={f} value={f} />
+          ))}
       </datalist>
-      {rows.length === 0 && <div className="text-xs text-muted-foreground">Save values of the output (an id, a token, a URL) as variables for the next steps.</div>}
+      {rows.length === 0 && (
+        <div className="text-xs text-muted-foreground">Save values of the output (an id, a token, a URL) as variables for the next steps.</div>
+      )}
       {rows.map((x, i) => (
         <div key={x.id} className="flex items-center gap-1.5">
-          <Input value={x.name} placeholder="Variable" onChange={(e) => set(i, { name: e.target.value.replace(/[^\w-]/g, '') })} className="h-8 w-[30%] font-mono text-xs text-pink-500" aria-label="Variable name" />
+          <Input
+            value={x.name}
+            placeholder="Variable"
+            onChange={(e) => set(i, { name: e.target.value.replace(/[^\w-]/g, '') })}
+            className="h-8 w-[30%] font-mono text-xs text-pink-500"
+            aria-label="Variable name"
+          />
           <span className="text-xs text-muted-foreground">=</span>
-          <Input value={x.path} list={listId} placeholder="Path, e.g. body.id" onChange={(e) => set(i, { path: e.target.value })} className="h-8 flex-1 font-mono text-xs" aria-label="Path" />
-          <Input value={x.regex ?? ''} placeholder="Regex (optional)" onChange={(e) => set(i, { regex: e.target.value || undefined })} className="h-8 w-[24%] font-mono text-xs" aria-label="Regex" />
+          <Input
+            value={x.path}
+            list={listId}
+            placeholder="Path, e.g. body.id"
+            onChange={(e) => set(i, { path: e.target.value })}
+            className="h-8 flex-1 font-mono text-xs"
+            aria-label="Path"
+          />
+          <Input
+            value={x.regex ?? ''}
+            placeholder="Regex (optional)"
+            onChange={(e) => set(i, { regex: e.target.value || undefined })}
+            className="h-8 w-[24%] font-mono text-xs"
+            aria-label="Regex"
+          />
           <Button variant="ghost" size="icon-sm" className="size-7 shrink-0" aria-label="Remove" onClick={() => onChange(rows.filter((_, j) => j !== i))}>
             <XIcon className="size-3.5" />
           </Button>
@@ -248,9 +362,18 @@ function CurlImport({ onImport }: { onImport: (c: HttpConfig) => void }) {
         <DialogContent>
           <DialogHeader>
             <DialogTitle>Import a cURL command</DialogTitle>
-            <DialogDescription>Paste a command, e.g. from the browser DevTools (Copy as cURL) or API docs. It replaces the request of this step.</DialogDescription>
+            <DialogDescription>
+              Paste a command, e.g. from the browser DevTools (Copy as cURL) or API docs. It replaces the request of this step.
+            </DialogDescription>
           </DialogHeader>
-          <Textarea autoFocus rows={10} className="font-mono text-xs [field-sizing:fixed]" value={text} onChange={(e) => setText(e.target.value)} placeholder="curl 'https://...' -H 'accept: application/json'" />
+          <Textarea
+            autoFocus
+            rows={10}
+            className="font-mono text-xs [field-sizing:fixed]"
+            value={text}
+            onChange={(e) => setText(e.target.value)}
+            placeholder="curl 'https://...' -H 'accept: application/json'"
+          />
           {error && <div className="text-xs text-destructive">{error}</div>}
           <DialogFooter>
             <Button variant="outline" onClick={() => setOpen(false)}>
@@ -295,7 +418,13 @@ function HttpForm({ c, set }: { c: HttpConfig; set: (c: HttpConfig) => void }) {
         <div className="flex gap-1">
           {(['params', 'headers', 'auth', 'body'] as const).map((s) => (
             <Button key={s} variant={section === s ? 'secondary' : 'ghost'} size="xs" onClick={() => setSection(s)}>
-              {s === 'params' ? `Query${count(c.query)}` : s === 'headers' ? `Headers${count(c.headers)}` : s === 'auth' ? `Auth${c.auth.type !== 'none' ? ' •' : ''}` : `Body${c.body.mode !== 'none' ? ' •' : ''}`}
+              {s === 'params'
+                ? `Query${count(c.query)}`
+                : s === 'headers'
+                  ? `Headers${count(c.headers)}`
+                  : s === 'auth'
+                    ? `Auth${c.auth.type !== 'none' ? ' •' : ''}`
+                    : `Body${c.body.mode !== 'none' ? ' •' : ''}`}
             </Button>
           ))}
         </div>
@@ -305,12 +434,24 @@ function HttpForm({ c, set }: { c: HttpConfig; set: (c: HttpConfig) => void }) {
       {section === 'headers' && <KeyValueEditor rows={c.headers} onChange={(headers) => set({ ...c, headers })} keyPlaceholder="Header" />}
       {section === 'auth' && (
         <div className="flex flex-col gap-2">
-          <NativeSelect size="sm" value={c.auth.type} onChange={(e) => set({ ...c, auth: { ...c.auth, type: e.target.value as HttpConfig['auth']['type'] } })} aria-label="Authentication">
+          <NativeSelect
+            size="sm"
+            value={c.auth.type}
+            onChange={(e) => set({ ...c, auth: { ...c.auth, type: e.target.value as HttpConfig['auth']['type'] } })}
+            aria-label="Authentication"
+          >
             <option value="none">No authentication</option>
             <option value="bearer">Bearer token</option>
             <option value="basic">Basic (user and password)</option>
           </NativeSelect>
-          {c.auth.type === 'bearer' && <VarInput value={c.auth.token ?? ''} onChange={(token) => set({ ...c, auth: { ...c.auth, token } })} placeholder="{{token}} (keep tokens in a secret environment variable)" mono />}
+          {c.auth.type === 'bearer' && (
+            <VarInput
+              value={c.auth.token ?? ''}
+              onChange={(token) => set({ ...c, auth: { ...c.auth, token } })}
+              placeholder="{{token}} (keep tokens in a secret environment variable)"
+              mono
+            />
+          )}
           {c.auth.type === 'basic' && (
             <>
               <VarInput value={c.auth.username ?? ''} onChange={(username) => set({ ...c, auth: { ...c.auth, username } })} placeholder="User" mono />
@@ -321,7 +462,12 @@ function HttpForm({ c, set }: { c: HttpConfig; set: (c: HttpConfig) => void }) {
       )}
       {section === 'body' && (
         <div className="flex flex-col gap-2">
-          <NativeSelect size="sm" value={c.body.mode} onChange={(e) => set({ ...c, body: { ...c.body, mode: e.target.value as HttpConfig['body']['mode'] } })} aria-label="Body type">
+          <NativeSelect
+            size="sm"
+            value={c.body.mode}
+            onChange={(e) => set({ ...c, body: { ...c.body, mode: e.target.value as HttpConfig['body']['mode'] } })}
+            aria-label="Body type"
+          >
             <option value="none">No body</option>
             <option value="json">JSON</option>
             <option value="text">Text / XML</option>
@@ -329,7 +475,12 @@ function HttpForm({ c, set }: { c: HttpConfig; set: (c: HttpConfig) => void }) {
           </NativeSelect>
           {c.body.mode !== 'none' && (
             <>
-              <VarTextarea rows={10} value={c.body.text} onChange={(text) => set({ ...c, body: { ...c.body, text } })} placeholder={c.body.mode === 'json' ? '{\n  "name": "{{customer}}"\n}' : ''} />
+              <VarTextarea
+                rows={10}
+                value={c.body.text}
+                onChange={(text) => set({ ...c, body: { ...c.body, text } })}
+                placeholder={c.body.mode === 'json' ? '{\n  "name": "{{customer}}"\n}' : ''}
+              />
               {c.body.mode === 'json' && (
                 <Button
                   variant="ghost"
@@ -377,11 +528,19 @@ function BrowserForm({ c, set, onPickClick }: { c: BrowserConfig; set: (c: Brows
           <Field label="Page that needs the sign-in">
             <VarInput value={c.url ?? ''} onChange={(url) => set({ ...c, url })} placeholder="{{baseUrl}}/" mono />
           </Field>
-          <Field label="Signed in when the URL matches (optional)" hint="Glob like **/dashboard** or /regex/. Leave empty: signed in once back on this site, off any sign-in page, with no password field.">
+          <Field
+            label="Signed in when the URL matches (optional)"
+            hint="Glob like **/dashboard** or /regex/. Leave empty: signed in once back on this site, off any sign-in page, with no password field."
+          >
             <VarInput value={c.doneUrl ?? ''} onChange={(doneUrl) => set({ ...c, doneUrl: doneUrl || undefined })} placeholder="**/dashboard**" mono />
           </Field>
           <Field label="Or when this element shows (optional)">
-            <VarInput value={c.doneSelector ?? ''} onChange={(doneSelector) => set({ ...c, doneSelector: doneSelector || undefined })} placeholder="role=button[name=&quot;Sign out&quot;]" mono />
+            <VarInput
+              value={c.doneSelector ?? ''}
+              onChange={(doneSelector) => set({ ...c, doneSelector: doneSelector || undefined })}
+              placeholder='role=button[name="Sign out"]'
+              mono
+            />
           </Field>
           <label className="flex items-start gap-2 text-sm">
             <Switch checked={c.keepSession !== false} onCheckedChange={(on) => set({ ...c, keepSession: on ? undefined : false })} className="mt-0.5" />
@@ -392,13 +551,19 @@ function BrowserForm({ c, set, onPickClick }: { c: BrowserConfig; set: (c: Brows
           </label>
           <div className="flex items-start gap-2 rounded-md bg-sky-500/10 p-2 text-xs text-sky-800 dark:text-sky-200">
             <InfoIcon className="mt-0.5 size-3.5 shrink-0" />
-            The run opens the page. If it is not signed in, the run pauses and the report shows the live browser: click and type in it to sign in (SSO, MFA...). The run goes on by itself once you are signed in (or click I am signed in). Waits up to 10 minutes, or the step timeout.
+            The run opens the page. If it is not signed in, the run pauses and the report shows the live browser: click and type in it to sign in (SSO, MFA...).
+            The run goes on by itself once you are signed in (or click I am signed in). Waits up to 10 minutes, or the step timeout.
           </div>
         </>
       )}
       {(c.action === 'navigate' || c.action === 'waitUrl') && (
         <Field label={c.action === 'navigate' ? 'URL' : 'URL (glob like **/orders/** or /regex/)'}>
-          <VarInput value={c.url ?? ''} onChange={(url) => set({ ...c, url })} placeholder={c.action === 'navigate' ? '{{baseUrl}}/orders' : '**/orders/**'} mono />
+          <VarInput
+            value={c.url ?? ''}
+            onChange={(url) => set({ ...c, url })}
+            placeholder={c.action === 'navigate' ? '{{baseUrl}}/orders' : '**/orders/**'}
+            mono
+          />
         </Field>
       )}
       {c.action === 'navigate' && (
@@ -406,13 +571,19 @@ function BrowserForm({ c, set, onPickClick }: { c: BrowserConfig; set: (c: Brows
           <Switch checked={c.signIn !== 'off'} onCheckedChange={(on) => set({ ...c, signIn: on ? undefined : 'off' })} className="mt-0.5" />
           <span>
             Pause for me to sign in when the page sends me to a sign-in page
-            <span className="block text-xs text-muted-foreground">The run shows its browser live; once you are signed in it goes on from this page. The sign-in is kept for the next runs on the environment.</span>
+            <span className="block text-xs text-muted-foreground">
+              The run shows its browser live; once you are signed in it goes on from this page. The sign-in is kept for the next runs on the environment.
+            </span>
           </span>
         </label>
       )}
       {(c.action === 'navigate' || (c.action === 'wait' && !c.selector)) && (
         <Field label="Wait until">
-          <NativeSelect size="sm" value={c.waitUntil ?? (c.action === 'navigate' ? 'load' : 'networkidle')} onChange={(e) => set({ ...c, waitUntil: e.target.value as BrowserConfig['waitUntil'] })}>
+          <NativeSelect
+            size="sm"
+            value={c.waitUntil ?? (c.action === 'navigate' ? 'load' : 'networkidle')}
+            onChange={(e) => set({ ...c, waitUntil: e.target.value as BrowserConfig['waitUntil'] })}
+          >
             <option value="load">Page loaded</option>
             <option value="domcontentloaded">DOM ready</option>
             <option value="networkidle">Network idle (SPAs)</option>
@@ -426,18 +597,32 @@ function BrowserForm({ c, set, onPickClick }: { c: BrowserConfig; set: (c: Brows
           hint={
             c.action === 'read' ? (
               <>
-                Leave empty to check all the text of the page (<code>text</code> contains ...). Otherwise pick the element, or write CSS (<code>#save</code>), <code>text=Save</code>, <code>role=button[name="Save"]</code> or XPath.
+                Leave empty to check all the text of the page (<code>text</code> contains ...). Otherwise pick the element, or write CSS (<code>#save</code>),{' '}
+                <code>text=Save</code>, <code>role=button[name="Save"]</code> or XPath.
               </>
             ) : (
               <>
-                Pick it from the page, or write CSS (<code>#save</code>), text (<code>text=Save</code>), role (<code>role=button[name="Save"]</code>), test id (<code>[data-testid=save]</code>) or XPath.
+                Pick it from the page, or write CSS (<code>#save</code>), text (<code>text=Save</code>), role (<code>role=button[name="Save"]</code>), test id (
+                <code>[data-testid=save]</code>) or XPath.
               </>
             )
           }
         >
           <div className="flex items-center gap-1.5">
-            <VarInput value={c.selector ?? ''} onChange={(selector) => set({ ...c, selector })} placeholder="role=button[name=&quot;Save&quot;]" className="flex-1" mono />
-            <Button variant="outline" size="xs" className="shrink-0" onClick={onPickClick} title="Search the elements of the page the earlier steps ended on and pick one">
+            <VarInput
+              value={c.selector ?? ''}
+              onChange={(selector) => set({ ...c, selector })}
+              placeholder='role=button[name="Save"]'
+              className="flex-1"
+              mono
+            />
+            <Button
+              variant="outline"
+              size="xs"
+              className="shrink-0"
+              onClick={onPickClick}
+              title="Search the elements of the page the earlier steps ended on and pick one"
+            >
               <CrosshairIcon /> Pick from the page
             </Button>
           </div>
@@ -470,7 +655,12 @@ function BrowserForm({ c, set, onPickClick }: { c: BrowserConfig; set: (c: Brows
       )}
       {c.action === 'evaluate' && (
         <Field label="Script (runs in the page; return a value to assert on it as result)">
-          <VarTextarea rows={8} value={c.script ?? ''} onChange={(script) => set({ ...c, script })} placeholder="return document.querySelectorAll('tr.order').length;" />
+          <VarTextarea
+            rows={8}
+            value={c.script ?? ''}
+            onChange={(script) => set({ ...c, script })}
+            placeholder="return document.querySelectorAll('tr.order').length;"
+          />
         </Field>
       )}
       <div className="flex items-start gap-2 rounded-md bg-muted/50 p-2 text-xs text-muted-foreground">
@@ -495,7 +685,13 @@ function McpForm({ c, set, meta }: { c: McpConfig; set: (c: McpConfig) => void; 
   const props = Object.entries(tool?.inputSchema?.properties ?? {});
   const template = (): string =>
     JSON.stringify(
-      Object.fromEntries(props.map(([k, p]) => [k, p.default ?? (p.type === 'number' || p.type === 'integer' ? 0 : p.type === 'boolean' ? false : p.type === 'array' ? [] : p.type === 'object' ? {} : '')])),
+      Object.fromEntries(
+        props.map(([k, p]) => [
+          k,
+          p.default ??
+            (p.type === 'number' || p.type === 'integer' ? 0 : p.type === 'boolean' ? false : p.type === 'array' ? [] : p.type === 'object' ? {} : ''),
+        ]),
+      ),
       null,
       2,
     );
@@ -535,7 +731,9 @@ function McpForm({ c, set, meta }: { c: McpConfig; set: (c: McpConfig) => void; 
           {tools.error && <span className="text-xs text-destructive">{tools.error}</span>}
         </Field>
       )}
-      {tool?.description && <div className="max-h-28 overflow-auto rounded-md bg-muted/50 p-2 text-xs whitespace-pre-wrap text-muted-foreground">{tool.description}</div>}
+      {tool?.description && (
+        <div className="max-h-28 overflow-auto rounded-md bg-muted/50 p-2 text-xs whitespace-pre-wrap text-muted-foreground">{tool.description}</div>
+      )}
       <Field label="Arguments (JSON)">
         <VarTextarea rows={8} value={c.args} onChange={(args) => set({ ...c, args })} />
         {argsError && <span className="text-xs text-amber-600 dark:text-amber-400">Not valid JSON yet: {argsError}</span>}
@@ -568,7 +766,10 @@ function McpForm({ c, set, meta }: { c: McpConfig; set: (c: McpConfig) => void; 
 
 function RabbitConnection({ value, onChange, meta }: { value: string; onChange: (id: string) => void; meta?: E2eMeta }) {
   return (
-    <Field label="Connection" hint={meta?.rabbitConnections.length ? 'Started automatically when the step runs.' : 'Add a connection on the RabbitMQ page first.'}>
+    <Field
+      label="Connection"
+      hint={meta?.rabbitConnections.length ? 'Started automatically when the step runs.' : 'Add a connection on the RabbitMQ page first.'}
+    >
       <NativeSelect size="sm" value={value} onChange={(e) => onChange(e.target.value)}>
         <option value="">Choose a RabbitMQ connection</option>
         {meta?.rabbitConnections.map((r) => (
@@ -623,7 +824,8 @@ function RabbitExpectForm({ c, set, meta }: { c: RabbitExpectConfig; set: (c: Ra
       </div>
       <div className="flex items-start gap-2 rounded-md bg-muted/50 p-2 text-xs text-muted-foreground">
         <InfoIcon className="mt-0.5 size-3.5 shrink-0" />
-        The queue is watched from the start of the run (without consuming its messages), so a message caused by an earlier step is found. The step waits up to its timeout (Options).
+        The queue is watched from the start of the run (without consuming its messages), so a message caused by an earlier step is found. The step waits up to
+        its timeout (Options).
       </div>
       <Field label="The message must match">
         <AssertionRows
@@ -632,7 +834,12 @@ function RabbitExpectForm({ c, set, meta }: { c: RabbitExpectConfig; set: (c: Ra
           fields={['body', 'body.<field>', 'headers.<name>', 'routingKey', 'exchange']}
           emptyText="No conditions: the first new message on the queue matches."
         />
-        <Button variant="ghost" size="xs" className="w-fit" onClick={() => set({ ...c, where: [...c.where, { id: newId(), path: 'body.', op: 'eq', expected: '' }] })}>
+        <Button
+          variant="ghost"
+          size="xs"
+          className="w-fit"
+          onClick={() => set({ ...c, where: [...c.where, { id: newId(), path: 'body.', op: 'eq', expected: '' }] })}
+        >
           <PlusIcon /> Add condition
         </Button>
       </Field>
@@ -656,7 +863,10 @@ function ConfigForm({ step, set, meta, onPickClick }: { step: Step; set: (config
     case 'command':
       return (
         <div className="flex flex-col gap-3">
-          <Field label="Command" hint={`Runs with ${navigator.platform.startsWith('Win') ? 'PowerShell (or bash in the container)' : 'bash'} where Orrery runs. Output: exitCode, stdout, stderr, json.`}>
+          <Field
+            label="Command"
+            hint={`Runs with ${navigator.platform.startsWith('Win') ? 'PowerShell (or bash in the container)' : 'bash'} where Orrery runs. Output: exitCode, stdout, stderr, json.`}
+          >
             <VarTextarea rows={8} value={c.command} onChange={(command) => set({ ...c, command })} placeholder="kubectl get pods -n my-namespace -o json" />
           </Field>
           <Field label="Working folder (optional)">
@@ -679,7 +889,13 @@ function ConfigForm({ step, set, meta, onPickClick }: { step: Step; set: (config
     case 'manual':
       return (
         <Field label="What the person checks" hint="The run pauses here and asks you to mark it passed or failed, with a note and pasted screenshots.">
-          <VarTextarea rows={6} mono={false} value={c.instructions} onChange={(instructions) => set({ instructions })} placeholder="Open the inbox of {{email}} and check the welcome email arrived." />
+          <VarTextarea
+            rows={6}
+            mono={false}
+            value={c.instructions}
+            onChange={(instructions) => set({ instructions })}
+            placeholder="Open the inbox of {{email}} and check the welcome email arrived."
+          />
         </Field>
       );
   }
@@ -740,7 +956,12 @@ export function Inspector({
           <Icon />
         </span>
         <div className="flex min-w-0 flex-1 flex-col">
-          <Input value={step.title} onChange={(e) => onChange({ ...step, title: e.target.value })} className="h-7 border-transparent px-1 font-medium shadow-none hover:border-input" aria-label="Step name" />
+          <Input
+            value={step.title}
+            onChange={(e) => onChange({ ...step, title: e.target.value })}
+            className="h-7 border-transparent px-1 font-medium shadow-none hover:border-input"
+            aria-label="Step name"
+          />
           <span className="px-1 text-[11px] text-muted-foreground">
             Step {index + 1} · {TYPE_STYLE[step.type].label}
           </span>
@@ -761,9 +982,7 @@ export function Inspector({
             </TabsTrigger>
           )}
           <TabsTrigger value="options">Options</TabsTrigger>
-          <TabsTrigger value="result">
-            Result {result && <StatusIcon status={result.status} className="size-3.5" />}
-          </TabsTrigger>
+          <TabsTrigger value="result">Result {result && <StatusIcon status={result.status} className="size-3.5" />}</TabsTrigger>
         </TabsList>
         <div className="min-h-0 flex-1 overflow-y-auto p-3">
           <TabsContent value="config">
@@ -775,9 +994,18 @@ export function Inspector({
                 <span className="text-sm font-medium">Assertions</span>
                 <span className="text-[11px] text-muted-foreground">All must pass for the step to pass</span>
               </div>
-              <AssertionRows rows={step.assertions} onChange={(assertions) => onChange({ ...step, assertions })} fields={fields} emptyText="No assertions: the step passes when it runs without an error." />
+              <AssertionRows
+                rows={step.assertions}
+                onChange={(assertions) => onChange({ ...step, assertions })}
+                fields={fields}
+                emptyText="No assertions: the step passes when it runs without an error."
+              />
               <div className="flex flex-wrap gap-1">
-                <Button variant="ghost" size="xs" onClick={() => onChange({ ...step, assertions: [...step.assertions, { id: newId(), path: '', op: 'eq', expected: '' }] })}>
+                <Button
+                  variant="ghost"
+                  size="xs"
+                  onClick={() => onChange({ ...step, assertions: [...step.assertions, { id: newId(), path: '', op: 'eq', expected: '' }] })}
+                >
                   <PlusIcon /> Add assertion
                 </Button>
                 {quick.map((q) => (
@@ -792,7 +1020,11 @@ export function Inspector({
                   </Button>
                 ))}
               </div>
-              {fields.length > 0 && <div className="text-[11px] text-muted-foreground">Output: {fields.join(', ')}. Run the step once to pick values from its real output (Result tab).</div>}
+              {fields.length > 0 && (
+                <div className="text-[11px] text-muted-foreground">
+                  Output: {fields.join(', ')}. Run the step once to pick values from its real output (Result tab).
+                </div>
+              )}
             </div>
             <div className="flex flex-col gap-2">
               <span className="text-sm font-medium">Save as variables</span>
@@ -802,7 +1034,14 @@ export function Inspector({
           <TabsContent value="options" className="flex flex-col gap-4">
             <div className="grid grid-cols-3 gap-2">
               <Field label="Timeout (s)" hint="Empty: test default">
-                <Input type="number" min={1} max={3600} value={step.timeoutSec ?? ''} onChange={(e) => onChange({ ...step, timeoutSec: e.target.value ? Number(e.target.value) : undefined })} className="h-8" />
+                <Input
+                  type="number"
+                  min={1}
+                  max={3600}
+                  value={step.timeoutSec ?? ''}
+                  onChange={(e) => onChange({ ...step, timeoutSec: e.target.value ? Number(e.target.value) : undefined })}
+                  className="h-8"
+                />
               </Field>
               <Field label="Attempts" hint="Retries until it passes">
                 <Input
@@ -903,7 +1142,9 @@ export function Inspector({
                 />
               </div>
             ) : (
-              <div className="text-sm text-muted-foreground">Not run yet. Use Run step (play button on the node) to try it against the selected environment.</div>
+              <div className="text-sm text-muted-foreground">
+                Not run yet. Use Run step (play button on the node) to try it against the selected environment.
+              </div>
             )}
           </TabsContent>
         </div>
@@ -911,7 +1152,9 @@ export function Inspector({
       <PagePicker
         open={!!picking}
         onClose={() => setPicking(undefined)}
-        sources={picking === 'check' && result?.page && runId ? [{ stepId: step.id, title: step.title, runId, index, elements: result.page.elements }] : pageSources}
+        sources={
+          picking === 'check' && result?.page && runId ? [{ stepId: step.id, title: step.title, runId, index, elements: result.page.elements }] : pageSources
+        }
         title={picking === 'check' ? 'Add a check from the page' : 'Pick an element of the page'}
         hint={
           picking === 'check'
@@ -926,7 +1169,10 @@ export function Inspector({
           } else {
             const c = step.config as BrowserConfig;
             const check = checkOf(el);
-            const asserts = c.action === 'read' && !step.assertions.some((x) => x.path === check.path) ? [...step.assertions, { id: newId(), path: check.path, op: 'eq' as const, expected: check.expected }] : step.assertions;
+            const asserts =
+              c.action === 'read' && !step.assertions.some((x) => x.path === check.path)
+                ? [...step.assertions, { id: newId(), path: check.path, op: 'eq' as const, expected: check.expected }]
+                : step.assertions;
             onChange({ ...step, config: { ...c, selector: el.selector }, assertions: asserts });
           }
           setPicking(undefined);

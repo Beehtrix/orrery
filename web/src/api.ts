@@ -34,10 +34,10 @@ export async function api<T = unknown>(method: string, url: string, body?: unkno
   return data as T;
 }
 
-export const get = <T,>(url: string) => api<T>('GET', url);
-export const post = <T,>(url: string, body: unknown = {}) => api<T>('POST', url, body);
-export const put = <T,>(url: string, body: unknown) => api<T>('PUT', url, body);
-export const del = <T,>(url: string) => api<T>('DELETE', url);
+export const get = <T>(url: string) => api<T>('GET', url);
+export const post = <T>(url: string, body: unknown = {}) => api<T>('POST', url, body);
+export const put = <T>(url: string, body: unknown) => api<T>('PUT', url, body);
+export const del = <T>(url: string) => api<T>('DELETE', url);
 
 /** Reads a non-JSON response (exports). */
 export async function getText(url: string): Promise<string> {
@@ -110,7 +110,10 @@ export function useEvents(topicPrefix: string, callback: (e: AppEvent) => void):
 }
 
 /** Loads data from an endpoint; `reload` refetches. */
-export function useLoad<T>(url: string | undefined, deps: unknown[] = []): { data?: T; error?: string; loading: boolean; reload: () => void; setData: (d: T) => void } {
+export function useLoad<T>(
+  url: string | undefined,
+  deps: unknown[] = [],
+): { data?: T; error?: string; loading: boolean; reload: () => void; setData: (d: T) => void } {
   const [data, setData] = useState<T>();
   const [error, setError] = useState<string>();
   const [loading, setLoading] = useState(false);

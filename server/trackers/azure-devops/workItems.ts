@@ -2,7 +2,23 @@ import type { CallToolResult } from '@modelcontextprotocol/sdk/types.js';
 import { upstream } from '../../mcp/upstream.js';
 import type { McpToolInfo } from '../../mcp/types.js';
 import { settings } from '../../settings.js';
-import { type ArtifactLink, type Iteration, type WorkItemState, asArray, buildBacklogWiql, extractIds, isOpenState, parseArtifactLinks, parseHyperlinks, parseIterations, parseStates, parseWorkItems, pickCurrentIteration, sameUrl, sortByRank } from './parse.js';
+import {
+  type ArtifactLink,
+  type Iteration,
+  type WorkItemState,
+  asArray,
+  buildBacklogWiql,
+  extractIds,
+  isOpenState,
+  parseArtifactLinks,
+  parseHyperlinks,
+  parseIterations,
+  parseStates,
+  parseWorkItems,
+  pickCurrentIteration,
+  sameUrl,
+  sortByRank,
+} from './parse.js';
 import type { WorkItem, BoardLoad, WorkItemSource, WorkItemViewKind } from '../types.js';
 import type { TrackerArea } from '../../settings.js';
 
@@ -90,7 +106,12 @@ function mapArgs(tool: McpToolInfo, args: Record<string, unknown>): Record<strin
 }
 
 /** Resolves consolidated dispatcher tools (`wit_work_item` + `action`) or legacy flat tools (`wit_work_item_get`). */
-export function resolveOp(tools: McpToolInfo[], group: string, action: string, args: Record<string, unknown>): { tool: McpToolInfo; args: Record<string, unknown> } | undefined {
+export function resolveOp(
+  tools: McpToolInfo[],
+  group: string,
+  action: string,
+  args: Record<string, unknown>,
+): { tool: McpToolInfo; args: Record<string, unknown> } | undefined {
   const dispatcher = tools.find((t) => t.name === group && 'action' in (((t.inputSchema as { properties?: object }).properties ?? {}) as object));
   if (dispatcher) {
     return { tool: dispatcher, args: { action, ...mapArgs(dispatcher, args) } };
@@ -175,7 +196,9 @@ export class WorkItemService {
     if (iterations.some((i) => i.timeFrame === 'current')) {
       return iterations;
     }
-    const current = parseIterations(await this.ado.callOp('work', 'list_team_iterations', { project: this.area.project, team: this.area.team, timeframe: 'current' }))[0];
+    const current = parseIterations(
+      await this.ado.callOp('work', 'list_team_iterations', { project: this.area.project, team: this.area.team, timeframe: 'current' }),
+    )[0];
     return iterations.map((i) => (i.id === current?.id ? { ...i, timeFrame: 'current' } : i));
   }
 
@@ -195,7 +218,9 @@ export class WorkItemService {
     await this.ado.callOp('wit_work_item_write', 'update', {
       project: this.area.project,
       id,
-      updates: Object.entries(fields).map(([name, value]) => (value === '' ? { op: 'remove', path: `/fields/${name}` } : { op: 'add', path: `/fields/${name}`, value })),
+      updates: Object.entries(fields).map(([name, value]) =>
+        value === '' ? { op: 'remove', path: `/fields/${name}` } : { op: 'add', path: `/fields/${name}`, value },
+      ),
     });
     return this.getWorkItem(id);
   }
@@ -256,8 +281,13 @@ export class WorkItemService {
       for (let d = 0; d < depth && level.length; d++) {
         const ids = new Set<number>();
         for (let i = 0; i < level.length; i += 50) {
-          const list = level.slice(i, i + 50).map((p) => p.id).join(', ');
-          extractIds(await this.wiql(`SELECT [System.Id] FROM WorkItems WHERE [System.Parent] IN (${list}) AND [System.State] <> 'Removed'`, 500)).forEach((id) => !known.has(id) && ids.add(id));
+          const list = level
+            .slice(i, i + 50)
+            .map((p) => p.id)
+            .join(', ');
+          extractIds(await this.wiql(`SELECT [System.Id] FROM WorkItems WHERE [System.Parent] IN (${list}) AND [System.State] <> 'Removed'`, 500)).forEach(
+            (id) => !known.has(id) && ids.add(id),
+          );
         }
         ids.forEach((id) => known.add(id));
         level = await this.hydrate([...ids], 'backlog');
@@ -279,7 +309,9 @@ export class WorkItemService {
     try {
       const levels = asArray(await this.ado.callOp('wit_backlog', 'list', { project: this.area.project, team: this.area.team })) as Record<string, unknown>[];
       for (const level of levels.filter((l) => l.type === 'requirement' || /stor|backlog item|requirement/i.test(String(l.name)))) {
-        ids.push(...extractIds(await this.ado.callOp('wit_backlog', 'list_work_items', { project: this.area.project, team: this.area.team, backlogId: level.id })));
+        ids.push(
+          ...extractIds(await this.ado.callOp('wit_backlog', 'list_work_items', { project: this.area.project, team: this.area.team, backlogId: level.id })),
+        );
       }
     } catch {
       ids = [];

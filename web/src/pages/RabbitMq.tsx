@@ -94,7 +94,13 @@ function Editor({ initial, onDone }: { initial: Partial<RabbitConnection> & { pa
               label="Commands"
               hint="Run with bash when you press Start, in order. The last one must stay in the foreground (kubectl port-forward). It is stopped on Stop. az, kubectl and kubelogin are installed in the container; sign in to Azure in Sign-ins first."
             >
-              <Textarea rows={6} className="font-mono text-xs" placeholder={FORWARD_EXAMPLE} value={forward.commands} onChange={(e) => set({ forward: { ...forward, commands: e.target.value } })} />
+              <Textarea
+                rows={6}
+                className="font-mono text-xs"
+                placeholder={FORWARD_EXAMPLE}
+                value={forward.commands}
+                onChange={(e) => set({ forward: { ...forward, commands: e.target.value } })}
+              />
             </Field>
           )}
         </div>
@@ -224,7 +230,8 @@ function TapView({ conn, vhost, queue, onSend }: { conn: RabbitConnection; vhost
         </div>
       </div>
       <p className="whitespace-pre-wrap text-xs text-muted-foreground">
-        {text} - {messages.length} message(s). Listening shows the messages already in the queue (read and put back, the broker flags them redelivered) and then every new one through a temporary auto-delete queue. Nothing is acknowledged or consumed.
+        {text} - {messages.length} message(s). Listening shows the messages already in the queue (read and put back, the broker flags them redelivered) and then
+        every new one through a temporary auto-delete queue. Nothing is acknowledged or consumed.
       </p>
       {error && (
         <Alert variant="destructive">
@@ -254,7 +261,11 @@ function TapView({ conn, vhost, queue, onSend }: { conn: RabbitConnection; vhost
               {shown.length === 0 && (
                 <TableRow>
                   <TableCell colSpan={4} className="py-8 text-center text-muted-foreground">
-                    {messages.length === 0 ? (listening ? 'Waiting for messages...' : 'Press Listen to read the existing messages and follow new ones.') : 'No message matches the filter.'}
+                    {messages.length === 0
+                      ? listening
+                        ? 'Waiting for messages...'
+                        : 'Press Listen to read the existing messages and follow new ones.'
+                      : 'No message matches the filter.'}
                   </TableCell>
                 </TableRow>
               )}
@@ -277,10 +288,14 @@ function TapView({ conn, vhost, queue, onSend }: { conn: RabbitConnection; vhost
                   </Button>
                 </div>
               </div>
-              <pre className="max-h-80 overflow-auto rounded-md bg-muted p-3 font-mono text-xs whitespace-pre-wrap break-all">{current.payload || '(empty)'}</pre>
+              <pre className="max-h-80 overflow-auto rounded-md bg-muted p-3 font-mono text-xs whitespace-pre-wrap break-all">
+                {current.payload || '(empty)'}
+              </pre>
               <details className="text-xs">
                 <summary className="cursor-pointer text-muted-foreground">Headers and properties</summary>
-                <pre className="mt-2 max-h-60 overflow-auto rounded-md bg-muted p-3 font-mono whitespace-pre-wrap break-all">{JSON.stringify({ properties: current.properties, headers: current.headers }, null, 2)}</pre>
+                <pre className="mt-2 max-h-60 overflow-auto rounded-md bg-muted p-3 font-mono whitespace-pre-wrap break-all">
+                  {JSON.stringify({ properties: current.properties, headers: current.headers }, null, 2)}
+                </pre>
               </details>
             </>
           ) : (
@@ -319,7 +334,10 @@ function PublishForm({ conn, vhost, initial }: { conn: RabbitConnection; vhost: 
     try {
       const parsed = headers.trim() ? (JSON.parse(headers) as Record<string, unknown>) : undefined;
       const res = await post<{ routed: boolean }>(`${base(conn.id)}/publish`, { vhost, exchange, routingKey, contentType, headers: parsed, payload });
-      setResult({ ok: res.routed, text: res.routed ? 'Published and routed to at least one queue.' : 'Published, but no queue received it (check the exchange and routing key).' });
+      setResult({
+        ok: res.routed,
+        text: res.routed ? 'Published and routed to at least one queue.' : 'Published, but no queue received it (check the exchange and routing key).',
+      });
     } catch (e) {
       setResult({ ok: false, text: (e as Error).message });
     }
@@ -479,7 +497,12 @@ function Browser({ conn }: { conn: RabbitConnection }) {
                 Publish #{d.id}
                 {d.vhost !== active && <span className="text-xs text-muted-foreground">({d.vhost})</span>}
               </TabsTrigger>
-              <button type="button" title="Close" className="flex h-[calc(100%-1px)] cursor-pointer items-center rounded-r-md px-1.5 text-muted-foreground hover:text-foreground" onClick={() => closeDraft(d.id)}>
+              <button
+                type="button"
+                title="Close"
+                className="flex h-[calc(100%-1px)] cursor-pointer items-center rounded-r-md px-1.5 text-muted-foreground hover:text-foreground"
+                onClick={() => closeDraft(d.id)}
+              >
                 <XIcon className="size-3.5" />
               </button>
             </span>
@@ -489,11 +512,18 @@ function Browser({ conn }: { conn: RabbitConnection }) {
             return (
               <span key={key} className="inline-flex items-center">
                 <TabsTrigger value={`tap:${key}`} className="rounded-r-none">
-                  <span className={`size-2 rounded-full ${statuses[key] === 'listening' ? 'bg-green-500' : statuses[key] === 'error' ? 'bg-red-500' : 'bg-muted-foreground/50'}`} />
+                  <span
+                    className={`size-2 rounded-full ${statuses[key] === 'listening' ? 'bg-green-500' : statuses[key] === 'error' ? 'bg-red-500' : 'bg-muted-foreground/50'}`}
+                  />
                   <span className="font-mono text-xs">{l.queue}</span>
                   {l.vhost !== active && <span className="text-xs text-muted-foreground">({l.vhost})</span>}
                 </TabsTrigger>
-                <button type="button" title="Stop listening and close" className="flex h-[calc(100%-1px)] cursor-pointer items-center rounded-r-md px-1.5 text-muted-foreground hover:text-foreground" onClick={() => closeListener(l)}>
+                <button
+                  type="button"
+                  title="Stop listening and close"
+                  className="flex h-[calc(100%-1px)] cursor-pointer items-center rounded-r-md px-1.5 text-muted-foreground hover:text-foreground"
+                  onClick={() => closeListener(l)}
+                >
                   <XIcon className="size-3.5" />
                 </button>
               </span>
@@ -659,7 +689,14 @@ export function RabbitMqPage() {
           <AlertDescription>{error}</AlertDescription>
         </Alert>
       )}
-      {list.data?.length === 0 && <EmptyState icon={<RabbitIcon />} title="No connection yet" description="Add a RabbitMQ connection and, if the broker is only reachable through a tunnel, the commands that open it." action={<Button onClick={() => setEditing({ ...BLANK })}>New connection</Button>} />}
+      {list.data?.length === 0 && (
+        <EmptyState
+          icon={<RabbitIcon />}
+          title="No connection yet"
+          description="Add a RabbitMQ connection and, if the broker is only reachable through a tunnel, the commands that open it."
+          action={<Button onClick={() => setEditing({ ...BLANK })}>New connection</Button>}
+        />
+      )}
       <div className="flex flex-col gap-3">
         {list.data?.map((c) => {
           const busy = c.state === 'starting' || c.state === 'running';
@@ -681,7 +718,11 @@ export function RabbitMqPage() {
                       </Button>
                     )}
                     {busy ? (
-                      <Button size="sm" variant="outline" onClick={() => void run(() => post(`${base(c.id)}/stop`)).then(() => c.id === openId && setOpenId(undefined))}>
+                      <Button
+                        size="sm"
+                        variant="outline"
+                        onClick={() => void run(() => post(`${base(c.id)}/stop`)).then(() => c.id === openId && setOpenId(undefined))}
+                      >
                         <SquareIcon /> Stop
                       </Button>
                     ) : (

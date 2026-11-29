@@ -1,11 +1,11 @@
-import { CheckCircle2Icon, CircleAlertIcon, LogInIcon, PlugZapIcon } from "lucide-react";
-import { type ReactNode, useCallback, useEffect, useState } from "react";
-import { Alert, AlertDescription } from "@/components/ui/alert";
-import { Button } from "@/components/ui/button";
-import { Spinner } from "@/components/ui/spinner";
-import { post, useEvents } from "../api";
-import type { ConsoleState, EngineCheck } from "../types";
-import { ConsoleView } from "./SignIns";
+import { CheckCircle2Icon, CircleAlertIcon, LogInIcon, PlugZapIcon } from 'lucide-react';
+import { type ReactNode, useCallback, useEffect, useState } from 'react';
+import { Alert, AlertDescription } from '@/components/ui/alert';
+import { Button } from '@/components/ui/button';
+import { Spinner } from '@/components/ui/spinner';
+import { post, useEvents } from '../api';
+import type { ConsoleState, EngineCheck } from '../types';
+import { ConsoleView } from './SignIns';
 
 /**
  * Tests an engine: saves the pending settings first (the key typed a moment ago), then asks the server to sign in to
@@ -64,7 +64,7 @@ export function EngineConnection({
     // Once, when the panel appears.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
-  useEvents(consoleState ? `console:${consoleState.id}` : "console:none", (e) => {
+  useEvents(consoleState ? `console:${consoleState.id}` : 'console:none', (e) => {
     const s = e.data as ConsoleState;
     setConsoleState(s);
     if (s.done && s.ok) {
@@ -100,7 +100,7 @@ export function EngineConnection({
         )}
         <div className="ml-auto flex flex-wrap gap-2">
           {signInKind && (
-            <Button variant={check?.needsSignIn ? "default" : "outline"} size="sm" disabled={signingIn || checking} onClick={() => void signIn()}>
+            <Button variant={check?.needsSignIn ? 'default' : 'outline'} size="sm" disabled={signingIn || checking} onClick={() => void signIn()}>
               <LogInIcon /> Sign in
             </Button>
           )}
