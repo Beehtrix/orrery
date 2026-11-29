@@ -10,7 +10,7 @@ import { cn } from '@/lib/utils';
 import { get, post, useLoad } from '../api';
 import { isDemoMode } from '../demo/mode';
 import { DEMO_RELEASE_LINKS } from '../demo/world';
-import type { DeployEnv, Deployment } from '../pages/Deployments';
+import type { DeployEnv, Deployment } from '../pages/deployments/shared';
 import { type WorkItemHit, WorkItemPicker } from './WorkItemPicker';
 
 export type WatchStep = 'pipeline-running' | 'pipeline-failed' | 'awaiting-approval' | 'ready-to-merge' | 'merged' | 'abandoned';

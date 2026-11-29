@@ -46,14 +46,13 @@ import { useTheme } from "@/theme";
 import { get, post, useEvents, useLoad } from "./api";
 import { isDemoMode } from "./demo/mode";
 import { AutomationsPage } from "./pages/Automations";
-import {
-  AnnouncementDialog,
-  type Deployment,
-  DeploymentsPage,
-} from "./pages/Deployments";
+import { DeploymentsPage } from "./pages/Deployments";
+import { AnnouncementDialog } from "./pages/deployments/AnnouncementDialog";
+import type { Deployment } from "./pages/deployments/shared";
 import { DependabotPage, type DependabotView } from "./pages/Dependabot";
 import { E2ePage } from "./pages/E2e";
-import { type Flow, FlowsPage } from "./pages/Flows";
+import { FlowsPage } from "./pages/Flows";
+import type { Flow } from "./pages/flows/shared";
 import { InvestigatePage, RunsPage } from "./pages/Investigate";
 import { McpServersPage } from "./pages/McpServers";
 import { MonitoringPage } from "./pages/Monitoring";

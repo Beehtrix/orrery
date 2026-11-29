@@ -2,7 +2,7 @@
  * Deployments of gitops-config components: seeded history plus new releases that walk through the pipeline,
  * the release PR, the approvals, the merge and the Argo CD rollout on their own.
  */
-import type { Analysis, ComponentState, DeployEnv, Deployment } from '../../pages/Deployments';
+import type { Analysis, ComponentState, DeployEnv, Deployment } from '../../pages/deployments/shared';
 import type { PersonRef } from '../../types';
 import { DemoHttpError, route } from '../router';
 import { ago, DAY, emit, HOUR, MINUTE, notify } from '../util';
