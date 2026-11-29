@@ -1,4 +1,4 @@
-import type { Catalog, Finding, InstructionsView, LogEntry, MonitoringConfig, Overview, Report, ReportRecord } from '../../pages/Monitoring';
+import type { Catalog, Finding, InstructionsView, LogEntry, MonitoringConfig, Overview, Report, ReportRecord } from '../../pages/monitoring/shared';
 import type { DependabotPr, VulnerabilityProject } from '../../pages/monitoring/Security';
 import type { EnvHealth, Range, Series, ServiceHealth, ServicesConfig, ServicesView } from '../../pages/monitoring/Services';
 import type { ChatMessage, RunSnapshot } from '../../types';
