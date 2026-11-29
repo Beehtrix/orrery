@@ -353,17 +353,24 @@ export class UpdateService {
         throw new Error('Unknown running commit: rebuild the image once with GIT_SHA set (the in-app update does it).');
       }
       const token = githubToken();
-      const res = await fetch(`https://api.github.com/repos/${encodeURIComponent(slug.owner)}/${encodeURIComponent(slug.repo)}/compare/${sha}...${UPDATE_BRANCH}?per_page=100`, {
-        headers: {
-          ...(token ? { Authorization: `Bearer ${token}` } : {}),
-          Accept: 'application/vnd.github+json',
-          'X-GitHub-Api-Version': '2022-11-28',
-          'User-Agent': 'orrery',
+      const res = await fetch(
+        `https://api.github.com/repos/${encodeURIComponent(slug.owner)}/${encodeURIComponent(slug.repo)}/compare/${sha}...${UPDATE_BRANCH}?per_page=100`,
+        {
+          headers: {
+            ...(token ? { Authorization: `Bearer ${token}` } : {}),
+            Accept: 'application/vnd.github+json',
+            'X-GitHub-Api-Version': '2022-11-28',
+            'User-Agent': 'orrery',
+          },
+          signal: AbortSignal.timeout(30_000),
         },
-        signal: AbortSignal.timeout(30_000),
-      });
+      );
       if (res.status === 404) {
-        throw new Error(token ? `Commit ${short(sha)} or ${slug.owner}/${slug.repo} is not on GitHub (local, unpushed build?).` : 'Sign in to GitHub in Settings > Accounts to check for updates.');
+        throw new Error(
+          token
+            ? `Commit ${short(sha)} or ${slug.owner}/${slug.repo} is not on GitHub (local, unpushed build?).`
+            : 'Sign in to GitHub in Settings > Accounts to check for updates.',
+        );
       }
       if (!res.ok) {
         throw new Error(`GitHub ${res.status}: ${(await res.text()).slice(0, 200)}`);
@@ -419,12 +426,27 @@ export class UpdateService {
         throw new Error('The clone has no GitHub origin.');
       }
       // HTTPS so the app's GitHub sign-in is used: the clone's own remote may be SSH, and the container has no SSH key.
-      await run('git', ['fetch', `https://github.com/${slug.owner}/${slug.repo}.git`, `+refs/heads/${UPDATE_BRANCH}:refs/remotes/origin/${UPDATE_BRANCH}`], dir, 300_000);
+      await run(
+        'git',
+        ['fetch', `https://github.com/${slug.owner}/${slug.repo}.git`, `+refs/heads/${UPDATE_BRANCH}:refs/remotes/origin/${UPDATE_BRANCH}`],
+        dir,
+        300_000,
+      );
       await git(dir, 'merge', '--ff-only', `origin/${UPDATE_BRANCH}`);
       const to = await git(dir, 'rev-parse', 'HEAD');
       this.setJob({ to, phase: 'building', log: `Pulled ${short(from)}..${short(to)}. Starting the rebuild...` });
       await removeHelper();
-      await run('docker', helperRunArgs(self, dir, self.configFiles.map((f) => toContainerPath(f)!), to), undefined, 600_000);
+      await run(
+        'docker',
+        helperRunArgs(
+          self,
+          dir,
+          self.configFiles.map((f) => toContainerPath(f)!),
+          to,
+        ),
+        undefined,
+        600_000,
+      );
       this.watchJob();
     } catch (e) {
       this.fail(errorMessage(e));

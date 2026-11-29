@@ -138,7 +138,12 @@ export async function requestJson<T>(label: string, url: string, headers: Record
   const send = (): Promise<Response> =>
     fetch(url, {
       method: init.method ?? 'GET',
-      headers: { Accept: 'application/json', ...headers, ...init.headers, ...(init.body !== undefined && !init.form ? { 'Content-Type': init.contentType ?? 'application/json' } : {}) },
+      headers: {
+        Accept: 'application/json',
+        ...headers,
+        ...init.headers,
+        ...(init.body !== undefined && !init.form ? { 'Content-Type': init.contentType ?? 'application/json' } : {}),
+      },
       body: init.form ?? (init.body !== undefined ? JSON.stringify(init.body) : undefined),
       signal: AbortSignal.timeout(60_000),
     });

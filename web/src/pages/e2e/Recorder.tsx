@@ -121,7 +121,11 @@ export function RecorderDialog({
 
   return (
     <Dialog open={open} onOpenChange={(o) => !o && (rec ? undefined : onClose())}>
-      <DialogContent className="max-w-[min(1500px,96vw)]" onInteractOutside={(e) => rec && e.preventDefault()} onEscapeKeyDown={(e) => rec && e.preventDefault()}>
+      <DialogContent
+        className="max-w-[min(1500px,96vw)]"
+        onInteractOutside={(e) => rec && e.preventDefault()}
+        onEscapeKeyDown={(e) => rec && e.preventDefault()}
+      >
         <DialogHeader>
           <DialogTitle className="flex items-center gap-2">
             <CircleDotIcon className={cn('size-5', rec ? 'animate-pulse text-red-500' : 'text-muted-foreground')} /> {rec ? 'Recording' : 'Record steps'}
@@ -145,7 +149,10 @@ export function RecorderDialog({
               void start();
             }}
           >
-            <Field label="Start page" hint="Environment variables work here, e.g. {{baseUrl}}/partners. A saved sign-in of the environment is used; otherwise sign in in the recorder (it is kept).">
+            <Field
+              label="Start page"
+              hint="Environment variables work here, e.g. {{baseUrl}}/partners. A saved sign-in of the environment is used; otherwise sign in in the recorder (it is kept)."
+            >
               <Input autoFocus value={url} onChange={(e) => setUrl(e.target.value)} className="font-mono text-sm" />
             </Field>
             <DialogFooter>
@@ -162,15 +169,25 @@ export function RecorderDialog({
             <div className="flex min-w-0 flex-col gap-2">
               <div className="flex flex-wrap items-center gap-2">
                 <div className="inline-flex rounded-md border p-0.5" role="group" aria-label="Recorder mode">
-                  <Button size="xs" variant={rec.mode === 'act' ? 'secondary' : 'ghost'} onClick={() => void act(() => put<RecordingView>(`/api/e2e/recordings/${rec.id}/mode`, { mode: 'act' }))}>
+                  <Button
+                    size="xs"
+                    variant={rec.mode === 'act' ? 'secondary' : 'ghost'}
+                    onClick={() => void act(() => put<RecordingView>(`/api/e2e/recordings/${rec.id}/mode`, { mode: 'act' }))}
+                  >
                     <MousePointerClickIcon /> Use the app
                   </Button>
-                  <Button size="xs" variant={rec.mode === 'check' ? 'secondary' : 'ghost'} onClick={() => void act(() => put<RecordingView>(`/api/e2e/recordings/${rec.id}/mode`, { mode: 'check' }))}>
+                  <Button
+                    size="xs"
+                    variant={rec.mode === 'check' ? 'secondary' : 'ghost'}
+                    onClick={() => void act(() => put<RecordingView>(`/api/e2e/recordings/${rec.id}/mode`, { mode: 'check' }))}
+                  >
                     <ListChecksIcon /> Add check
                   </Button>
                 </div>
                 <span className="text-xs text-muted-foreground">
-                  {rec.mode === 'check' ? 'Click what the page must show: a Check element step with its text is added. Switch back to keep using the app.' : 'Clicks, typing, selections and Enter are recorded.'}
+                  {rec.mode === 'check'
+                    ? 'Click what the page must show: a Check element step with its text is added. Switch back to keep using the app.'
+                    : 'Clicks, typing, selections and Enter are recorded.'}
                 </span>
               </div>
               <LiveBrowser

@@ -1,42 +1,26 @@
-import {
-  ArrowDownIcon,
-  ArrowUpIcon,
-  CopyPlusIcon,
-  PlusIcon,
-  RouteIcon,
-  SaveIcon,
-  Trash2Icon,
-} from "lucide-react";
-import { useState } from "react";
-import { EmptyState } from "@/components/layout";
-import { Alert, AlertDescription } from "@/components/ui/alert";
-import { Badge } from "@/components/ui/badge";
-import { Button } from "@/components/ui/button";
-import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
-import { Input } from "@/components/ui/input";
-import { NativeSelect } from "@/components/ui/native-select";
-import { del, put } from "../../api";
-import { FlowTemplate, KindInfo, StepKind, StepScope, Templates } from "./shared";
+import { ArrowDownIcon, ArrowUpIcon, CopyPlusIcon, PlusIcon, RouteIcon, SaveIcon, Trash2Icon } from 'lucide-react';
+import { useState } from 'react';
+import { EmptyState } from '@/components/layout';
+import { Alert, AlertDescription } from '@/components/ui/alert';
+import { Badge } from '@/components/ui/badge';
+import { Button } from '@/components/ui/button';
+import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
+import { Input } from '@/components/ui/input';
+import { NativeSelect } from '@/components/ui/native-select';
+import { del, put } from '../../api';
+import { FlowTemplate, KindInfo, StepKind, StepScope, Templates } from './shared';
 
-export function TemplateEditor({
-  data,
-  onSaved,
-}: {
-  data: Templates;
-  onSaved: () => void;
-}) {
+export function TemplateEditor({ data, onSaved }: { data: Templates; onSaved: () => void }) {
   const [editing, setEditing] = useState<FlowTemplate>();
   const [error, setError] = useState<string>();
-  const kinds = (Object.entries(data.kinds) as [StepKind, KindInfo][]).filter(
-    ([, info]) => info.scopes.length > 0,
-  );
+  const kinds = (Object.entries(data.kinds) as [StepKind, KindInfo][]).filter(([, info]) => info.scopes.length > 0);
   const save = async (): Promise<void> => {
     if (!editing) {
       return;
     }
     setError(undefined);
     try {
-      await put("/api/flows/templates", {
+      await put('/api/flows/templates', {
         id: editing.builtIn ? undefined : editing.id,
         name: editing.name,
         steps: editing.steps,
@@ -59,26 +43,15 @@ export function TemplateEditor({
     <div className="grid gap-4 lg:grid-cols-[320px_minmax(0,1fr)]">
       <Card className="h-fit gap-0 overflow-hidden py-0">
         {data.templates.map((t) => (
-          <div
-            key={t.id}
-            className="flex items-center gap-2 border-b px-4 py-3 text-sm last:border-b-0"
-          >
-            <span className="min-w-0 flex-1 truncate font-medium">
-              {t.name}
-            </span>
+          <div key={t.id} className="flex items-center gap-2 border-b px-4 py-3 text-sm last:border-b-0">
+            <span className="min-w-0 flex-1 truncate font-medium">{t.name}</span>
             {t.builtIn && <Badge variant="outline">built-in</Badge>}
             <Button
               variant="ghost"
               size="icon-sm"
               className="size-7"
-              title={t.builtIn ? "Duplicate" : "Edit"}
-              onClick={() =>
-                setEditing(
-                  t.builtIn
-                    ? { ...t, id: "", builtIn: false, name: `${t.name} (copy)` }
-                    : t,
-                )
-              }
+              title={t.builtIn ? 'Duplicate' : 'Edit'}
+              onClick={() => setEditing(t.builtIn ? { ...t, id: '', builtIn: false, name: `${t.name} (copy)` } : t)}
             >
               {t.builtIn ? <CopyPlusIcon /> : <SaveIcon />}
             </Button>
@@ -88,10 +61,7 @@ export function TemplateEditor({
                 size="icon-sm"
                 className="size-7"
                 title="Delete"
-                onClick={() =>
-                  confirm(`Delete template "${t.name}"?`) &&
-                  void del(`/api/flows/templates/${t.id}`).then(onSaved)
-                }
+                onClick={() => confirm(`Delete template "${t.name}"?`) && void del(`/api/flows/templates/${t.id}`).then(onSaved)}
               >
                 <Trash2Icon />
               </Button>
@@ -105,9 +75,9 @@ export function TemplateEditor({
             className="w-full"
             onClick={() =>
               setEditing({
-                id: "",
-                name: "My flow",
-                steps: [{ kind: "implement", scope: "each-task" }],
+                id: '',
+                name: 'My flow',
+                steps: [{ kind: 'implement', scope: 'each-task' }],
               })
             }
           >
@@ -118,26 +88,16 @@ export function TemplateEditor({
       {editing ? (
         <Card className="gap-3">
           <CardHeader>
-            <CardTitle className="text-base">
-              {editing.id ? "Edit template" : "New template"}
-            </CardTitle>
+            <CardTitle className="text-base">{editing.id ? 'Edit template' : 'New template'}</CardTitle>
           </CardHeader>
           <CardContent className="flex flex-col gap-3">
-            <Input
-              value={editing.name}
-              onChange={(e) => setEditing({ ...editing, name: e.target.value })}
-              aria-label="Template name"
-            />
+            <Input value={editing.name} onChange={(e) => setEditing({ ...editing, name: e.target.value })} aria-label="Template name" />
             <p className="text-xs text-muted-foreground">
-              Consecutive &quot;each task&quot; steps repeat for every task, one
-              task after the other; &quot;once&quot; steps run once for the
-              story.
+              Consecutive &quot;each task&quot; steps repeat for every task, one task after the other; &quot;once&quot; steps run once for the story.
             </p>
             {editing.steps.map((s, i) => (
               <div key={i} className="flex items-center gap-2">
-                <span className="w-5 text-right text-xs text-muted-foreground">
-                  {i + 1}
-                </span>
+                <span className="w-5 text-right text-xs text-muted-foreground">{i + 1}</span>
                 <NativeSelect
                   size="sm"
                   className="w-56"
@@ -147,9 +107,7 @@ export function TemplateEditor({
                     const steps = [...editing.steps];
                     steps[i] = {
                       kind,
-                      scope: data.kinds[kind].scopes.includes(s.scope)
-                        ? s.scope
-                        : data.kinds[kind].scopes[0],
+                      scope: data.kinds[kind].scopes.includes(s.scope) ? s.scope : data.kinds[kind].scopes[0],
                     };
                     setEditing({ ...editing, steps });
                   }}
@@ -174,21 +132,12 @@ export function TemplateEditor({
                 >
                   {data.kinds[s.kind].scopes.map((sc) => (
                     <option key={sc} value={sc}>
-                      {sc === "each-task" ? "each task" : "once"}
+                      {sc === 'each-task' ? 'each task' : 'once'}
                     </option>
                   ))}
                 </NativeSelect>
-                <span className="hidden min-w-0 flex-1 truncate text-xs text-muted-foreground xl:block">
-                  {data.kinds[s.kind].description}
-                </span>
-                <Button
-                  variant="ghost"
-                  size="icon-sm"
-                  className="size-7"
-                  disabled={i === 0}
-                  onClick={() => move(i, -1)}
-                  aria-label="Move up"
-                >
+                <span className="hidden min-w-0 flex-1 truncate text-xs text-muted-foreground xl:block">{data.kinds[s.kind].description}</span>
+                <Button variant="ghost" size="icon-sm" className="size-7" disabled={i === 0} onClick={() => move(i, -1)} aria-label="Move up">
                   <ArrowUpIcon />
                 </Button>
                 <Button
@@ -224,10 +173,7 @@ export function TemplateEditor({
                 onClick={() =>
                   setEditing({
                     ...editing,
-                    steps: [
-                      ...editing.steps,
-                      { kind: "approval", scope: "once" },
-                    ],
+                    steps: [...editing.steps, { kind: 'approval', scope: 'once' }],
                   })
                 }
               >

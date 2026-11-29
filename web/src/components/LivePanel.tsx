@@ -116,7 +116,11 @@ export function LivePanel({ runId, active }: { runId: string; active: boolean })
               #{frame.n} · {timeAgo(frame.at)}
             </span>
           </div>
-          <img src={frame.src ?? `/api/runs/${runId}/browser/${frame.n}`} alt={`Browser after ${frame.action}`} className="max-h-[40vh] w-full rounded-md border bg-muted object-contain" />
+          <img
+            src={frame.src ?? `/api/runs/${runId}/browser/${frame.n}`}
+            alt={`Browser after ${frame.action}`}
+            className="max-h-[40vh] w-full rounded-md border bg-muted object-contain"
+          />
           <div className="flex gap-1.5 overflow-x-auto pb-1">
             {frames.slice(-40).map((f) => (
               <button
@@ -124,7 +128,10 @@ export function LivePanel({ runId, active }: { runId: string; active: boolean })
                 type="button"
                 data-slot="frame-thumb"
                 title={`${f.action}${f.detail ? `: ${f.detail}` : ''}`}
-                className={cn('shrink-0 overflow-hidden rounded border-2 border-transparent opacity-70 hover:opacity-100', f.n === frame.n && 'border-primary opacity-100')}
+                className={cn(
+                  'shrink-0 overflow-hidden rounded border-2 border-transparent opacity-70 hover:opacity-100',
+                  f.n === frame.n && 'border-primary opacity-100',
+                )}
                 onClick={() => setPinned(f.n === frames[frames.length - 1].n ? undefined : f.n)}
               >
                 <img src={f.src ?? `/api/runs/${runId}/browser/${f.n}`} alt="" loading="lazy" className="h-14 w-24 object-cover" />

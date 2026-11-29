@@ -161,7 +161,9 @@ const error = (text: string): Note => ({ level: 'error', text });
 const NETWORK = /ECONNREFUSED|ENOTFOUND|EAI_AGAIN|ETIMEDOUT|EHOSTUNREACH|ENETUNREACH|timed out|Could not resolve host|Connection timed out|Failed to connect/i;
 /** A failure to reach the host (VPN, tunnel not started) does not block the import; a refused sign-in or a missing resource does. */
 const failure = (what: string, message: string): Note =>
-  NETWORK.test(message) ? warning(`Not reachable from here right now (VPN or tunnel?): ${message}. Imported without this check.`) : error(`${what}: ${message}`);
+  NETWORK.test(message)
+    ? warning(`Not reachable from here right now (VPN or tunnel?): ${message}. Imported without this check.`)
+    : error(`${what}: ${message}`);
 const nonEmpty = (rec: Record<string, string | undefined>): Record<string, string> =>
   Object.fromEntries(Object.entries(rec).filter((e): e is [string, string] => !!e[1]));
 const obj = (data: unknown, what: string): Record<string, unknown> => {
@@ -230,7 +232,9 @@ const general: Section<General> = {
   detailOf: (t) => `engine ${t.engine.default}${t.engine.copilotModel ? ` (${t.engine.copilotModel})` : ''}, permission level ${t.permissionLevel}`,
   exists: () => true,
   needs: (t) => [
-    ...(t.engine.apis ?? []).filter((c) => c.authHeader !== 'none').map((c) => ({ name: `api:${c.id}`, label: `API key of ${c.name}`, required: t.engine.default === `api:${c.id}` })),
+    ...(t.engine.apis ?? [])
+      .filter((c) => c.authHeader !== 'none')
+      .map((c) => ({ name: `api:${c.id}`, label: `API key of ${c.name}`, required: t.engine.default === `api:${c.id}` })),
     ...Object.entries(t.engine.acp ?? {})
       .filter(([id, a]) => a?.enabled && ACP_AGENTS[id as AcpAgentId].apiKeyEnv.length)
       .map(([id]) => ({ name: `acp:${id}`, label: `${ACP_AGENTS[id as AcpAgentId].label} API key (optional with its own sign-in)` })),
@@ -242,7 +246,9 @@ const general: Section<General> = {
       notes.push(warning('Sign in to GitHub in Settings > Accounts: agents run with GitHub Copilot.'));
     }
     if (t.permissionLevel === 'autonomous') {
-      notes.push(warning('Autonomous permission level: agents never ask, risky commands are denied and data changes on shared environments are not confirmed.'));
+      notes.push(
+        warning('Autonomous permission level: agents never ask, risky commands are denied and data changes on shared environments are not confirmed.'),
+      );
     }
     return notes;
   },
@@ -280,7 +286,11 @@ const ado: Section<TrackerArea> = {
       const me = await withTimeout(trackerFor(a).me(), CHECK_MS, TRACKER_LABELS[a.provider]);
       return [info(`Readable with your sign-in${me?.name ? ` as ${me.name}` : ''}.`)];
     } catch (e) {
-      return [error(`Cannot read ${a.organization || a.project} with your sign-in: ${errorMessage(e)}. Sign in (Settings > Accounts) or set a token (Settings > Work tracking).`)];
+      return [
+        error(
+          `Cannot read ${a.organization || a.project} with your sign-in: ${errorMessage(e)}. Sign in (Settings > Accounts) or set a token (Settings > Work tracking).`,
+        ),
+      ];
     }
   },
   apply(a) {
@@ -343,8 +353,12 @@ const library: Section<{ content: string }> = {
 const BUILTIN = /^\$\{builtin:[\w-]+\}$/;
 const isBuiltin = (c: McpServerConfig): boolean => c.transport === 'stdio' && c.command === 'node' && BUILTIN.test(c.args?.[0] ?? '');
 const secretEntries = (c: McpServerConfig): [string, string][] => [
-  ...Object.entries(c.env).filter(([k]) => isSecretKey(k)).map(([k, v]): [string, string] => [`env.${k}`, v]),
-  ...Object.entries(c.headers).filter(([k]) => isSecretKey(k)).map(([k, v]): [string, string] => [`headers.${k}`, v]),
+  ...Object.entries(c.env)
+    .filter(([k]) => isSecretKey(k))
+    .map(([k, v]): [string, string] => [`env.${k}`, v]),
+  ...Object.entries(c.headers)
+    .filter(([k]) => isSecretKey(k))
+    .map(([k, v]): [string, string] => [`headers.${k}`, v]),
 ];
 const isReference = (v: string): boolean => v.startsWith('${');
 
@@ -370,14 +384,19 @@ const mcp: Section<McpServerConfig> = {
   exportItems: () =>
     mcpStore.list().map((c) => {
       const values = Object.fromEntries(secretEntries(c).filter(([, v]) => v && !isReference(v)));
-      const blank = (rec: Record<string, string>): Record<string, string> => Object.fromEntries(Object.entries(rec).map(([k, v]) => [k, isSecretKey(k) && !isReference(v) ? '' : v]));
+      const blank = (rec: Record<string, string>): Record<string, string> =>
+        Object.fromEntries(Object.entries(rec).map(([k, v]) => [k, isSecretKey(k) && !isReference(v) ? '' : v]));
       return { key: c.name, data: { ...c, env: blank(c.env), headers: blank(c.headers) }, secrets: values };
     }),
   parse: (data, key) => validateServer({ ...(obj(data, 'Server') as unknown as McpServerConfig), name: key }),
   labelOf: (c) => c.title || c.name,
-  detailOf: (c) => `${c.name} · ${c.transport === 'stdio' ? [c.command, ...(c.args ?? [])].join(' ') : c.url}${c.envTag !== 'none' ? ` · ${c.envTag}` : ''}${c.readOnly ? ' · read-only' : ''}`,
+  detailOf: (c) =>
+    `${c.name} · ${c.transport === 'stdio' ? [c.command, ...(c.args ?? [])].join(' ') : c.url}${c.envTag !== 'none' ? ` · ${c.envTag}` : ''}${c.readOnly ? ' · read-only' : ''}`,
   exists: (c) => !!mcpStore.get(c.name),
-  needs: (c) => secretEntries(c).filter(([, v]) => !v || !isReference(v)).map(([name]) => ({ name, label: name.replace(/^(env|headers)\./, '') })),
+  needs: (c) =>
+    secretEntries(c)
+      .filter(([, v]) => !v || !isReference(v))
+      .map(([name]) => ({ name, label: name.replace(/^(env|headers)\./, '') })),
   stored: (c, _key, name) => {
     const [prefix, k] = name.split(/\.(.+)/) as ['env' | 'headers', string];
     return !!mcpStore.get(c.name)?.[prefix]?.[k];
@@ -402,7 +421,11 @@ const mcp: Section<McpServerConfig> = {
       return notes;
     }
     if (c.oauth) {
-      notes.push(hasOAuthTokens(c.name) ? info('Uses the browser sign-in this app already has for it.') : warning('Sign in to it from the MCP servers page after the import.'));
+      notes.push(
+        hasOAuthTokens(c.name)
+          ? info('Uses the browser sign-in this app already has for it.')
+          : warning('Sign in to it from the MCP servers page after the import.'),
+      );
       return notes;
     }
     const missing = secretEntries(full).some(([, v]) => !v);
@@ -470,7 +493,11 @@ const portals: Section<VendorPortal> = {
   label: 'Test portals',
   description: 'Vendor portals the tester signs in to.',
   exportItems: () =>
-    listPortals().map((p) => ({ key: p.name, data: p, secrets: nonEmpty({ password: secrets.get(`portal.${p.id}.password`), totp: secrets.get(`portal.${p.id}.totp`) }) })),
+    listPortals().map((p) => ({
+      key: p.name,
+      data: p,
+      secrets: nonEmpty({ password: secrets.get(`portal.${p.id}.password`), totp: secrets.get(`portal.${p.id}.totp`) }),
+    })),
   parse: (data, key) => normalizePortals([{ ...(obj(data, 'Portal') as Partial<VendorPortal>), name: key }])[0],
   labelOf: (p) => p.name,
   detailOf: (p) => `${p.url}${p.username ? ` · ${p.username}` : ''}`,
@@ -490,7 +517,9 @@ const portals: Section<VendorPortal> = {
       return [error(errorMessage(e))];
     }
     const id = portalId(p.name);
-    return s.password || (id && secrets.has(`portal.${id}.password`)) ? [] : [warning('No password: the tester cannot sign in until you add it in Settings > Test portals.')];
+    return s.password || (id && secrets.has(`portal.${id}.password`))
+      ? []
+      : [warning('No password: the tester cannot sign in until you add it in Settings > Test portals.')];
   },
   apply(p, s) {
     const others = listPortals().filter((x) => x.name !== p.name);
@@ -671,7 +700,12 @@ const dependabotSection: Section<DependabotConfig> = {
     } catch (e) {
       throw new Error(`Invalid cron expression: ${errorMessage(e)}`);
     }
-    return { enabled: d.enabled !== false, repos: (Array.isArray(d.repos) ? d.repos : []).map(String).filter(Boolean), cron, area: d.area ? String(d.area) : undefined };
+    return {
+      enabled: d.enabled !== false,
+      repos: (Array.isArray(d.repos) ? d.repos : []).map(String).filter(Boolean),
+      cron,
+      area: d.area ? String(d.area) : undefined,
+    };
   },
   labelOf: () => 'Dependabot',
   detailOf: (d) => `${d.repos.length} repositor${d.repos.length === 1 ? 'y' : 'ies'}, ${d.cron}`,
@@ -697,14 +731,14 @@ const automations: Section<AutomationInput> = {
   id: 'automations',
   label: 'Automations',
   description: 'Scheduled agents: instructions, servers, schedule and write policy. Imported paused.',
-  exportItems: () =>
-    scheduler.list().map(({ id: _id, lastRunAt: _a, lastRunId: _b, lastStatus: _c, nextRunAt: _d, ...a }) => ({ key: a.name, data: a })),
+  exportItems: () => scheduler.list().map(({ id: _id, lastRunAt: _a, lastRunId: _b, lastStatus: _c, nextRunAt: _d, ...a }) => ({ key: a.name, data: a })),
   parse(data, key) {
     const { id: _id, ...a } = validateAutomation({ ...(obj(data, 'Automation') as Partial<Automation>), name: key });
     return a;
   },
   labelOf: (a) => a.name,
-  detailOf: (a) => `${a.trigger.type === 'cron' ? a.trigger.expr : a.trigger.type === 'interval' ? `every ${a.trigger.minutes} min` : 'manual'} · writes ${a.writePolicy}`,
+  detailOf: (a) =>
+    `${a.trigger.type === 'cron' ? a.trigger.expr : a.trigger.type === 'interval' ? `every ${a.trigger.minutes} min` : 'manual'} · writes ${a.writePolicy}`,
   exists: (a) => !!automationByName(a.name),
   check(a, _s, ctx) {
     const notes: Note[] = [];
@@ -777,7 +811,13 @@ export function seal(values: SecretValues, password: string): Sealed {
   const iv = randomBytes(12);
   const cipher = createCipheriv('aes-256-gcm', keyFrom(password, salt), iv);
   const data = Buffer.concat([cipher.update(JSON.stringify(values), 'utf8'), cipher.final()]);
-  return { kdf: 'scrypt', salt: salt.toString('base64'), iv: iv.toString('base64'), tag: cipher.getAuthTag().toString('base64'), data: data.toString('base64') };
+  return {
+    kdf: 'scrypt',
+    salt: salt.toString('base64'),
+    iv: iv.toString('base64'),
+    tag: cipher.getAuthTag().toString('base64'),
+    data: data.toString('base64'),
+  };
 }
 
 export function unseal(sealed: Sealed, password: string): SecretValues {
@@ -844,7 +884,11 @@ export function readBundle(value: unknown): ConfigBundle {
     throw badRequest('The file has no sections.');
   }
   for (const [id, items] of Object.entries(b.sections)) {
-    if (!Array.isArray(items) || items.length > MAX_ITEMS || items.some((i) => !i || typeof (i as BundleItem).key !== 'string' || !(i as BundleItem).key.trim())) {
+    if (
+      !Array.isArray(items) ||
+      items.length > MAX_ITEMS ||
+      items.some((i) => !i || typeof (i as BundleItem).key !== 'string' || !(i as BundleItem).key.trim())
+    ) {
       throw badRequest(`Section "${id}" is not a list of items with a key.`);
     }
   }
@@ -875,7 +919,10 @@ interface Prepared {
   check: ItemCheck;
 }
 
-async function prepare(bundle: ConfigBundle, options: { password?: string; provided?: SecretValues; live: boolean }): Promise<{ validation: Validation; prepared: Prepared[] }> {
+async function prepare(
+  bundle: ConfigBundle,
+  options: { password?: string; provided?: SecretValues; live: boolean },
+): Promise<{ validation: Validation; prepared: Prepared[] }> {
   let fileSecrets: SecretValues = {};
   let secretsState: Validation['secrets'] = 'none';
   if (bundle.secrets) {
@@ -905,7 +952,12 @@ async function prepare(bundle: ConfigBundle, options: { password?: string; provi
       const provided = nonEmpty(options.provided?.[id] ?? {});
       const fromFile = nonEmpty(fileSecrets[id] ?? {});
       const values = { ...fromFile, ...provided };
-      const p: Prepared = { section, key: item.key, secrets: values, check: { key: item.key, label: item.key, exists: false, status: 'ok', notes: [], needs: [] } };
+      const p: Prepared = {
+        section,
+        key: item.key,
+        secrets: values,
+        check: { key: item.key, label: item.key, exists: false, status: 'ok', notes: [], needs: [] },
+      };
       prepared.push(p);
       try {
         p.parsed = section.parse(item.data, item.key);
@@ -920,12 +972,20 @@ async function prepare(bundle: ConfigBundle, options: { password?: string; provi
       p.check.exists = section.exists(t, item.key);
       const required = new Set(item.secretKeys ?? []);
       p.check.needs = (section.needs?.(t, item.key) ?? []).map((n) => {
-        const source: NeedView['source'] = provided[n.name] ? 'provided' : fromFile[n.name] ? 'file' : section.stored?.(t, item.key, n.name) ? 'stored' : 'missing';
+        const source: NeedView['source'] = provided[n.name]
+          ? 'provided'
+          : fromFile[n.name]
+            ? 'file'
+            : section.stored?.(t, item.key, n.name)
+              ? 'stored'
+              : 'missing';
         return { name: n.name, label: n.label, required: !!n.required || required.has(n.name), source };
       });
       const missing = p.check.needs.filter((n) => n.required && n.source === 'missing');
       if (missing.length) {
-        p.check.notes.push(error(`Enter ${missing.map((n) => n.label).join(', ')}${bundle.secrets && secretsState === 'locked' ? ', or the file password' : ''}.`));
+        p.check.notes.push(
+          error(`Enter ${missing.map((n) => n.label).join(', ')}${bundle.secrets && secretsState === 'locked' ? ', or the file password' : ''}.`),
+        );
       }
       tasks.push(async () => {
         try {
@@ -956,7 +1016,10 @@ export interface ImportResult {
 }
 
 /** Imports the selected items that pass validation, in dependency order; items with errors are never applied. */
-export async function importConfig(bundleValue: unknown, options: { password?: string; provided?: SecretValues; selection: Partial<Record<SectionId, string[]>> }): Promise<ImportResult> {
+export async function importConfig(
+  bundleValue: unknown,
+  options: { password?: string; provided?: SecretValues; selection: Partial<Record<SectionId, string[]>> },
+): Promise<ImportResult> {
   const bundle = readBundle(bundleValue);
   const { prepared } = await prepare(bundle, { ...options, live: false });
   const result: ImportResult = { applied: [], skipped: [] };
@@ -967,7 +1030,13 @@ export async function importConfig(bundleValue: unknown, options: { password?: s
     }
     const entry = { section: p.section.id, key: p.key, label: p.check.label };
     if (p.check.status === 'error') {
-      result.skipped.push({ ...entry, reason: p.check.notes.filter((n) => n.level === 'error').map((n) => n.text).join(' ') });
+      result.skipped.push({
+        ...entry,
+        reason: p.check.notes
+          .filter((n) => n.level === 'error')
+          .map((n) => n.text)
+          .join(' '),
+      });
       continue;
     }
     try {

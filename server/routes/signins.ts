@@ -1,6 +1,19 @@
 import type { FastifyInstance } from 'fastify';
 import { upstream } from '../mcp/upstream.js';
-import { type ConsoleKind, type AwsSignIn, clearAwsSignIn, saveAwsSignIn, cancelConsole, getConsole, refreshKerberosTicket, saveGithubToken, saveWindowsSignIn, signInStatus, signOut, startConsole } from '../signin/signin.js';
+import {
+  type ConsoleKind,
+  type AwsSignIn,
+  clearAwsSignIn,
+  saveAwsSignIn,
+  cancelConsole,
+  getConsole,
+  refreshKerberosTicket,
+  saveGithubToken,
+  saveWindowsSignIn,
+  signInStatus,
+  signOut,
+  startConsole,
+} from '../signin/signin.js';
 import { errorMessage } from '../util.js';
 import { str } from '../validate.js';
 import { HttpError, body, param } from '../http.js';
@@ -46,7 +59,12 @@ export function registerSigninsRoutes(app: FastifyInstance): void {
 
   app.post('/api/signins/windows', async (req) => {
     const b = body<{ domain: string; realm: string; user: string; password?: string }>(req);
-    const result = await saveWindowsSignIn({ domain: str(b.domain, 'domain', 100), realm: str(b.realm, 'realm', 200), user: str(b.user, 'user', 200), password: b.password });
+    const result = await saveWindowsSignIn({
+      domain: str(b.domain, 'domain', 100),
+      realm: str(b.realm, 'realm', 200),
+      user: str(b.user, 'user', 200),
+      password: b.password,
+    });
     reconnectAfterSignIn('windows');
     return result;
   });

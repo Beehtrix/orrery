@@ -19,11 +19,30 @@ beforeAll(async () => {
   ({ settings, secrets } = await import('../server/settings'));
   rabbitStore = await import('../server/rabbitmq/store');
   settings.set('repos', [{ name: 'core', url: 'https://github.com/o/core.git' }]);
-  settings.set('tracker.areas', [{ name: 'Team', provider: 'azure-devops', organization: 'org', project: 'proj', team: 'team', areaPath: 'proj', workItemTypes: [], stateAfterPullRequest: 'Resolved' }]);
+  settings.set('tracker.areas', [
+    {
+      name: 'Team',
+      provider: 'azure-devops',
+      organization: 'org',
+      project: 'proj',
+      team: 'team',
+      areaPath: 'proj',
+      workItemTypes: [],
+      stateAfterPullRequest: 'Resolved',
+    },
+  ]);
   settings.set('git.branchPrefix', 'feature/');
   secrets.set('github.token', 'personal-token');
   secrets.set('tracker.azure-devops.token', 'personal-pat');
-  rabbitStore.saveConnection({ name: 'dev broker', host: 'rabbit.dev', mgmtPort: 15672, amqpPort: 5672, username: 'guest', password: 'broker-secret', forward: { enabled: false, commands: '' } });
+  rabbitStore.saveConnection({
+    name: 'dev broker',
+    host: 'rabbit.dev',
+    mgmtPort: 15672,
+    amqpPort: 5672,
+    username: 'guest',
+    password: 'broker-secret',
+    forward: { enabled: false, commands: '' },
+  });
 });
 
 const live = { live: false };
@@ -61,7 +80,13 @@ describe('configuration export', () => {
   });
 });
 
-const bundleWith = (sections: Record<string, unknown[]>): unknown => ({ format: share.CONFIG_FORMAT, version: 1, exportedAt: '2026-11-25T00:00:00Z', appVersion: '0.1.0', sections });
+const bundleWith = (sections: Record<string, unknown[]>): unknown => ({
+  format: share.CONFIG_FORMAT,
+  version: 1,
+  exportedAt: '2026-11-25T00:00:00Z',
+  appVersion: '0.1.0',
+  sections,
+});
 
 describe('configuration import', () => {
   it('rejects files that are not a configuration', async () => {
@@ -72,7 +97,20 @@ describe('configuration import', () => {
     // Given a file with a bad repository URL and a broker without its password
     const bundle = bundleWith({
       repos: [{ key: 'bad', data: { url: 'http://insecure.example/repo.git' } }],
-      rabbitmq: [{ key: 'stg broker', data: { host: 'rabbit.stg', mgmtPort: 15672, amqpPort: 5672, username: 'u', tls: false, forward: { enabled: true, commands: 'kubectl port-forward svc/rabbit 15672' } }, secretKeys: ['password'] }],
+      rabbitmq: [
+        {
+          key: 'stg broker',
+          data: {
+            host: 'rabbit.stg',
+            mgmtPort: 15672,
+            amqpPort: 5672,
+            username: 'u',
+            tls: false,
+            forward: { enabled: true, commands: 'kubectl port-forward svc/rabbit 15672' },
+          },
+          secretKeys: ['password'],
+        },
+      ],
     });
 
     // When validating
@@ -101,7 +139,12 @@ describe('configuration import', () => {
         { key: 'web', data: { url: 'https://github.com/o/web.git' } },
         { key: 'bad', data: { url: 'ftp://nope' } },
       ],
-      rabbitmq: [{ key: 'stg broker', data: { host: 'rabbit.stg', mgmtPort: 15672, amqpPort: 5672, username: 'u', tls: false, forward: { enabled: false, commands: '' } } }],
+      rabbitmq: [
+        {
+          key: 'stg broker',
+          data: { host: 'rabbit.stg', mgmtPort: 15672, amqpPort: 5672, username: 'u', tls: false, forward: { enabled: false, commands: '' } },
+        },
+      ],
       general: [{ key: 'general', data: { engine: { default: 'copilot' }, permissionLevel: 'strict', maxReviewCycles: 2, branchPrefix: 'ab/' } }],
     });
 
@@ -141,7 +184,9 @@ describe('configuration import', () => {
 
   it('refuses automations that use MCP servers you do not have', async () => {
     const bundle = bundleWith({
-      automations: [{ key: 'Nightly', data: { prompt: 'Check things', trigger: { type: 'manual' }, servers: ['datadog-prd'], writePolicy: 'deny', enabled: true } }],
+      automations: [
+        { key: 'Nightly', data: { prompt: 'Check things', trigger: { type: 'manual' }, servers: ['datadog-prd'], writePolicy: 'deny', enabled: true } },
+      ],
     });
 
     const v = await share.validateConfig(bundle, live);

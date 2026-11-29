@@ -45,7 +45,11 @@ export function portalsFor(environment: TestEnvironment): VendorPortalView[] {
 }
 
 export function testPortalsFor(environment: TestEnvironment): TestPortal[] {
-  return portalsFor(environment).map(({ passwordSet, totpSet, environments: _e, ...p }) => ({ ...p, passwordSecret: passwordSet ? passwordSecretName(p.id) : undefined, mfa: totpSet }));
+  return portalsFor(environment).map(({ passwordSet, totpSet, environments: _e, ...p }) => ({
+    ...p,
+    passwordSecret: passwordSet ? passwordSecretName(p.id) : undefined,
+    mfa: totpSet,
+  }));
 }
 
 /** Validates portals without storing anything; throws with a message for the user. */
@@ -59,14 +63,24 @@ export function normalizePortals(input: Partial<VendorPortal>[]): VendorPortal[]
     if (!/^https:\/\//i.test(url)) {
       throw new Error(`${name}: the sign-in URL must use https.`);
     }
-    const id = String(p.id || name).toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '').slice(0, 40);
+    const id = String(p.id || name)
+      .toLowerCase()
+      .replace(/[^a-z0-9]+/g, '-')
+      .replace(/^-|-$/g, '')
+      .slice(0, 40);
     return {
       id,
       name: name.slice(0, 100),
-      vendor: String(p.vendor ?? '').trim().slice(0, 50),
-      instance: String(p.instance ?? '').trim().slice(0, 20),
+      vendor: String(p.vendor ?? '')
+        .trim()
+        .slice(0, 50),
+      instance: String(p.instance ?? '')
+        .trim()
+        .slice(0, 20),
       url,
-      username: String(p.username ?? '').trim().slice(0, 200),
+      username: String(p.username ?? '')
+        .trim()
+        .slice(0, 200),
       environments: (p.environments ?? []).filter((e): e is TestEnvironment => ENVIRONMENTS.includes(e)),
       notes: String(p.notes ?? '').slice(0, 2000),
     };

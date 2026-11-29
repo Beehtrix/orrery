@@ -1,12 +1,39 @@
 import { describe, expect, it } from 'vitest';
-import { PLACEHOLDER_MARKER, TASKED_MARKER, isProcessTask, markerComment, placeholderTask, processEstimatesToFill, selectForEstimate, taskingMarker } from '../server/trackers/estimate';
+import {
+  PLACEHOLDER_MARKER,
+  TASKED_MARKER,
+  isProcessTask,
+  markerComment,
+  placeholderTask,
+  processEstimatesToFill,
+  selectForEstimate,
+  taskingMarker,
+} from '../server/trackers/estimate';
 import type { WorkItem } from '../server/trackers/types';
 
-const wi = (id: number, type: string, title: string, state = 'Active', parentId?: number, context = false): WorkItem => ({ id, type, title, state, parentId, context, url: '', source: 'sprint' });
+const wi = (id: number, type: string, title: string, state = 'Active', parentId?: number, context = false): WorkItem => ({
+  id,
+  type,
+  title,
+  state,
+  parentId,
+  context,
+  url: '',
+  source: 'sprint',
+});
 
 describe('isProcessTask', () => {
   it('matches the tasks the template creates', () => {
-    for (const t of ['Tasking', 'Non-Functional Requirements', 'Technical test', 'FA/Technical test', 'FA Test', 'Deploy to stg', 'Deploy VendorExperience MFE to Production', 'Done']) {
+    for (const t of [
+      'Tasking',
+      'Non-Functional Requirements',
+      'Technical test',
+      'FA/Technical test',
+      'FA Test',
+      'Deploy to stg',
+      'Deploy VendorExperience MFE to Production',
+      'Done',
+    ]) {
       expect(isProcessTask(t)).toBe(true);
     }
     for (const t of ['create an endpoint', 'Implementation', 'Fix deploy script']) {
@@ -32,7 +59,8 @@ describe('processEstimatesToFill', () => {
 
 describe('selectForEstimate', () => {
   const types = ['User Story', 'Bug'];
-  const process = (parent: number, base: number): WorkItem[] => ['Tasking', 'Technical test', 'Deploy to stg', 'Done'].map((t, i) => wi(base + i, 'Task', t, 'New', parent));
+  const process = (parent: number, base: number): WorkItem[] =>
+    ['Tasking', 'Technical test', 'Deploy to stg', 'Done'].map((t, i) => wi(base + i, 'Task', t, 'New', parent));
   const described = 'As a reseller I want to see the Azure plans of a tenant so that I can bill them correctly every month.';
   const story = (id: number, title: string, description?: string, state = 'Active'): WorkItem => ({ ...wi(id, 'User Story', title, state), description });
   const modes = (r: ReturnType<typeof selectForEstimate>): [number, string][] => r.pick.map((p) => [p.item.id, p.mode]);
@@ -47,7 +75,12 @@ describe('selectForEstimate', () => {
   });
 
   it('uses the marker comments: tasked stories are skipped, placeholder stories are tasked once they have a description', () => {
-    const items = [story(1, 'Tasked', described), story(2, 'Placeholder, now described', described), wi(20, 'Task', 'Implementation', 'New', 2), story(3, 'Placeholder, still thin')];
+    const items = [
+      story(1, 'Tasked', described),
+      story(2, 'Placeholder, now described', described),
+      wi(20, 'Task', 'Implementation', 'New', 2),
+      story(3, 'Placeholder, still thin'),
+    ];
     const markers = new Map<number, 'tasked' | 'placeholder'>([
       [1, 'tasked'],
       [2, 'placeholder'],

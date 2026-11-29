@@ -34,7 +34,8 @@ export const APP_TOOLS = {
     shape: {},
   },
   app_endpoints: {
-    description: 'Lists the HTTP endpoints of one app feature (method, path, read or write, body and query hints) and its pages. Use the feature id from app_features.',
+    description:
+      'Lists the HTTP endpoints of one app feature (method, path, read or write, body and query hints) and its pages. Use the feature id from app_features.',
     shape: { feature: z.string().describe('Feature id, e.g. e2e, flows, workitems') },
   },
   app_call: {
@@ -108,7 +109,11 @@ function audit(runId: string, tool: string, args: unknown, ok: boolean, started:
   );
 }
 
-async function call(runId: string, host: AppToolHost, args: { method: string; path: string; query?: Record<string, string>; body?: unknown }): Promise<AppToolResult> {
+async function call(
+  runId: string,
+  host: AppToolHost,
+  args: { method: string; path: string; query?: Record<string, string>; body?: unknown },
+): Promise<AppToolResult> {
   const method = String(args.method ?? '').toUpperCase();
   const path = String(args.path ?? '').trim();
   if (!path.startsWith('/api/')) {

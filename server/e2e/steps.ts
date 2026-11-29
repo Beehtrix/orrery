@@ -182,13 +182,21 @@ export async function runMcp(c: McpConfig, vars: Vars, source: string, timeoutMs
     .filter((x): x is { type: 'text'; text: string } => x.type === 'text')
     .map((x) => x.text)
     .join('\n');
-  const images = content.filter((x): x is { type: 'image'; data: string; mimeType: string } => x.type === 'image').map((x) => ({ mimeType: x.mimeType, data: x.data, caption: `${c.tool} image` }));
+  const images = content
+    .filter((x): x is { type: 'image'; data: string; mimeType: string } => x.type === 'image')
+    .map((x) => ({ mimeType: x.mimeType, data: x.data, caption: `${c.tool} image` }));
   const json = withRecords(parseBody(text, ''));
 
   return {
     input: { server: c.server, tool: c.tool, args },
     // The raw text only when it is not JSON: the parsed value says the same and is what checks read.
-    output: { isError: !!result.isError, text: typeof json === 'string' ? text : undefined, json, structured: result.structuredContent, durationMs: Date.now() - started },
+    output: {
+      isError: !!result.isError,
+      text: typeof json === 'string' ? text : undefined,
+      json,
+      structured: result.structuredContent,
+      durationMs: Date.now() - started,
+    },
     images,
     error: result.isError ? `The tool returned an error: ${text.slice(0, 1000)}` : undefined,
   };
@@ -231,7 +239,13 @@ export async function runRabbitPublish(c: RabbitPublishConfig, vars: Vars, signa
     throw new Error(`The headers are not valid JSON once the variables are filled in: ${(e as Error).message}`);
   }
   const properties = { content_type: c.contentType || 'application/json', delivery_mode: 2, headers };
-  const input = { vhost: render(c.vhost, vars), exchange: render(c.exchange, vars), routingKey: render(c.routingKey, vars), properties, payload: parseBody(payload, c.contentType) };
+  const input = {
+    vhost: render(c.vhost, vars),
+    exchange: render(c.exchange, vars),
+    routingKey: render(c.routingKey, vars),
+    properties,
+    payload: parseBody(payload, c.contentType),
+  };
   const res = await rabbitmq.publish(c.connectionId, input.vhost, input.exchange, input.routingKey, payload, properties);
 
   return {

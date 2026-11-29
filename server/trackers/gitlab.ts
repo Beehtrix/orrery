@@ -2,7 +2,19 @@ import { hoursFromSeconds, htmlToText, requestJson, sameUrl } from './common.js'
 import { requireToken } from './credentials.js';
 import { keepTypes } from './github.js';
 import { errorMessage } from '../util.js';
-import type { ArtifactLink, FieldUpdate, Iteration, TeamMember, Tracker, TrackerArea, WorkItem, BoardLoad, WorkItemSource, WorkItemState, WorkItemViewKind } from './types.js';
+import type {
+  ArtifactLink,
+  FieldUpdate,
+  Iteration,
+  TeamMember,
+  Tracker,
+  TrackerArea,
+  WorkItem,
+  BoardLoad,
+  WorkItemSource,
+  WorkItemState,
+  WorkItemViewKind,
+} from './types.js';
 
 const PER_PAGE = 100;
 const MAX_ITEMS = 500;
@@ -102,12 +114,10 @@ export class GitLabTracker implements Tracker {
     }
     const source: WorkItemSource = view === 'sprint' ? 'sprint' : 'backlog';
     const roots =
-      view === 'sprint'
-        ? iteration
-          ? await this.issues(`milestone=${encodeURIComponent(iteration.id)}&state=all`)
-          : []
-        : await this.issues('state=opened');
-    const issues = new Map<number, { issue: GlIssue; source: WorkItemSource; parentIid?: number; context?: boolean }>(roots.map((issue) => [issue.iid, { issue, source }]));
+      view === 'sprint' ? (iteration ? await this.issues(`milestone=${encodeURIComponent(iteration.id)}&state=all`) : []) : await this.issues('state=opened');
+    const issues = new Map<number, { issue: GlIssue; source: WorkItemSource; parentIid?: number; context?: boolean }>(
+      roots.map((issue) => [issue.iid, { issue, source }]),
+    );
     const hierarchy = await this.hierarchy(roots.map((i) => i.iid));
     for (const h of hierarchy) {
       const node = issues.get(h.iid);
@@ -230,8 +240,8 @@ export class GitLabTracker implements Tracker {
         throw new Error(r.workItemUpdate.errors.join('; '));
       }
     } catch {
-      await this.request(`${this.api}/issues/${created.iid}/links`, 'POST', { target_project_id: this.projectPath, target_issue_iid: parentIssue.iid }).catch((e: unknown) =>
-        console.warn(`GitLab issue #${created.iid} was created but not linked to #${parentIssue.iid}: ${errorMessage(e)}`),
+      await this.request(`${this.api}/issues/${created.iid}/links`, 'POST', { target_project_id: this.projectPath, target_issue_iid: parentIssue.iid }).catch(
+        (e: unknown) => console.warn(`GitLab issue #${created.iid} was created but not linked to #${parentIssue.iid}: ${errorMessage(e)}`),
       );
     }
     if (fields.originalEstimate) {
@@ -244,7 +254,9 @@ export class GitLabTracker implements Tracker {
   }
 
   async comments(id: number): Promise<string[]> {
-    return (await this.list<{ body?: string; system?: boolean }>(`${this.api}/issues/${id}/notes?sort=asc&order_by=created_at`)).filter((n) => !n.system).map((n) => n.body ?? '');
+    return (await this.list<{ body?: string; system?: boolean }>(`${this.api}/issues/${id}/notes?sort=asc&order_by=created_at`))
+      .filter((n) => !n.system)
+      .map((n) => n.body ?? '');
   }
 
   async addComment(id: number, html: string): Promise<void> {
@@ -326,14 +338,20 @@ export class GitLabTracker implements Tracker {
     for (let i = 0; i < iids.length; i += GRAPHQL_BATCH) {
       try {
         const data = await this.graphql<{
-          project?: { workItems?: { nodes?: { iid: string; widgets?: { parent?: { iid: string } | null; children?: { nodes?: { iid: string }[] } }[] }[] } } | null;
+          project?: {
+            workItems?: { nodes?: { iid: string; widgets?: { parent?: { iid: string } | null; children?: { nodes?: { iid: string }[] } }[] }[] };
+          } | null;
         }>(
           'query($p: ID!, $iids: [String!]) { project(fullPath: $p) { workItems(iids: $iids, first: 100) { nodes { iid widgets { ... on WorkItemWidgetHierarchy { parent { iid } children(first: 100) { nodes { iid } } } } } } } }',
           { p: this.projectPath, iids: iids.slice(i, i + GRAPHQL_BATCH).map(String) },
         );
         for (const node of data.project?.workItems?.nodes ?? []) {
           const widget = node.widgets?.find((w) => w.children || w.parent);
-          result.push({ iid: Number(node.iid), parentIid: widget?.parent ? Number(widget.parent.iid) : undefined, children: (widget?.children?.nodes ?? []).map((c) => Number(c.iid)) });
+          result.push({
+            iid: Number(node.iid),
+            parentIid: widget?.parent ? Number(widget.parent.iid) : undefined,
+            children: (widget?.children?.nodes ?? []).map((c) => Number(c.iid)),
+          });
         }
       } catch {
         break;

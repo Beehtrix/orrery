@@ -94,7 +94,11 @@ export function ChipSelect({
             {value.map((v) => {
               const o = byValue.get(v.toLowerCase());
               return (
-                <li key={v} className="flex items-center gap-1 rounded-md border bg-secondary py-0.5 pr-0.5 pl-1.5 text-xs text-secondary-foreground" title={o?.hint ? `${v}: ${o.hint}` : v}>
+                <li
+                  key={v}
+                  className="flex items-center gap-1 rounded-md border bg-secondary py-0.5 pr-0.5 pl-1.5 text-xs text-secondary-foreground"
+                  title={o?.hint ? `${v}: ${o.hint}` : v}
+                >
                   {icon && <span className="text-muted-foreground [&>svg]:size-3">{icon}</span>}
                   <span className={cn(!o?.label && 'font-mono')}>{o?.label ?? v}</span>
                   {o?.label && o.label !== v && <span className="font-mono text-[10px] text-muted-foreground">{v}</span>}
@@ -137,7 +141,12 @@ export function ChipSelect({
         </span>
       </div>
       {open && (
-        <div id={listId} role="listbox" aria-label={label} className="absolute z-30 mt-1 max-h-72 w-full overflow-auto rounded-md border bg-popover p-1 text-popover-foreground shadow-md">
+        <div
+          id={listId}
+          role="listbox"
+          aria-label={label}
+          className="absolute z-30 mt-1 max-h-72 w-full overflow-auto rounded-md border bg-popover p-1 text-popover-foreground shadow-md"
+        >
           {suggestions.map((o, i) => (
             <div
               key={o.value}
@@ -173,7 +182,15 @@ export function ChipSelect({
           )}
           {!suggestions.length && !offerTyped && (
             <p className="px-2 py-1.5 text-sm text-muted-foreground">
-              {error ? `Could not load the list: ${error}${customHint ? ` ${customHint}` : ''}` : loading ? 'Loading...' : query ? `Nothing matches.${customHint ? ` ${customHint}` : ''}` : options?.length ? 'Everything is selected.' : (customHint ?? 'Nothing to pick from.')}
+              {error
+                ? `Could not load the list: ${error}${customHint ? ` ${customHint}` : ''}`
+                : loading
+                  ? 'Loading...'
+                  : query
+                    ? `Nothing matches.${customHint ? ` ${customHint}` : ''}`
+                    : options?.length
+                      ? 'Everything is selected.'
+                      : (customHint ?? 'Nothing to pick from.')}
             </p>
           )}
         </div>

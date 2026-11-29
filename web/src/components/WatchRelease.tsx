@@ -40,7 +40,14 @@ const INSPECT_DELAY_MS = 350;
 
 const STAGES = ['Pipeline', 'Approvals', 'Merge', 'Rollout'] as const;
 /** Index of the stage a release is at in STAGES. */
-const STAGE_OF: Record<WatchStep, number> = { 'pipeline-running': 0, 'pipeline-failed': 0, 'awaiting-approval': 1, 'ready-to-merge': 2, merged: 3, abandoned: 1 };
+const STAGE_OF: Record<WatchStep, number> = {
+  'pipeline-running': 0,
+  'pipeline-failed': 0,
+  'awaiting-approval': 1,
+  'ready-to-merge': 2,
+  merged: 3,
+  abandoned: 1,
+};
 const STOPPED: WatchStep[] = ['pipeline-failed', 'abandoned'];
 
 function StageLine({ step }: { step: WatchStep }) {
@@ -89,7 +96,11 @@ function PreviewCard({ p }: { p: WatchPreview }) {
         )}
         {p.pr && (
           <a href={p.pr.url} target="_blank" rel="noreferrer" className="inline-flex min-w-0 items-center gap-1.5">
-            <GitPullRequestIcon className="size-3.5 shrink-0" /> <span className="truncate">PR {p.pr.id}: {p.pr.title}</span> <ExternalLinkIcon className="size-3 shrink-0" />
+            <GitPullRequestIcon className="size-3.5 shrink-0" />{' '}
+            <span className="truncate">
+              PR {p.pr.id}: {p.pr.title}
+            </span>{' '}
+            <ExternalLinkIcon className="size-3 shrink-0" />
           </a>
         )}
         {p.services.length > 0 && <span className="text-muted-foreground">Services: {p.services.join(', ')}</span>}
@@ -163,7 +174,12 @@ export function WatchReleaseForm({
     setWatching(true);
     setError(undefined);
     try {
-      const r = await post<{ existing: boolean; deployment: Deployment }>('/api/deploy/watch', { url: link, workItemId: workItem?.id, workItemTitle: workItem?.title, area });
+      const r = await post<{ existing: boolean; deployment: Deployment }>('/api/deploy/watch', {
+        url: link,
+        workItemId: workItem?.id,
+        workItemTitle: workItem?.title,
+        area,
+      });
       onClose();
       navigate(`/deployments/${r.deployment.id}`);
     } catch (e) {
@@ -199,7 +215,8 @@ export function WatchReleaseForm({
         {!link && (
           <p className="text-xs text-muted-foreground">
             For a release someone else started: its <span className="font-medium">pipeline run</span> (…/_build/results?buildId=…) or its{' '}
-            <span className="font-medium">release pull request</span>. Tracking continues from where it is: approvals, merge and rollout. Tip: paste a link anywhere on this page.
+            <span className="font-medium">release pull request</span>. Tracking continues from where it is: approvals, merge and rollout. Tip: paste a link
+            anywhere on this page.
           </p>
         )}
         {!link && isDemoMode() && (

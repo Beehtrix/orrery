@@ -97,7 +97,9 @@ export function codingAgent(): AcpAgentId {
   if (s.coder && isAcpEngine(s.coder) && agentEnabled(s, s.coder)) {
     return s.coder;
   }
-  throw new Error(`These runs need a coding agent with a shell and the repository files, and the default engine (${id}) is an API connection. Choose an agent as the default engine, or set a coding agent in Settings > Engines.`);
+  throw new Error(
+    `These runs need a coding agent with a shell and the repository files, and the default engine (${id}) is an API connection. Choose an agent as the default engine, or set a coding agent in Settings > Engines.`,
+  );
 }
 
 export function engineFor(id: EngineId | undefined): Engine {

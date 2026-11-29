@@ -64,7 +64,14 @@ export function registerRabbitRoutes(app: FastifyInstance): void {
   });
 
   app.post(`${base}/:id/publish`, async (req) => {
-    const b = (req.body ?? {}) as { vhost?: string; exchange?: string; routingKey?: string; payload?: string; contentType?: string; headers?: Record<string, unknown> };
+    const b = (req.body ?? {}) as {
+      vhost?: string;
+      exchange?: string;
+      routingKey?: string;
+      payload?: string;
+      contentType?: string;
+      headers?: Record<string, unknown>;
+    };
     if (typeof b.vhost !== 'string') {
       throw fail(400, 'vhost is required');
     }

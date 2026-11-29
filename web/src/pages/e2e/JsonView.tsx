@@ -8,7 +8,13 @@ export interface PathActions {
 }
 
 const childPath = (parent: string, key: string | number): string =>
-  typeof key === 'number' ? `${parent}[${key}]` : /^[A-Za-z_$][\w$-]*$/.test(key) ? (parent ? `${parent}.${key}` : key) : `${parent}["${key.replace(/"/g, '\\"')}"]`;
+  typeof key === 'number'
+    ? `${parent}[${key}]`
+    : /^[A-Za-z_$][\w$-]*$/.test(key)
+      ? parent
+        ? `${parent}.${key}`
+        : key
+      : `${parent}["${key.replace(/"/g, '\\"')}"]`;
 
 function Scalar({ value }: { value: unknown }) {
   if (value === null) {
@@ -28,21 +34,43 @@ function Scalar({ value }: { value: unknown }) {
 }
 
 function Actions({ path, value, actions }: { path: string; value: unknown; actions: PathActions }) {
-  const btn = 'inline-flex size-5 cursor-pointer items-center justify-center rounded text-muted-foreground hover:bg-accent hover:text-foreground [&_svg]:size-3';
+  const btn =
+    'inline-flex size-5 cursor-pointer items-center justify-center rounded text-muted-foreground hover:bg-accent hover:text-foreground [&_svg]:size-3';
 
   return (
     <span className="ml-2 hidden shrink-0 items-center gap-0.5 group-hover/row:inline-flex">
       {actions.onAssert && (
-        <button data-slot="e2e-button" type="button" className={btn} title={`Assert on ${path}`} aria-label={`Assert on ${path}`} onClick={() => actions.onAssert!(path, value)}>
+        <button
+          data-slot="e2e-button"
+          type="button"
+          className={btn}
+          title={`Assert on ${path}`}
+          aria-label={`Assert on ${path}`}
+          onClick={() => actions.onAssert!(path, value)}
+        >
           <ListChecksIcon />
         </button>
       )}
       {actions.onExtract && (
-        <button data-slot="e2e-button" type="button" className={btn} title={`Save ${path} as a variable`} aria-label={`Extract ${path}`} onClick={() => actions.onExtract!(path, value)}>
+        <button
+          data-slot="e2e-button"
+          type="button"
+          className={btn}
+          title={`Save ${path} as a variable`}
+          aria-label={`Extract ${path}`}
+          onClick={() => actions.onExtract!(path, value)}
+        >
           <VariableIcon />
         </button>
       )}
-      <button data-slot="e2e-button" type="button" className={btn} title="Copy the path" aria-label={`Copy ${path}`} onClick={() => void navigator.clipboard.writeText(path)}>
+      <button
+        data-slot="e2e-button"
+        type="button"
+        className={btn}
+        title="Copy the path"
+        aria-label={`Copy ${path}`}
+        onClick={() => void navigator.clipboard.writeText(path)}
+      >
         <CopyIcon />
       </button>
     </span>
@@ -73,7 +101,13 @@ function Node({ name, value, path, depth, actions }: { name?: string | number; v
   return (
     <div>
       <div className="group/row flex min-w-0 items-center rounded px-1 hover:bg-muted/60" style={{ paddingLeft: depth * 14 }}>
-        <button data-slot="e2e-button" type="button" className="mr-0.5 inline-flex size-4 cursor-pointer items-center justify-center text-muted-foreground" onClick={() => setOpen(!open)} aria-label={open ? 'Collapse' : 'Expand'}>
+        <button
+          data-slot="e2e-button"
+          type="button"
+          className="mr-0.5 inline-flex size-4 cursor-pointer items-center justify-center text-muted-foreground"
+          onClick={() => setOpen(!open)}
+          aria-label={open ? 'Collapse' : 'Expand'}
+        >
           {open ? <ChevronDownIcon className="size-3.5" /> : <ChevronRightIcon className="size-3.5" />}
         </button>
         {label}

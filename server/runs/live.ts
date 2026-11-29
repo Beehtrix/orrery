@@ -1,4 +1,17 @@
-import { appendFileSync, chmodSync, closeSync, copyFileSync, existsSync, mkdirSync, openSync, readFileSync, readSync, rmSync, statSync, writeFileSync } from 'node:fs';
+import {
+  appendFileSync,
+  chmodSync,
+  closeSync,
+  copyFileSync,
+  existsSync,
+  mkdirSync,
+  openSync,
+  readFileSync,
+  readSync,
+  rmSync,
+  statSync,
+  writeFileSync,
+} from 'node:fs';
 import path from 'node:path';
 import { paths } from '../config.js';
 import { bus } from '../events.js';
@@ -232,7 +245,13 @@ const capturing = new Map<string, { pending?: () => Promise<void> }>();
  * Keeps a screenshot after each browser action so the user can follow the agent's browser.
  * `screenshot` takes one through the same server; failures never affect the agent.
  */
-export function recordBrowserAction(runId: string, tool: string, args: Record<string, unknown> | undefined, result: ToolResult, screenshot: () => Promise<ToolResult>): void {
+export function recordBrowserAction(
+  runId: string,
+  tool: string,
+  args: Record<string, unknown> | undefined,
+  result: ToolResult,
+  screenshot: () => Promise<ToolResult>,
+): void {
   if (!tool.startsWith('browser_') || !RUN_ID.test(runId)) {
     return;
   }

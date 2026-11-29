@@ -92,7 +92,11 @@ export function stdioLaunch(cfg: McpServerConfig): StdioLaunch {
 }
 
 export function remoteHeaders(cfg: McpServerConfig): Record<string, string> {
-  const headers = Object.fromEntries(Object.entries(cfg.headers).map(([k, v]) => [k, expand(v)]).filter(([, v]) => v !== ''));
+  const headers = Object.fromEntries(
+    Object.entries(cfg.headers)
+      .map(([k, v]) => [k, expand(v)])
+      .filter(([, v]) => v !== ''),
+  );
   const token = githubToken();
   if (cfg.useGithubAuth && token && !Object.keys(headers).some((h) => h.toLowerCase() === 'authorization')) {
     headers.Authorization = `Bearer ${token}`;

@@ -1,10 +1,21 @@
 import { CompassIcon, FlaskConicalIcon, LogOutIcon } from 'lucide-react';
 import { Button } from '@/components/ui/button';
-import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuLabel, DropdownMenuSeparator, DropdownMenuTrigger } from '@/components/ui/dropdown-menu';
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuLabel,
+  DropdownMenuSeparator,
+  DropdownMenuTrigger,
+} from '@/components/ui/dropdown-menu';
 import { setDemoMode } from '../demo/mode';
 
 export const DEMO_TOUR: { path: string; title: string; hint: string }[] = [
-  { path: '/investigate', title: 'Chat: investigate production', hint: 'Ask "Why are invoices failing in prd?" and watch it read Datadog, the database and the code.' },
+  {
+    path: '/investigate',
+    title: 'Chat: investigate production',
+    hint: 'Ask "Why are invoices failing in prd?" and watch it read Datadog, the database and the code.',
+  },
   { path: '/monitoring', title: 'Daily monitoring report', hint: 'Findings with evidence, root cause, data-fix scripts and code fixes to delegate.' },
   { path: '/monitoring/services', title: 'Service health', hint: 'Errors, latency and incidents per service at a glance.' },
   { path: '/workitems', title: 'Work items', hint: 'Sprint tree: implement a task, split a story, run a technical test.' },
@@ -23,7 +34,10 @@ export function DemoBanner({ navigate }: { navigate: (p: string) => void }) {
     <div role="status" className="relative z-10 flex shrink-0 items-center gap-2 border-b border-violet-500/30 bg-violet-500/10 px-4 py-1.5 text-sm">
       <FlaskConicalIcon className="size-4 shrink-0 text-violet-500" />
       <span className="shrink-0 font-medium">Demo mode</span>
-      <span className="min-w-0 flex-1 truncate text-muted-foreground" title="Simulated data and agents. Nothing reaches your accounts, servers or Azure DevOps.">
+      <span
+        className="min-w-0 flex-1 truncate text-muted-foreground"
+        title="Simulated data and agents. Nothing reaches your accounts, servers or Azure DevOps."
+      >
         Simulated data and agents. Nothing reaches your accounts, servers or Azure DevOps.
       </span>
       <DropdownMenu>

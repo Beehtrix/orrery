@@ -11,7 +11,6 @@ import { HttpError, body } from '../http.js';
 import { settingsView } from './settings.js';
 import { importFiles, importText } from './mcp.js';
 
-
 export function registerSetupRoutes(app: FastifyInstance): void {
   // ---------- setup ----------
   app.get('/api/setup/state', async () => {
@@ -20,7 +19,11 @@ export function registerSetupRoutes(app: FastifyInstance): void {
       completed: settings.get<boolean>('setup.completed', false),
       passphraseSet: passphraseSet(),
       signins: await signInStatus(),
-      mcp: { total: mcp.length, connected: mcp.filter((s) => s.state === 'connected').length, failed: mcp.filter((s) => s.state === 'failed' || s.state === 'needs-auth').length },
+      mcp: {
+        total: mcp.length,
+        connected: mcp.filter((s) => s.state === 'connected').length,
+        failed: mcp.filter((s) => s.state === 'failed' || s.state === 'needs-auth').length,
+      },
       importFiles: importFiles(),
       settings: settingsView(),
     };

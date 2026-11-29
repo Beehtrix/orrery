@@ -46,12 +46,17 @@ export function evidenceLogsUrl(app: string, input: LogsLinkInput, now = Date.no
   if (id && !ID.test(id)) {
     throw new Error('correlationId must be the id as logged (letters, digits, - . : _).');
   }
-  for (const [name, value] of [['service', input.service], ['env', input.env]] as const) {
+  for (const [name, value] of [
+    ['service', input.service],
+    ['env', input.env],
+  ] as const) {
     if (value && !TAG_VALUE.test(value)) {
       throw new Error(`${name} must be a plain Datadog tag value.`);
     }
   }
-  const terms = [input.service && `service:${input.service}`, input.env && `env:${input.env}`, id && `(${correlationQuery(id)})`, input.query?.trim()].filter(Boolean);
+  const terms = [input.service && `service:${input.service}`, input.env && `env:${input.env}`, id && `(${correlationQuery(id)})`, input.query?.trim()].filter(
+    Boolean,
+  );
   if (!terms.length) {
     throw new Error('Give a correlationId, a service and env, or a query.');
   }

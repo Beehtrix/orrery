@@ -19,10 +19,7 @@
   "postAttachCommand": "node scripts/dev-attach.mjs",
   "customizations": {
     "vscode": {
-      "extensions": [
-        "vitest.explorer",
-        "bradlc.vscode-tailwindcss"
-      ]
+      "extensions": ["vitest.explorer", "bradlc.vscode-tailwindcss"]
     }
   }
 }

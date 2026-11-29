@@ -69,7 +69,17 @@ describe('self update', () => {
     expect(args.slice(0, 4)).toEqual(['run', '-d', '--name', HELPER_NAME]);
     expect(args).toContain('/run/desktop/mnt/host/c/src:/host');
     expect(args).toContain('/run/host-services/docker.proxy.sock:/var/run/docker.sock');
-    expect(args.slice(args.indexOf('docker:cli'))).toEqual(['docker:cli', 'docker', 'compose', '-f', '/host/Orrery/docker-compose.yml', 'up', '-d', '--build', 'orrery']);
+    expect(args.slice(args.indexOf('docker:cli'))).toEqual([
+      'docker:cli',
+      'docker',
+      'compose',
+      '-f',
+      '/host/Orrery/docker-compose.yml',
+      'up',
+      '-d',
+      '--build',
+      'orrery',
+    ]);
   });
 
   it('refuses to start the helper without the host folder mount', () => {
@@ -78,7 +88,11 @@ describe('self update', () => {
   });
 
   it('lists the missing commits newest first with their first line', () => {
-    const commit = (sha: string, message: string) => ({ sha, html_url: `u/${sha}`, commit: { message, author: { name: 'Ann', date: '2026-01-01T00:00:00Z' } } });
+    const commit = (sha: string, message: string) => ({
+      sha,
+      html_url: `u/${sha}`,
+      commit: { message, author: { name: 'Ann', date: '2026-01-01T00:00:00Z' } },
+    });
     const result = compareResult({ status: 'ahead', ahead_by: 2, html_url: 'cmp', commits: [commit('a1', 'First'), commit('b2', 'Second\n\nbody')] });
     expect(result.behind).toBe(2);
     expect(result.latest).toBe('b2');

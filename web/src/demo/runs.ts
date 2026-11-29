@@ -132,7 +132,10 @@ export function startRun(spec: RunSpec): RunSnapshot {
     push(run, { role: 'user', text: spec.prompt, ts: Date.now() });
     run.snapshot.meta.lastUserAt = Date.now();
   }
-  publish(run, run.transcript.map((_, i) => i));
+  publish(
+    run,
+    run.transcript.map((_, i) => i),
+  );
   void continueWith(run, spec.script, spec.endStatus ?? (spec.kind === 'chat' ? 'idle' : 'done'));
   return { ...run.snapshot };
 }
@@ -172,7 +175,14 @@ async function continueWith(run: DemoRun, steps: Step[], endStatus: string): Pro
       await sleep((step.pause ?? 200) * SPEED);
       publish(run, [push(run, { role: 'system', text: step.system, ts: Date.now() })]);
     } else if ('tool' in step) {
-      const tool: ToolActivity = { id: newId('tool'), title: step.tool, category: step.category ?? 'tool', status: 'in_progress', detail: step.detail, startedAt: Date.now() };
+      const tool: ToolActivity = {
+        id: newId('tool'),
+        title: step.tool,
+        category: step.category ?? 'tool',
+        status: 'in_progress',
+        detail: step.detail,
+        startedAt: Date.now(),
+      };
       const i = push(run, { role: 'tool', text: '', ts: Date.now(), tool });
       run.snapshot.activity = step.tool;
       publish(run, [i]);
@@ -359,13 +369,21 @@ export function buildTree(includeArchived: boolean): SessionNode[] {
         const isParent = home !== m.workItemId;
         const flow = flows.get(home);
         n = node(`wi:${home}`, (isParent ? m.workItemParent?.title : m.workItemTitle) ?? flow?.story.title ?? `AB#${home}`, 'workItem', {
-          workItem: { id: home, type: isParent ? (m.workItemParent?.type ?? 'User Story') : m.workItemType, url: isParent ? m.workItemParent?.url : m.workItemUrl },
+          workItem: {
+            id: home,
+            type: isParent ? (m.workItemParent?.type ?? 'User Story') : m.workItemType,
+            url: isParent ? m.workItemParent?.url : m.workItemUrl,
+          },
           flow: flow && { id: flow.id, status: flow.status },
         });
         placed.set(home, n);
         workItems.children.push(n);
       }
-      const label = r.title.split(/\s*AB#\d+/)[0].replace(/:$/, '').trim() || KIND_LABELS[r.kind];
+      const label =
+        r.title
+          .split(/\s*AB#\d+/)[0]
+          .replace(/:$/, '')
+          .trim() || KIND_LABELS[r.kind];
       add(n, r, label, home !== m.workItemId ? (m.workItemTitle ?? `AB#${m.workItemId}`) : undefined);
     } else if (r.kind === 'chat') {
       add(chats, r, r.title);

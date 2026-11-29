@@ -47,8 +47,13 @@ function createProxy(name: string, runId: string): Server {
     }
     const result = await upstream.callTool(name, req.params.name, args, source);
     if (upstream.config(name)?.catalogId === 'playwright' && !result.isError) {
-      recordBrowserAction(runId, req.params.name, args, result as Parameters<typeof recordBrowserAction>[3], async () =>
-        (await upstream.callTool(name, 'browser_take_screenshot', { type: 'jpeg' }, `${source}:live-view`)) as Parameters<typeof recordBrowserAction>[3],
+      recordBrowserAction(
+        runId,
+        req.params.name,
+        args,
+        result as Parameters<typeof recordBrowserAction>[3],
+        async () =>
+          (await upstream.callTool(name, 'browser_take_screenshot', { type: 'jpeg' }, `${source}:live-view`)) as Parameters<typeof recordBrowserAction>[3],
       );
     }
 

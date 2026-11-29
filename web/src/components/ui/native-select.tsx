@@ -10,7 +10,10 @@ function NativeSelect({
 }: Omit<React.ComponentProps<'select'>, 'size'> & { size?: 'sm' | 'default'; variant?: 'default' | 'ghost' }) {
   const ghost = variant === 'ghost';
   return (
-    <div className={cn('group/native-select relative has-[select:disabled]:opacity-50', ghost ? 'w-auto' : 'w-full', className)} data-slot="native-select-wrapper">
+    <div
+      className={cn('group/native-select relative has-[select:disabled]:opacity-50', ghost ? 'w-auto' : 'w-full', className)}
+      data-slot="native-select-wrapper"
+    >
       <select
         data-slot="native-select"
         data-size={size}
@@ -24,7 +27,10 @@ function NativeSelect({
         {...props}
       />
       <ChevronDownIcon
-        className={cn('pointer-events-none absolute right-3 top-1/2 size-4 -translate-y-1/2 select-none text-muted-foreground opacity-50', ghost && 'right-1.5 size-3.5')}
+        className={cn(
+          'pointer-events-none absolute right-3 top-1/2 size-4 -translate-y-1/2 select-none text-muted-foreground opacity-50',
+          ghost && 'right-1.5 size-3.5',
+        )}
         aria-hidden="true"
       />
     </div>

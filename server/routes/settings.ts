@@ -28,12 +28,24 @@ export function settingsView(): Record<string, unknown> {
   return {
     engine,
     engines: listEngines(),
-    acpAgents: Object.values(ACP_AGENTS).map((d) => ({ id: d.id, label: d.label, docs: d.docs, apiKeyEnv: d.apiKeyEnv, apiKeySet: secrets.has(acpApiKeySecret(d.id)), signIn: !!d.login })),
+    acpAgents: Object.values(ACP_AGENTS).map((d) => ({
+      id: d.id,
+      label: d.label,
+      docs: d.docs,
+      apiKeyEnv: d.apiKeyEnv,
+      apiKeySet: secrets.has(acpApiKeySecret(d.id)),
+      signIn: !!d.login,
+    })),
     apiPresets: API_PRESETS,
     apiKeysSet: Object.fromEntries((engine.apis ?? []).map((c) => [c.id, secrets.has(apiKeySecret(c.id))])),
     areas: settings.get<TrackerArea[]>('tracker.areas', defaults.areas).map(normalizeArea),
     activeArea: settings.get<string>('tracker.activeArea', ''),
-    trackers: TRACKER_KINDS.map((kind) => ({ kind, label: TRACKER_LABELS[kind], tokenSet: secrets.has(trackerTokenKey(kind)), profile: TRACKER_PROFILES[kind] })),
+    trackers: TRACKER_KINDS.map((kind) => ({
+      kind,
+      label: TRACKER_LABELS[kind],
+      tokenSet: secrets.has(trackerTokenKey(kind)),
+      profile: TRACKER_PROFILES[kind],
+    })),
     trackerAccounts: Object.fromEntries(TRACKER_KINDS.filter((k) => TRACKER_PROFILES[k].account).map((k) => [k, trackerAccount(k)])),
     trackerServer: settings.get<string | null>('tracker.server', null),
     repos: settings.get<RepoConfig[]>('repos', defaults.repos),
@@ -135,7 +147,12 @@ export function registerSettingsRoutes(app: FastifyInstance): void {
       }
       for (const [kind, account] of Object.entries(b.trackerAccounts ?? {})) {
         if (TRACKER_KINDS.includes(kind as TrackerKind) && TRACKER_PROFILES[kind as TrackerKind].account) {
-          settings.set(trackerAccountKey(kind as TrackerKind), String(account ?? '').trim().slice(0, 200));
+          settings.set(
+            trackerAccountKey(kind as TrackerKind),
+            String(account ?? '')
+              .trim()
+              .slice(0, 200),
+          );
         }
       }
       if (areas) {
@@ -177,14 +194,21 @@ export function registerSettingsRoutes(app: FastifyInstance): void {
     if (!Array.isArray(b.portals)) {
       throw new HttpError(400, 'portals is required');
     }
-    const before = portalsView().map((p) => p.id).join();
+    const before = portalsView()
+      .map((p) => p.id)
+      .join();
     try {
       savePortals(b.portals);
     } catch (e) {
       throw new HttpError(400, errorMessage(e));
     }
     // The browser server reads the portal secrets at start; restarting it interrupts running tests, so only when they changed.
-    if (b.portals.some((p) => p.password !== undefined || p.totpSecret !== undefined) || portalsView().map((p) => p.id).join() !== before) {
+    if (
+      b.portals.some((p) => p.password !== undefined || p.totpSecret !== undefined) ||
+      portalsView()
+        .map((p) => p.id)
+        .join() !== before
+    ) {
       upstream.restartCatalog('playwright');
     }
     return portalsView();

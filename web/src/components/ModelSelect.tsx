@@ -1,9 +1,9 @@
-import { useEffect, useState } from "react";
-import { NativeSelect } from "@/components/ui/native-select";
-import { get, useLoad } from "../api";
-import type { SettingsView } from "../types";
+import { useEffect, useState } from 'react';
+import { NativeSelect } from '@/components/ui/native-select';
+import { get, useLoad } from '../api';
+import type { SettingsView } from '../types';
 
-export type ModelPurpose = "implement" | "chat";
+export type ModelPurpose = 'implement' | 'chat';
 
 export interface ModelInfo {
   id: string;
@@ -25,7 +25,7 @@ export interface ModelsView {
 let requests = new Map<string, Promise<ModelsView>>();
 
 // Saved engine settings can change the model lists.
-window.addEventListener("orrery:settings-saved", () => {
+window.addEventListener('orrery:settings-saved', () => {
   requests = new Map();
 });
 
@@ -33,11 +33,7 @@ window.addEventListener("orrery:settings-saved", () => {
 function loadModels(engine: string): Promise<ModelsView> {
   let request = requests.get(engine);
   if (!request) {
-    request = get<ModelsView>(
-      engine
-        ? `/api/models?engine=${encodeURIComponent(engine)}`
-        : "/api/models",
-    ).catch((e: Error) => {
+    request = get<ModelsView>(engine ? `/api/models?engine=${encodeURIComponent(engine)}` : '/api/models').catch((e: Error) => {
       requests.delete(engine);
       throw e;
     });
@@ -75,21 +71,16 @@ export interface ModelChoice {
 const effortKey = (purpose: ModelPurpose): string => `orrery:effort:${purpose}`;
 
 /** The model to use for a purpose on an engine ('' = default engine, null = not known yet), defaulting to the last one picked for it; the effort follows what the model offers. */
-export function useModelChoice(
-  purpose: ModelPurpose,
-  engine: string | null = "",
-): ModelChoice {
+export function useModelChoice(purpose: ModelPurpose, engine: string | null = ''): ModelChoice {
   const [view, setView] = useState<ModelsView>();
   const [error, setError] = useState<string>();
-  const [model, setModel] = useState("");
-  const [picked, setPicked] = useState(
-    () => localStorage.getItem(effortKey(purpose)) ?? "",
-  );
+  const [model, setModel] = useState('');
+  const [picked, setPicked] = useState(() => localStorage.getItem(effortKey(purpose)) ?? '');
   useEffect(() => {
     let cancelled = false;
     setView(undefined);
     setError(undefined);
-    setModel("");
+    setModel('');
     if (engine === null) {
       return;
     }
@@ -100,10 +91,8 @@ export function useModelChoice(
         }
         setView(v);
         setError(v.error);
-        const preferred = [v.last[purpose], v.configured, v.defaultId].find(
-          (id) => id && v.models.some((m) => m.id === id),
-        );
-        setModel(preferred || v.models[0]?.id || "");
+        const preferred = [v.last[purpose], v.configured, v.defaultId].find((id) => id && v.models.some((m) => m.id === id));
+        setModel(preferred || v.models[0]?.id || '');
       })
       .catch((e: Error) => !cancelled && setError(e.message));
     return () => {
@@ -118,9 +107,7 @@ export function useModelChoice(
     defaultId: view?.defaultId,
     error,
     unavailable: !view && !!error,
-    effort: info?.efforts?.includes(picked)
-      ? picked
-      : (info?.defaultEffort ?? ""),
+    effort: info?.efforts?.includes(picked) ? picked : (info?.defaultEffort ?? ''),
     setEffort: (effort) => {
       setPicked(effort);
       localStorage.setItem(effortKey(purpose), effort);
@@ -138,15 +125,12 @@ export function codingAgent(s: SettingsView): string | undefined {
 
 /** Model choice for implement-like runs, on the coding agent's model list. */
 export function useCodingModelChoice(): ModelChoice {
-  const settings = useLoad<SettingsView>("/api/settings");
-  return useModelChoice(
-    "implement",
-    settings.data ? (codingAgent(settings.data) ?? null) : null,
-  );
+  const settings = useLoad<SettingsView>('/api/settings');
+  return useModelChoice('implement', settings.data ? (codingAgent(settings.data) ?? null) : null);
 }
 
 /** The models of an engine ('' = default engine), once loaded. */
-export function useModels(engine = ""): ModelsView | undefined {
+export function useModels(engine = ''): ModelsView | undefined {
   const [view, setView] = useState<ModelsView>();
   useEffect(() => {
     let cancelled = false;
@@ -161,35 +145,26 @@ export function useModels(engine = ""): ModelsView | undefined {
 }
 
 /** Display name of a model, once the list is loaded. */
-export function useModelName(id?: string, engine = ""): string | undefined {
+export function useModelName(id?: string, engine = ''): string | undefined {
   const view = useModels(engine);
   return id && (view?.models.find((m) => m.id === id)?.name ?? id);
 }
 
 const EFFORT_LABELS: Record<string, string> = {
-  default: "Default effort",
-  none: "No reasoning",
-  minimal: "Minimal",
-  low: "Low",
-  medium: "Medium",
-  high: "High",
-  xhigh: "Extra High",
-  max: "Max",
-  ultra: "Ultra",
+  default: 'Default effort',
+  none: 'No reasoning',
+  minimal: 'Minimal',
+  low: 'Low',
+  medium: 'Medium',
+  high: 'High',
+  xhigh: 'Extra High',
+  max: 'Max',
+  ultra: 'Ultra',
 };
 
-export const effortLabel = (effort: string): string =>
-  EFFORT_LABELS[effort] ?? effort;
+export const effortLabel = (effort: string): string => EFFORT_LABELS[effort] ?? effort;
 
-export function EffortSelect({
-  choice,
-  className,
-  variant,
-}: {
-  choice: ModelChoice;
-  className?: string;
-  variant?: "default" | "ghost";
-}) {
+export function EffortSelect({ choice, className, variant }: { choice: ModelChoice; className?: string; variant?: 'default' | 'ghost' }) {
   const { effort, setEffort, efforts, defaultEffort } = choice;
   if (!efforts?.length) {
     return null;
@@ -207,19 +182,18 @@ export function EffortSelect({
       {efforts.map((e) => (
         <option key={e} value={e}>
           {effortLabel(e)}
-          {e === defaultEffort ? "  (default)" : ""}
+          {e === defaultEffort ? '  (default)' : ''}
         </option>
       ))}
     </NativeSelect>
   );
 }
 
-
 const PRICE: Record<string, string> = {
-  low: "$",
-  medium: "$$",
-  high: "$$$",
-  very_high: "$$$$",
+  low: '$',
+  medium: '$$',
+  high: '$$$',
+  very_high: '$$$$',
 };
 
 export function ModelSelect({
@@ -230,8 +204,8 @@ export function ModelSelect({
 }: {
   choice: ModelChoice;
   className?: string;
-  size?: "sm" | "default";
-  variant?: "default" | "ghost";
+  size?: 'sm' | 'default';
+  variant?: 'default' | 'ghost';
 }) {
   const { model, setModel, models, defaultId, error } = choice;
   if (models && !models.length) {
@@ -251,16 +225,12 @@ export function ModelSelect({
       // Keep keys out of a surrounding menu's typeahead.
       onKeyDown={(e) => e.stopPropagation()}
     >
-      {!models && (
-        <option value="">
-          {error ? "Models unavailable" : "Loading models..."}
-        </option>
-      )}
+      {!models && <option value="">{error ? 'Models unavailable' : 'Loading models...'}</option>}
       {models?.map((m) => (
         <option key={m.id} value={m.id}>
           {m.name}
-          {m.price && PRICE[m.price] ? `  ${PRICE[m.price]}` : ""}
-          {m.id === defaultId ? "  (default)" : ""}
+          {m.price && PRICE[m.price] ? `  ${PRICE[m.price]}` : ''}
+          {m.id === defaultId ? '  (default)' : ''}
         </option>
       ))}
     </NativeSelect>

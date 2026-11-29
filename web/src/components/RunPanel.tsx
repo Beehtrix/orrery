@@ -1,4 +1,15 @@
-import { ArchiveIcon, ArchiveRestoreIcon, CircleAlertIcon, CodeIcon, ExternalLinkIcon, GitForkIcon, InfoIcon, RotateCcwIcon, ShieldQuestionIcon, SquareIcon } from 'lucide-react';
+import {
+  ArchiveIcon,
+  ArchiveRestoreIcon,
+  CircleAlertIcon,
+  CodeIcon,
+  ExternalLinkIcon,
+  GitForkIcon,
+  InfoIcon,
+  RotateCcwIcon,
+  ShieldQuestionIcon,
+  SquareIcon,
+} from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
 import { Alert, AlertDescription } from '@/components/ui/alert';
 import { Badge, type BadgeVariant } from '@/components/ui/badge';
@@ -85,7 +96,8 @@ export interface Checkpoints {
   fork: (m: ChatMessage) => void;
 }
 
-const CHECKPOINT_ACTION = 'flex cursor-pointer items-center rounded px-1.5 py-0.5 hover:bg-accent hover:text-foreground disabled:cursor-not-allowed disabled:opacity-50 disabled:hover:bg-transparent';
+const CHECKPOINT_ACTION =
+  'flex cursor-pointer items-center rounded px-1.5 py-0.5 hover:bg-accent hover:text-foreground disabled:cursor-not-allowed disabled:opacity-50 disabled:hover:bg-transparent';
 
 function CheckpointBar({ m, checkpoints }: { m: ChatMessage; checkpoints: Checkpoints }) {
   return (
@@ -96,13 +108,22 @@ function CheckpointBar({ m, checkpoints }: { m: ChatMessage; checkpoints: Checkp
         data-slot="checkpoint-action"
         className={CHECKPOINT_ACTION}
         disabled={!checkpoints.canRestore}
-        title={checkpoints.canRestore ? 'Remove this message and everything after it, and put it back in the message box' : 'Stop the chat to restore a checkpoint'}
+        title={
+          checkpoints.canRestore ? 'Remove this message and everything after it, and put it back in the message box' : 'Stop the chat to restore a checkpoint'
+        }
         onClick={() => checkpoints.restore(m)}
       >
         Restore checkpoint
       </button>
       <span aria-hidden>·</span>
-      <button type="button" data-slot="checkpoint-action" className={CHECKPOINT_ACTION} title="Fork: a new chat with the conversation before this message" aria-label="Fork from here" onClick={() => checkpoints.fork(m)}>
+      <button
+        type="button"
+        data-slot="checkpoint-action"
+        className={CHECKPOINT_ACTION}
+        title="Fork: a new chat with the conversation before this message"
+        aria-label="Fork from here"
+        onClick={() => checkpoints.fork(m)}
+      >
         <GitForkIcon className="size-3.5" />
       </button>
       <span className="h-px flex-1 bg-border" />
@@ -110,7 +131,17 @@ function CheckpointBar({ m, checkpoints }: { m: ChatMessage; checkpoints: Checkp
   );
 }
 
-export function Transcript({ runId, messages, showThoughts, checkpoints }: { runId: string; messages: ChatMessage[]; showThoughts: boolean; checkpoints?: Checkpoints }) {
+export function Transcript({
+  runId,
+  messages,
+  showThoughts,
+  checkpoints,
+}: {
+  runId: string;
+  messages: ChatMessage[];
+  showThoughts: boolean;
+  checkpoints?: Checkpoints;
+}) {
   return (
     <div className="transcript">
       {messages.map((m, i) => {
@@ -342,7 +373,13 @@ export function RunPanel({ id, compact, onOpenRun }: { id: string; compact?: boo
                 </a>
               )}
               {m.hostPath && (
-                <button type="button" data-slot="path" className="cursor-pointer font-mono hover:text-foreground" title="Copy path" onClick={() => void navigator.clipboard.writeText(m.hostPath!)}>
+                <button
+                  type="button"
+                  data-slot="path"
+                  className="cursor-pointer font-mono hover:text-foreground"
+                  title="Copy path"
+                  onClick={() => void navigator.clipboard.writeText(m.hostPath!)}
+                >
                   {m.hostPath}
                 </button>
               )}
@@ -358,14 +395,26 @@ export function RunPanel({ id, compact, onOpenRun }: { id: string; compact?: boo
           <div className="flex shrink-0 items-center gap-3">
             {m.workFolderUrl && m.workFolderUrl !== m.vscodeUrl && (
               <Button size="sm" variant="outline" asChild>
-                <a href={inNewWindow(m.workFolderUrl)} className="no-underline hover:no-underline" title="The agent's scripts, results and copies. Needs the Dev Containers extension">
+                <a
+                  href={inNewWindow(m.workFolderUrl)}
+                  className="no-underline hover:no-underline"
+                  title="The agent's scripts, results and copies. Needs the Dev Containers extension"
+                >
                   <CodeIcon /> Agent folder
                 </a>
               </Button>
             )}
             {m.vscodeUrl && (
               <Button size="sm" variant={m.implementMode === 'vscode' ? 'default' : 'outline'} asChild>
-                <a href={inNewWindow(m.vscodeUrl)} className="no-underline hover:no-underline" title={m.hostPath || m.vscodeUrl.startsWith('vscode://file/') ? 'Opens the folder in VS Code on your computer' : 'Needs the Dev Containers extension'}>
+                <a
+                  href={inNewWindow(m.vscodeUrl)}
+                  className="no-underline hover:no-underline"
+                  title={
+                    m.hostPath || m.vscodeUrl.startsWith('vscode://file/')
+                      ? 'Opens the folder in VS Code on your computer'
+                      : 'Needs the Dev Containers extension'
+                  }
+                >
                   <CodeIcon /> Open in VS Code
                 </a>
               </Button>
@@ -379,7 +428,12 @@ export function RunPanel({ id, compact, onOpenRun }: { id: string; compact?: boo
               </Button>
             )}
             {!active && onOpenRun && ['test', 'implement', 'subtask'].includes(snapshot.kind) && m.workItemId && (
-              <Button variant="outline" size="sm" title="Start the same task again as a new run" onClick={() => confirm('Start this task again as a new run?') && void restart()}>
+              <Button
+                variant="outline"
+                size="sm"
+                title="Start the same task again as a new run"
+                onClick={() => confirm('Start this task again as a new run?') && void restart()}
+              >
                 <RotateCcwIcon /> Restart task
               </Button>
             )}
@@ -400,7 +454,12 @@ export function RunPanel({ id, compact, onOpenRun }: { id: string; compact?: boo
         <div className="progress">
           <span>{m.progress.text}</span>
           {m.progress.total ? (
-            <div className="h-1.5 w-40 overflow-hidden rounded-full bg-muted" role="progressbar" aria-valuemax={m.progress.total} aria-valuenow={m.progress.done ?? 0}>
+            <div
+              className="h-1.5 w-40 overflow-hidden rounded-full bg-muted"
+              role="progressbar"
+              aria-valuemax={m.progress.total}
+              aria-valuenow={m.progress.done ?? 0}
+            >
               <div className="h-full bg-primary transition-all" style={{ width: `${Math.min(100, ((m.progress.done ?? 0) / m.progress.total) * 100)}%` }} />
             </div>
           ) : null}
@@ -461,11 +520,23 @@ export function RunPanel({ id, compact, onOpenRun }: { id: string; compact?: boo
           value={text}
           onChange={setText}
           pasted={pasted}
-          placeholder={snapshot.kind === 'chat' ? 'Ask a follow-up question... (Enter to send, Shift+Enter for a new line, paste images)' : active ? 'Answer or give instructions to the agent...' : 'Continue the conversation: the agent picks up from this transcript...'}
+          placeholder={
+            snapshot.kind === 'chat'
+              ? 'Ask a follow-up question... (Enter to send, Shift+Enter for a new line, paste images)'
+              : active
+                ? 'Answer or give instructions to the agent...'
+                : 'Continue the conversation: the agent picks up from this transcript...'
+          }
           onSend={() => void send()}
           onStop={active ? () => void post(`/api/runs/${id}/stop`).catch((e: Error) => setError(e.message)) : undefined}
           controls={snapshot.kind === 'chat' && <ChatServers meta={m} update={updateSettings} />}
-          info={snapshot.kind === 'chat' && !m.engine?.startsWith('api:') ? <ChatModel meta={m} update={updateSettings} /> : <RunModel model={m.model} effort={m.effort} engine={m.engine} />}
+          info={
+            snapshot.kind === 'chat' && !m.engine?.startsWith('api:') ? (
+              <ChatModel meta={m} update={updateSettings} />
+            ) : (
+              <RunModel model={m.model} effort={m.effort} engine={m.engine} />
+            )
+          }
         />
       </div>
     </div>

@@ -1,11 +1,21 @@
 import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
-import { createSession, destroySession, isAuthenticated, passphraseSet, setPassphrase, verifyPassphrase, loginFailed, loginSucceeded, loginWaitSeconds, setupRequired } from '../auth.js';
+import {
+  createSession,
+  destroySession,
+  isAuthenticated,
+  passphraseSet,
+  setPassphrase,
+  verifyPassphrase,
+  loginFailed,
+  loginSucceeded,
+  loginWaitSeconds,
+  setupRequired,
+} from '../auth.js';
 import { config } from '../config.js';
 import { type AppEvent, bus, notify } from '../events.js';
 import { settings } from '../settings.js';
 import { str } from '../validate.js';
 import { HttpError, body } from '../http.js';
-
 
 export function registerAuthRoutes(app: FastifyInstance): void {
   // ---------- health and auth ----------

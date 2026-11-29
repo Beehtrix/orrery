@@ -104,13 +104,19 @@ export function transaction<T>(work: () => T): T {
 }
 
 export function all<T>(sql: string, ...params: SQLInputValue[]): T[] {
-  return getDb().prepare(sql).all(...params) as T[];
+  return getDb()
+    .prepare(sql)
+    .all(...params) as T[];
 }
 
 export function one<T>(sql: string, ...params: SQLInputValue[]): T | undefined {
-  return getDb().prepare(sql).get(...params) as T | undefined;
+  return getDb()
+    .prepare(sql)
+    .get(...params) as T | undefined;
 }
 
 export function run(sql: string, ...params: SQLInputValue[]): void {
-  getDb().prepare(sql).run(...params);
+  getDb()
+    .prepare(sql)
+    .run(...params);
 }

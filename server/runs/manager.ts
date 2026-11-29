@@ -25,13 +25,23 @@ import { type PromptContext, type TestEnvironment, type TestRequest } from './pr
 import { deleteLive } from './live.js';
 import { ACTIVE, type ChatMessage, type ImplementMode, Run, type RunKind, type RunMeta, type RunSnapshot, type RunStatus, StoppedError } from './run.js';
 import { type SessionNode, type TreeRun } from './tree.js';
-import { createChat, chatSend, configureChat, checkpoint, restore, fork, send } from "./parts/chat.js";
-import { tree, archive, describeWorkItems } from "./parts/sessions.js";
-import { movePrWorkItem, onPullRequestOpened, watchPullRequests } from "./parts/pullRequests.js";
-import { startImplement, pickUpWorkItem, startPublish } from "./parts/implement.js";
-import { startSubtask, storyChildren, storyComments, markersFor, finishTasking, fillProcessEstimates, createSubtaskRun, executeSubtask, startSprintEstimate } from "./parts/tasking.js";
-import { startTest, linkTestPage } from "./parts/testing.js";
-import { startAutomation, startMonitoring, startFix, startAutopilot } from "./parts/background.js";
+import { createChat, chatSend, configureChat, checkpoint, restore, fork, send } from './parts/chat.js';
+import { tree, archive, describeWorkItems } from './parts/sessions.js';
+import { movePrWorkItem, onPullRequestOpened, watchPullRequests } from './parts/pullRequests.js';
+import { startImplement, pickUpWorkItem, startPublish } from './parts/implement.js';
+import {
+  startSubtask,
+  storyChildren,
+  storyComments,
+  markersFor,
+  finishTasking,
+  fillProcessEstimates,
+  createSubtaskRun,
+  executeSubtask,
+  startSprintEstimate,
+} from './parts/tasking.js';
+import { startTest, linkTestPage } from './parts/testing.js';
+import { startAutomation, startMonitoring, startFix, startAutopilot } from './parts/background.js';
 
 export const SPRINT_ESTIMATE_PARALLEL = 3;
 export const MAX_INSTRUCTIONS = 4000;
@@ -308,7 +318,9 @@ export class RunManager {
     const areas = settings.get<TrackerArea[]>('tracker.areas', defaults.areas).map(normalizeArea);
     const active = areas.find((a) => a.name === settings.get<string>('tracker.activeArea', '')) ?? areas[0];
     const catalogIds = active ? TRACKER_MCP[active.provider] : [];
-    const server = settings.get<string | null>('tracker.server', null) ?? upstream.names().find((n) => upstream.config(n)?.enabled && catalogIds.includes(upstream.config(n)?.catalogId ?? ''));
+    const server =
+      settings.get<string | null>('tracker.server', null) ??
+      upstream.names().find((n) => upstream.config(n)?.enabled && catalogIds.includes(upstream.config(n)?.catalogId ?? ''));
     return server ? { [server]: 'tracker' } : {};
   }
 
@@ -615,7 +627,14 @@ export class RunManager {
    * `shared`: the task is coded on the branch of that story (one pull request for the story later);
    * its commits are pushed without opening a pull request.
    */
-  startImplement(area: TrackerArea, workItemId: number, repo: RepoConfig, mode: ImplementMode = 'container', model?: string, shared?: { storyId: number }): Promise<Run> {
+  startImplement(
+    area: TrackerArea,
+    workItemId: number,
+    repo: RepoConfig,
+    mode: ImplementMode = 'container',
+    model?: string,
+    shared?: { storyId: number },
+  ): Promise<Run> {
     return startImplement(this, area, workItemId, repo, mode, model, shared);
   }
 
@@ -656,7 +675,14 @@ export class RunManager {
     return fillProcessEstimates(this, area, load);
   }
 
-  createSubtaskRun(area: TrackerArea, wi: WorkItem, auto: boolean, mode: EstimateMode = 'implementation', children: WorkItem[] = [], placeholderId?: number): Run {
+  createSubtaskRun(
+    area: TrackerArea,
+    wi: WorkItem,
+    auto: boolean,
+    mode: EstimateMode = 'implementation',
+    children: WorkItem[] = [],
+    placeholderId?: number,
+  ): Run {
     return createSubtaskRun(this, area, wi, auto, mode, children, placeholderId);
   }
 
@@ -702,7 +728,10 @@ export class RunManager {
 
   // ---------- Monitoring ----------
 
-  startMonitoring(input: { reportId: string; title: string; prompt: string; servers: string[]; timeoutMinutes: number }, onEnd: (run: Run) => Promise<void>): Run {
+  startMonitoring(
+    input: { reportId: string; title: string; prompt: string; servers: string[]; timeoutMinutes: number },
+    onEnd: (run: Run) => Promise<void>,
+  ): Run {
     return startMonitoring(this, input, onEnd);
   }
 
@@ -712,7 +741,10 @@ export class RunManager {
   }
 
   /** Auto-pilot: brings a pull request branch up to date with its base, fixes conflicts, failing checks and review comments, pushes, and replies to each comment. */
-  startAutopilot(input: { workItemId?: number; areaName?: string; repo: RepoConfig; branch: string; prUrl: string; prompt: string; model?: string }, onEnd: (run: Run) => Promise<void>): Promise<Run> {
+  startAutopilot(
+    input: { workItemId?: number; areaName?: string; repo: RepoConfig; branch: string; prUrl: string; prompt: string; model?: string },
+    onEnd: (run: Run) => Promise<void>,
+  ): Promise<Run> {
     return startAutopilot(this, input, onEnd);
   }
 

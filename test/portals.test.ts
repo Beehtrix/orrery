@@ -30,7 +30,17 @@ describe('vendor portals', () => {
           repos: [],
           date: '2026-11-19',
           portals: [
-            { id: 'pc-uk', name: 'Partner Center UK', vendor: 'Microsoft', instance: 'UK', url: 'https://partner.microsoft.com', username: 'u@x.com', notes: '', passwordSecret: 'PORTAL_PC_UK_PASSWORD', mfa: true },
+            {
+              id: 'pc-uk',
+              name: 'Partner Center UK',
+              vendor: 'Microsoft',
+              instance: 'UK',
+              url: 'https://partner.microsoft.com',
+              username: 'u@x.com',
+              notes: '',
+              passwordSecret: 'PORTAL_PC_UK_PASSWORD',
+              mfa: true,
+            },
           ],
         },
       },

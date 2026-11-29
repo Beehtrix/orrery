@@ -71,7 +71,13 @@ function installedChromium(): string | undefined {
     .filter((d) => /^chromium-\d+$/.test(d))
     .sort((a, b) => Number(b.split('-')[1]) - Number(a.split('-')[1]));
   for (const dir of revisions) {
-    for (const candidate of ['chrome-linux64/chrome', 'chrome-linux/chrome', 'chrome-win64/chrome.exe', 'chrome-win/chrome.exe', 'chrome-mac/Chromium.app/Contents/MacOS/Chromium']) {
+    for (const candidate of [
+      'chrome-linux64/chrome',
+      'chrome-linux/chrome',
+      'chrome-win64/chrome.exe',
+      'chrome-win/chrome.exe',
+      'chrome-mac/Chromium.app/Contents/MacOS/Chromium',
+    ]) {
       const file = path.join(root, dir, candidate);
       if (existsSync(file)) {
         return file;
@@ -83,7 +89,10 @@ function installedChromium(): string | undefined {
 }
 
 async function launch(settings: TestSettings['browser']): Promise<Browser> {
-  const base: LaunchOptions = { headless: settings.headless || process.platform === 'linux', args: process.platform === 'linux' ? ['--no-sandbox', '--disable-dev-shm-usage'] : [] };
+  const base: LaunchOptions = {
+    headless: settings.headless || process.platform === 'linux',
+    args: process.platform === 'linux' ? ['--no-sandbox', '--disable-dev-shm-usage'] : [],
+  };
   const attempts: LaunchOptions[] = [];
   if (settings.channel === 'msedge' || (settings.channel === 'auto' && process.platform === 'win32')) {
     attempts.push({ ...base, channel: 'msedge' });
@@ -277,7 +286,12 @@ export class BrowserSession {
     const out: BrowserOutput = { url: page.url(), title: await page.title().catch(() => '') };
     if (wholePage) {
       // Check element without an element: assertions on `text` look at everything the page shows.
-      out.text = (await page.locator('body').innerText({ timeout: 3000 }).catch(() => undefined))?.trim();
+      out.text = (
+        await page
+          .locator('body')
+          .innerText({ timeout: 3000 })
+          .catch(() => undefined)
+      )?.trim();
       out.visible = !!out.text;
     }
     if (selector?.trim()) {
@@ -311,8 +325,9 @@ export class BrowserSession {
       return undefined;
     }
 
-    return ((await page.evaluate(([px, py]) => (window as unknown as { __daDescribeAt?: (a: number, b: number) => unknown }).__daDescribeAt?.(px, py), [x, y]).catch(() => undefined)) ??
-      undefined) as (PageElement & { secret?: boolean }) | undefined;
+    return ((await page
+      .evaluate(([px, py]) => (window as unknown as { __daDescribeAt?: (a: number, b: number) => unknown }).__daDescribeAt?.(px, py), [x, y])
+      .catch(() => undefined)) ?? undefined) as (PageElement & { secret?: boolean }) | undefined;
   }
 
   /** The visible elements of the page now, each with a selector that finds exactly it; waits while the page is still (nearly) empty. */
@@ -321,9 +336,10 @@ export class BrowserSession {
     if (!page || page.isClosed()) {
       return undefined;
     }
-    const take = async (): Promise<Omit<PageSnapshot, 'capturedAt'> | undefined> => (await page.evaluate(SNAPSHOT_SCRIPT).catch(() => undefined)) as Omit<PageSnapshot, 'capturedAt'> | undefined;
+    const take = async (): Promise<Omit<PageSnapshot, 'capturedAt'> | undefined> =>
+      (await page.evaluate(SNAPSHOT_SCRIPT).catch(() => undefined)) as Omit<PageSnapshot, 'capturedAt'> | undefined;
     let data = await take();
-    for (const until = Date.now() + SNAPSHOT_SETTLE_MS; (data?.elements.length ?? 0) === 0 && Date.now() < until; ) {
+    for (const until = Date.now() + SNAPSHOT_SETTLE_MS; (data?.elements.length ?? 0) === 0 && Date.now() < until;) {
       await page.waitForTimeout(500).catch(() => undefined);
       data = (await take()) ?? data;
     }
@@ -488,7 +504,7 @@ export class BrowserSession {
     if (!this.authRejectedAt || Date.now() - this.authRejectedAt > 30_000) {
       return false;
     }
-    for (const until = Date.now() + REDIRECT_SETTLE_MS; Date.now() < until; ) {
+    for (const until = Date.now() + REDIRECT_SETTLE_MS; Date.now() < until;) {
       await page.waitForTimeout(300).catch(() => undefined);
       if (await isSignIn()) {
         return true;

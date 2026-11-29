@@ -15,9 +15,21 @@ import {
   isApproved,
   sameVersion,
 } from './ado.js';
-import { start, inspect, prReleaseTag, watch, merge, cancel, analyze, components, componentState, componentsForCommit, rememberComponent } from "./parts/release.js";
-import { draft, resolvePeople, holdAnnouncement, skipAnnouncement, sendAnnouncement, prepareAnnouncement, sendDue } from "./parts/announcements.js";
-import { advance, verify, gitHasTag, verifyDatadog, argoApp, checkDatadog, argocdLinks, poll } from "./parts/progress.js";
+import {
+  start,
+  inspect,
+  prReleaseTag,
+  watch,
+  merge,
+  cancel,
+  analyze,
+  components,
+  componentState,
+  componentsForCommit,
+  rememberComponent,
+} from './parts/release.js';
+import { draft, resolvePeople, holdAnnouncement, skipAnnouncement, sendAnnouncement, prepareAnnouncement, sendDue } from './parts/announcements.js';
+import { advance, verify, gitHasTag, verifyDatadog, argoApp, checkDatadog, argocdLinks, poll } from './parts/progress.js';
 
 export type DeployStatus = 'queued' | 'awaiting-approval' | 'ready-to-merge' | 'merged' | 'deployed' | 'failed' | 'cancelled';
 export const ACTIVE: DeployStatus[] = ['queued', 'awaiting-approval', 'ready-to-merge', 'merged'];
@@ -151,7 +163,13 @@ export interface Analysis {
   states: ComponentState[];
 }
 
-const toDeployment = (r: Row): Deployment => ({ ...(JSON.parse(r.data) as Deployment), id: r.id, createdAt: r.created_at, updatedAt: r.updated_at, status: r.status });
+const toDeployment = (r: Row): Deployment => ({
+  ...(JSON.parse(r.data) as Deployment),
+  id: r.id,
+  createdAt: r.created_at,
+  updatedAt: r.updated_at,
+  status: r.status,
+});
 
 export const clean = (value: unknown, fallback: string, max: number): string => (typeof value === 'string' ? value.trim().slice(0, max) || fallback : fallback);
 
@@ -167,7 +185,9 @@ export function approvalWarning(d: Pick<Deployment, 'pr' | 'approved'>): string 
     return `Rejected or waiting for author: ${rejected.join(', ')}.`;
   }
   const contributors = d.pr.contributors ?? [];
-  const pending = contributors.length ? contributors.filter((c) => !c.approved).map((c) => c.name) : d.pr.reviewers.filter((r) => r.vote < 5).map((r) => r.name);
+  const pending = contributors.length
+    ? contributors.filter((c) => !c.approved).map((c) => c.name)
+    : d.pr.reviewers.filter((r) => r.vote < 5).map((r) => r.name);
   return pending.length ? `Waiting for the approval of: ${pending.join(', ')}.` : 'The pull request has no reviewers yet.';
 }
 
@@ -198,7 +218,9 @@ export function announcementPeople(pr: PrInfo | undefined): Person[] {
     return [];
   }
   const byName = (name: string): string | undefined => pr.reviewers.find((r) => r.name.toLowerCase() === name.toLowerCase())?.email;
-  return pr.contributors?.length ? pr.contributors.map((c) => ({ name: c.name, email: byName(c.name) })) : pr.reviewers.map((r) => ({ name: r.name, email: r.email }));
+  return pr.contributors?.length
+    ? pr.contributors.map((c) => ({ name: c.name, email: byName(c.name) }))
+    : pr.reviewers.map((r) => ({ name: r.name, email: r.email }));
 }
 
 /** Title (app - env - version) and editable text of the announcement; `@Name` tags the person. Production also tags the sign-off members. */
@@ -245,7 +267,11 @@ export function rolloutFromLogs(
     const current = seen.filter((s) => atLeastVersion(s.tag, releaseTag));
     const others = seen.filter((s) => !atLeastVersion(s.tag, releaseTag) && now - s.at < OLD_POD_QUIET_MS);
     const otherTags = [...new Set(others.map((o) => o.tag))].join(', ');
-    const running = current.map((s) => s.tag).sort(compareVersions).pop() ?? releaseTag;
+    const running =
+      current
+        .map((s) => s.tag)
+        .sort(compareVersions)
+        .pop() ?? releaseTag;
     const label = sameVersion(running, releaseTag) ? releaseTag : `${running} (includes ${releaseTag})`;
     const silent = !current.length && !others.length;
     const ok = silent ? trustGit : current.length > 0 && others.length === 0;
@@ -258,7 +284,11 @@ export function rolloutFromLogs(
           : `${service}: ${label} running`;
     return { service, version: current.length ? running : (seen[0]?.tag ?? ''), ok, detail };
   });
-  return { ok: per.length > 0 && per.every((p) => p.ok), detail: per.map((p) => p.detail).join('; '), versions: per.map(({ service, version }) => ({ service, version })) };
+  return {
+    ok: per.length > 0 && per.every((p) => p.ok),
+    detail: per.map((p) => p.detail).join('; '),
+    versions: per.map(({ service, version }) => ({ service, version })),
+  };
 }
 
 /**
@@ -281,11 +311,17 @@ export function prStep(pr: PrInfo): { step: WatchStep; detail: string } {
   const approved = people.filter((p) => p.approved).length;
   return {
     step: 'awaiting-approval',
-    detail: rejected ? `${rejected} reviewer${rejected > 1 ? 's' : ''} waiting or rejected` : `${approved} of ${people.length} ${pr.contributors.length ? 'contributors' : 'reviewers'} approved`,
+    detail: rejected
+      ? `${rejected} reviewer${rejected > 1 ? 's' : ''} waiting or rejected`
+      : `${approved} of ${people.length} ${pr.contributors.length ? 'contributors' : 'reviewers'} approved`,
   };
 }
 
-export function releaseDecision(env: DeployEnv, taskTag: string | undefined, state: Pick<ComponentState, 'dev' | 'stg' | 'prd'>): { kind: 'start' | 'wait' | 'already'; detail: string } {
+export function releaseDecision(
+  env: DeployEnv,
+  taskTag: string | undefined,
+  state: Pick<ComponentState, 'dev' | 'stg' | 'prd'>,
+): { kind: 'start' | 'wait' | 'already'; detail: string } {
   const release = env === 'stg' ? state.dev : state.stg;
   const current = env === 'stg' ? state.stg : state.prd;
   const source = env === 'stg' ? 'dev' : 'staging';
@@ -302,7 +338,10 @@ export function releaseDecision(env: DeployEnv, taskTag: string | undefined, sta
     return { kind: 'already', detail: `${envName(env)} already runs ${current}${sameVersion(current, release) ? '' : ` (includes ${release})`}` };
   }
 
-  return { kind: 'start', detail: `release ${release}${taskTag && compareVersions(release, taskTag) > 0 ? ` (ahead of the task tag ${taskTag}: includes later changes)` : ''}` };
+  return {
+    kind: 'start',
+    detail: `release ${release}${taskTag && compareVersions(release, taskTag) > 0 ? ` (ahead of the task tag ${taskTag}: includes later changes)` : ''}`,
+  };
 }
 
 export function normalizeDeployConfig(rest: Partial<DeployConfig>, current: DeployConfig): DeployConfig {
@@ -316,7 +355,9 @@ export function normalizeDeployConfig(rest: Partial<DeployConfig>, current: Depl
     argocdUrl: { ...current.argocdUrl, ...rest.argocdUrl },
   };
   for (const env of ['stg', 'prd'] as const) {
-    const url = String(next.argocdUrl[env] ?? '').trim().replace(/\/+$/, '');
+    const url = String(next.argocdUrl[env] ?? '')
+      .trim()
+      .replace(/\/+$/, '');
     if (url && !/^https:\/\//i.test(url)) {
       throw new Error('Argo CD URLs must start with https://');
     }

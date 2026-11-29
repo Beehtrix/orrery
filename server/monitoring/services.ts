@@ -274,7 +274,10 @@ export class ServicesHealth {
     const [now, history, usage] = await Promise.all([
       metric(
         {
-          queries: (['running', 'restarts', 'cpuRequest', 'cpuLimit', 'memoryRequest', 'memoryLimit'] as const).map((k) => ({ query: q[k], aggregator: 'last' })),
+          queries: (['running', 'restarts', 'cpuRequest', 'cpuLimit', 'memoryRequest', 'memoryLimit'] as const).map((k) => ({
+            query: q[k],
+            aggregator: 'last',
+          })),
           response_format: 'scalar',
           from: NOW_WINDOW,
           to: 'now',

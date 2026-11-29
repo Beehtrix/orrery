@@ -1,4 +1,15 @@
-import { BotIcon, BotMessageSquareIcon, CheckIcon, CircleCheckIcon, EyeIcon, EyeOffIcon, GitPullRequestIcon, HistoryIcon, Loader2Icon, XIcon } from 'lucide-react';
+import {
+  BotIcon,
+  BotMessageSquareIcon,
+  CheckIcon,
+  CircleCheckIcon,
+  EyeIcon,
+  EyeOffIcon,
+  GitPullRequestIcon,
+  HistoryIcon,
+  Loader2Icon,
+  XIcon,
+} from 'lucide-react';
 import { useState } from 'react';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
@@ -42,7 +53,10 @@ const isMe = (login: string, me?: string): boolean => !!me && login.toLowerCase(
 export const approvedByMe = (p: ReviewPr, me?: string): boolean => p.approvedBy.some((l) => isMe(l, me));
 
 /** The logins, you first as "you". */
-export const youFirst = (logins: string[], me?: string): string[] => [...(logins.some((l) => isMe(l, me)) ? ['you'] : []), ...logins.filter((l) => !isMe(l, me))];
+export const youFirst = (logins: string[], me?: string): string[] => [
+  ...(logins.some((l) => isMe(l, me)) ? ['you'] : []),
+  ...logins.filter((l) => !isMe(l, me)),
+];
 
 /** Hash route of the Team pull requests card in Settings. */
 export const REVIEWS_SETTINGS = '/settings/reviews';
@@ -159,7 +173,11 @@ export function ReviewRequests({ view: d }: { view?: ReviewWatchView }) {
                 .filter(Boolean)
                 .join('\n')}
             >
-              {mine ? <CircleCheckIcon className="size-3.5 shrink-0 text-emerald-500" /> : <GitPullRequestIcon className="size-3.5 shrink-0 text-muted-foreground" />}
+              {mine ? (
+                <CircleCheckIcon className="size-3.5 shrink-0 text-emerald-500" />
+              ) : (
+                <GitPullRequestIcon className="size-3.5 shrink-0 text-muted-foreground" />
+              )}
               <div className="min-w-0 flex-1">
                 <div className="truncate text-sm">{p.title}</div>
                 <div className="truncate text-[11px] text-muted-foreground">
@@ -182,7 +200,13 @@ export function ReviewRequests({ view: d }: { view?: ReviewWatchView }) {
                   {mine ? 'Open' : 'Review'}
                 </a>
               </Button>
-              <Button variant="ghost" size="xs" title="Ignore this pull request" aria-label={`Ignore ${p.repo} #${p.number}`} onClick={() => void ignorePrs([p.url])}>
+              <Button
+                variant="ghost"
+                size="xs"
+                title="Ignore this pull request"
+                aria-label={`Ignore ${p.repo} #${p.number}`}
+                onClick={() => void ignorePrs([p.url])}
+              >
                 <EyeOffIcon />
               </Button>
             </div>

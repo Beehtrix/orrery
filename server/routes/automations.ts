@@ -4,7 +4,6 @@ import { HttpError, param } from '../http.js';
 import { body } from '../http.js';
 import { guard } from '../http.js';
 
-
 export function registerAutomationsRoutes(app: FastifyInstance): void {
   // ---------- automations ----------
   app.get('/api/automations', async () => scheduler.list());

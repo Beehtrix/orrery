@@ -1,64 +1,47 @@
-import { GlobeIcon, PlusIcon, Trash2Icon } from "lucide-react";
-import { useEffect, useState } from "react";
-import { Field } from "@/components/layout";
-import { Alert, AlertDescription } from "@/components/ui/alert";
-import { Button } from "@/components/ui/button";
-import {
-  Card,
-  CardAction,
-  CardContent,
-  CardDescription,
-  CardHeader,
-  CardTitle,
-} from "@/components/ui/card";
-import { Checkbox } from "@/components/ui/checkbox";
-import { Input } from "@/components/ui/input";
-import { Label } from "@/components/ui/label";
-import { Textarea } from "@/components/ui/textarea";
-import { put, useLoad } from "../../api";
-import { useAutoSave, useSaveStatusSlot } from "@/lib/autosave";
-import type { TestEnvironment, VendorPortal } from "../../types";
+import { GlobeIcon, PlusIcon, Trash2Icon } from 'lucide-react';
+import { useEffect, useState } from 'react';
+import { Field } from '@/components/layout';
+import { Alert, AlertDescription } from '@/components/ui/alert';
+import { Button } from '@/components/ui/button';
+import { Card, CardAction, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
+import { Checkbox } from '@/components/ui/checkbox';
+import { Input } from '@/components/ui/input';
+import { Label } from '@/components/ui/label';
+import { Textarea } from '@/components/ui/textarea';
+import { put, useLoad } from '../../api';
+import { useAutoSave, useSaveStatusSlot } from '@/lib/autosave';
+import type { TestEnvironment, VendorPortal } from '../../types';
 
 type PortalDraft = VendorPortal & { password: string; totpSecret: string };
 
 const TEST_ENVIRONMENTS: { id: TestEnvironment; label: string }[] = [
-  { id: "dev", label: "Technical test (DEV)" },
-  { id: "staging", label: "FA test (staging)" },
-  { id: "local", label: "Local test" },
+  { id: 'dev', label: 'Technical test (DEV)' },
+  { id: 'staging', label: 'FA test (staging)' },
+  { id: 'local', label: 'Local test' },
 ];
 
 function portalProblem(list: VendorPortal[]): string | undefined {
-  const bad = list.find(
-    (p) => !p.name.trim() || !/^https:\/\//i.test(p.url.trim()),
-  );
-  return bad
-    ? `${bad.name.trim() || "a portal"} needs a name and an https sign-in URL.`
-    : undefined;
+  const bad = list.find((p) => !p.name.trim() || !/^https:\/\//i.test(p.url.trim()));
+  return bad ? `${bad.name.trim() || 'a portal'} needs a name and an https sign-in URL.` : undefined;
 }
 
 export function PortalSettings() {
-  const loaded = useLoad<VendorPortal[]>("/api/portals");
+  const loaded = useLoad<VendorPortal[]>('/api/portals');
   const [portals, setPortals] = useState<PortalDraft[]>();
-  const reset = (list: VendorPortal[]): void =>
-    setPortals(list.map((p) => ({ ...p, password: "", totpSecret: "" })));
+  const reset = (list: VendorPortal[]): void => setPortals(list.map((p) => ({ ...p, password: '', totpSecret: '' })));
   useEffect(() => {
     if (loaded.data) {
       reset(loaded.data);
     }
   }, [loaded.data]);
-  const submit = async (
-    list: PortalDraft[],
-    clear?: { id: string; field: "password" | "totpSecret" },
-  ): Promise<void> => {
-    const next = await put<VendorPortal[]>("/api/portals", {
-      portals: list.map(
-        ({ passwordSet: _p, totpSet: _t, password, totpSecret, ...p }) => ({
-          ...p,
-          ...(password ? { password } : {}),
-          ...(totpSecret ? { totpSecret } : {}),
-          ...(clear && clear.id === p.id ? { [clear.field]: "" } : {}),
-        }),
-      ),
+  const submit = async (list: PortalDraft[], clear?: { id: string; field: 'password' | 'totpSecret' }): Promise<void> => {
+    const next = await put<VendorPortal[]>('/api/portals', {
+      portals: list.map(({ passwordSet: _p, totpSet: _t, password, totpSecret, ...p }) => ({
+        ...p,
+        ...(password ? { password } : {}),
+        ...(totpSecret ? { totpSecret } : {}),
+        ...(clear && clear.id === p.id ? { [clear.field]: '' } : {}),
+      })),
     });
     // Keeps what was typed meanwhile; takes the ids and stored-secret flags from the server.
     setPortals((cur) =>
@@ -71,9 +54,8 @@ export function PortalSettings() {
               id: saved.id,
               passwordSet: saved.passwordSet,
               totpSet: saved.totpSet,
-              password: sent && p.password === sent.password ? "" : p.password,
-              totpSecret:
-                sent && p.totpSecret === sent.totpSecret ? "" : p.totpSecret,
+              password: sent && p.password === sent.password ? '' : p.password,
+              totpSecret: sent && p.totpSecret === sent.totpSecret ? '' : p.totpSecret,
             }
           : p;
       }),
@@ -81,15 +63,7 @@ export function PortalSettings() {
   };
   const [clearError, setClearError] = useState<string>();
   const autosave = useAutoSave(
-    portals?.map(
-      ({
-        password: _p,
-        totpSecret: _t,
-        passwordSet: _ps,
-        totpSet: _ts,
-        ...p
-      }) => p,
-    ),
+    portals?.map(({ password: _p, totpSecret: _t, passwordSet: _ps, totpSet: _ts, ...p }) => p),
     () => submit(portals ?? []),
     (list) => portalProblem(list as VendorPortal[]),
   );
@@ -101,13 +75,10 @@ export function PortalSettings() {
       </Alert>
     ) : null;
   }
-  const setPortal = (i: number, patch: Partial<PortalDraft>): void =>
-    setPortals(portals.map((p, j) => (j === i ? { ...p, ...patch } : p)));
-  const clearSecret = (id: string, field: "password" | "totpSecret"): void => {
+  const setPortal = (i: number, patch: Partial<PortalDraft>): void => setPortals(portals.map((p, j) => (j === i ? { ...p, ...patch } : p)));
+  const clearSecret = (id: string, field: 'password' | 'totpSecret'): void => {
     setClearError(undefined);
-    submit(portals, { id, field }).catch((e: Error) =>
-      setClearError(e.message),
-    );
+    submit(portals, { id, field }).catch((e: Error) => setClearError(e.message));
   };
   const flushSecret = (typed: string): void => {
     if (typed) {
@@ -121,11 +92,9 @@ export function PortalSettings() {
           <GlobeIcon className="size-4 text-muted-foreground" /> Vendor portals
         </CardTitle>
         <CardDescription>
-          Accounts the tester signs in to with the Playwright browser to confirm
-          each result in the vendor portal (for example Partner Center on the UK
-          instance). Passwords and authenticator keys are encrypted; the agent
-          only gets a placeholder name that the browser server replaces when
-          typing, and gets MFA codes from the app.
+          Accounts the tester signs in to with the Playwright browser to confirm each result in the vendor portal (for example Partner Center on the UK
+          instance). Passwords and authenticator keys are encrypted; the agent only gets a placeholder name that the browser server replaces when typing, and
+          gets MFA codes from the app.
         </CardDescription>
         <CardAction className="flex items-center gap-3">
           <Button
@@ -135,18 +104,18 @@ export function PortalSettings() {
               setPortals([
                 ...portals,
                 {
-                  id: "",
-                  name: "Partner Center UK",
-                  vendor: "Microsoft",
-                  instance: "UK",
-                  url: "https://partner.microsoft.com/dashboard",
-                  username: "",
-                  environments: ["dev", "local"],
-                  notes: "",
+                  id: '',
+                  name: 'Partner Center UK',
+                  vendor: 'Microsoft',
+                  instance: 'UK',
+                  url: 'https://partner.microsoft.com/dashboard',
+                  username: '',
+                  environments: ['dev', 'local'],
+                  notes: '',
                   passwordSet: false,
                   totpSet: false,
-                  password: "",
-                  totpSecret: "",
+                  password: '',
+                  totpSecret: '',
                 },
               ])
             }
@@ -156,51 +125,24 @@ export function PortalSettings() {
         </CardAction>
       </CardHeader>
       <CardContent className="flex flex-col gap-4">
-        {portals.length === 0 && (
-          <p className="text-sm text-muted-foreground">
-            No portal yet. Tests then judge on API responses, logs and databases
-            only.
-          </p>
-        )}
+        {portals.length === 0 && <p className="text-sm text-muted-foreground">No portal yet. Tests then judge on API responses, logs and databases only.</p>}
         {portals.map((p, i) => (
-          <div
-            key={p.id || `new-${i}`}
-            className="flex flex-col gap-4 rounded-lg border p-4"
-          >
+          <div key={p.id || `new-${i}`} className="flex flex-col gap-4 rounded-lg border p-4">
             <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
               <Field label="Name">
-                <Input
-                  value={p.name}
-                  onChange={(e) => setPortal(i, { name: e.target.value })}
-                />
+                <Input value={p.name} onChange={(e) => setPortal(i, { name: e.target.value })} />
               </Field>
               <Field label="Vendor">
-                <Input
-                  value={p.vendor}
-                  placeholder="Microsoft"
-                  onChange={(e) => setPortal(i, { vendor: e.target.value })}
-                />
+                <Input value={p.vendor} placeholder="Microsoft" onChange={(e) => setPortal(i, { vendor: e.target.value })} />
               </Field>
               <Field label="Instance">
-                <Input
-                  value={p.instance}
-                  placeholder="UK"
-                  onChange={(e) => setPortal(i, { instance: e.target.value })}
-                />
+                <Input value={p.instance} placeholder="UK" onChange={(e) => setPortal(i, { instance: e.target.value })} />
               </Field>
               <Field label="Sign-in URL">
-                <Input
-                  className="font-mono"
-                  value={p.url}
-                  onChange={(e) => setPortal(i, { url: e.target.value })}
-                />
+                <Input className="font-mono" value={p.url} onChange={(e) => setPortal(i, { url: e.target.value })} />
               </Field>
               <Field label="User">
-                <Input
-                  value={p.username}
-                  placeholder="someone@tenant.onmicrosoft.com"
-                  onChange={(e) => setPortal(i, { username: e.target.value })}
-                />
+                <Input value={p.username} placeholder="someone@tenant.onmicrosoft.com" onChange={(e) => setPortal(i, { username: e.target.value })} />
               </Field>
               <Field label="Password">
                 <div className="flex gap-2">
@@ -208,18 +150,12 @@ export function PortalSettings() {
                     type="password"
                     autoComplete="new-password"
                     value={p.password}
-                    placeholder={
-                      p.passwordSet ? "Stored; type to replace" : "Not set"
-                    }
+                    placeholder={p.passwordSet ? 'Stored; type to replace' : 'Not set'}
                     onChange={(e) => setPortal(i, { password: e.target.value })}
                     onBlur={() => flushSecret(p.password)}
                   />
                   {p.passwordSet && (
-                    <Button
-                      variant="ghost"
-                      size="sm"
-                      onClick={() => clearSecret(p.id, "password")}
-                    >
+                    <Button variant="ghost" size="sm" onClick={() => clearSecret(p.id, 'password')}>
                       Clear
                     </Button>
                   )}
@@ -235,32 +171,19 @@ export function PortalSettings() {
                   type="password"
                   autoComplete="off"
                   value={p.totpSecret}
-                  placeholder={
-                    p.totpSet ? "Stored; type to replace" : "Not set"
-                  }
+                  placeholder={p.totpSet ? 'Stored; type to replace' : 'Not set'}
                   onChange={(e) => setPortal(i, { totpSecret: e.target.value })}
                   onBlur={() => flushSecret(p.totpSecret)}
                 />
                 {p.totpSet && (
-                  <Button
-                    variant="ghost"
-                    size="sm"
-                    onClick={() => clearSecret(p.id, "totpSecret")}
-                  >
+                  <Button variant="ghost" size="sm" onClick={() => clearSecret(p.id, 'totpSecret')}>
                     Clear
                   </Button>
                 )}
               </div>
             </Field>
-            <Field
-              label="Notes for the tester"
-              hint="Where to look in the portal, test customers, traps. No secrets."
-            >
-              <Textarea
-                rows={2}
-                value={p.notes}
-                onChange={(e) => setPortal(i, { notes: e.target.value })}
-              />
+            <Field label="Notes for the tester" hint="Where to look in the portal, test customers, traps. No secrets.">
+              <Textarea rows={2} value={p.notes} onChange={(e) => setPortal(i, { notes: e.target.value })} />
             </Field>
             <div className="flex flex-wrap items-center justify-between gap-4">
               <div className="flex flex-wrap gap-4">
@@ -270,10 +193,7 @@ export function PortalSettings() {
                       checked={p.environments.includes(env.id)}
                       onCheckedChange={(v) =>
                         setPortal(i, {
-                          environments:
-                            v === true
-                              ? [...p.environments, env.id]
-                              : p.environments.filter((x) => x !== env.id),
+                          environments: v === true ? [...p.environments, env.id] : p.environments.filter((x) => x !== env.id),
                         })
                       }
                     />

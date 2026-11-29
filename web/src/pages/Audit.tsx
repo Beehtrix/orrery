@@ -1,39 +1,14 @@
-import { RefreshCwIcon, ScrollTextIcon } from "lucide-react";
+import { RefreshCwIcon, ScrollTextIcon } from 'lucide-react';
 
+import { EmptyState, PageHeader } from '@/components/layout';
 
-import { EmptyState, PageHeader } from "@/components/layout";
+import { Badge } from '@/components/ui/badge';
+import { Button } from '@/components/ui/button';
+import { Card } from '@/components/ui/card';
 
-import { Badge } from "@/components/ui/badge";
-import { Button } from "@/components/ui/button";
-import { Card } from "@/components/ui/card";
+import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
 
-
-
-
-
-
-import {
-  Table,
-  TableBody,
-  TableCell,
-  TableHead,
-  TableHeader,
-  TableRow,
-} from "@/components/ui/table";
-
-
-
-import { timeAgo, useLoad } from "../api";
-
-
-
-
-
-
-
-
-
-
+import { timeAgo, useLoad } from '../api';
 
 export interface AuditRow {
   id: number;
@@ -48,7 +23,7 @@ export interface AuditRow {
 }
 
 export function AuditPage() {
-  const list = useLoad<AuditRow[]>("/api/audit?limit=300");
+  const list = useLoad<AuditRow[]>('/api/audit?limit=300');
   return (
     <div className="page">
       <PageHeader
@@ -61,11 +36,7 @@ export function AuditPage() {
         }
       />
       {list.data?.length === 0 ? (
-        <EmptyState
-          icon={<ScrollTextIcon />}
-          title="No tool calls yet"
-          description="Tool calls appear here once an agent uses an MCP server."
-        />
+        <EmptyState icon={<ScrollTextIcon />} title="No tool calls yet" description="Tool calls appear here once an agent uses an MCP server." />
       ) : (
         <Card className="py-0">
           <Table className="text-sm">
@@ -82,28 +53,17 @@ export function AuditPage() {
             <TableBody>
               {list.data?.map((r) => (
                 <TableRow key={r.id}>
-                  <TableCell className="whitespace-nowrap text-muted-foreground">
-                    {timeAgo(r.ts)}
-                  </TableCell>
+                  <TableCell className="whitespace-nowrap text-muted-foreground">{timeAgo(r.ts)}</TableCell>
                   <TableCell className="font-medium">{r.server}</TableCell>
                   <TableCell className="font-mono text-xs">{r.tool}</TableCell>
-                  <TableCell className="text-xs text-muted-foreground">
-                    {r.source}
-                  </TableCell>
+                  <TableCell className="text-xs text-muted-foreground">{r.source}</TableCell>
                   <TableCell className="max-w-56">
-                    <Badge variant={r.ok ? "success" : "destructive"}>
-                      {r.ok ? "ok" : "error"} {r.duration_ms}ms
+                    <Badge variant={r.ok ? 'success' : 'destructive'}>
+                      {r.ok ? 'ok' : 'error'} {r.duration_ms}ms
                     </Badge>
-                    {r.error && (
-                      <div className="mt-1 truncate text-xs text-destructive">
-                        {r.error}
-                      </div>
-                    )}
+                    {r.error && <div className="mt-1 truncate text-xs text-destructive">{r.error}</div>}
                   </TableCell>
-                  <TableCell
-                    className="max-w-md truncate font-mono text-xs text-muted-foreground"
-                    title={r.args}
-                  >
+                  <TableCell className="max-w-md truncate font-mono text-xs text-muted-foreground" title={r.args}>
                     {r.args}
                   </TableCell>
                 </TableRow>

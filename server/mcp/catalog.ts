@@ -81,7 +81,13 @@ export const CATALOG: CatalogEntry[] = [
     fields: [
       { key: 'server', label: 'Server', required: true, help: 'host, host,port or host\\instance' },
       { key: 'database', label: 'Default database', default: 'master' },
-      { key: 'auth', label: 'Authentication', default: 'windows', options: ['windows', 'kerberos', 'sql', 'aad'], help: 'windows = your Windows sign-in (like Trusted_Connection)' },
+      {
+        key: 'auth',
+        label: 'Authentication',
+        default: 'windows',
+        options: ['windows', 'kerberos', 'sql', 'aad'],
+        help: 'windows = your Windows sign-in (like Trusted_Connection)',
+      },
       { key: 'user', label: 'User (sql auth only)', default: '' },
       { key: 'password', label: 'Password (sql auth only)', secret: true },
       envTagField,
@@ -157,7 +163,8 @@ export const CATALOG: CatalogEntry[] = [
   {
     id: 'snyk-cli',
     title: 'Snyk (official MCP, local scans)',
-    description: "Snyk's own MCP server (`snyk mcp`): scans code checked out in the container (open source, code, IaC, containers). It cannot read existing Snyk reports; use \"Snyk reports\" for monitoring.",
+    description:
+      'Snyk\'s own MCP server (`snyk mcp`): scans code checked out in the container (open source, code, IaC, containers). It cannot read existing Snyk reports; use "Snyk reports" for monitoring.',
     signIn: 'keys',
     transport: 'stdio',
     command: 'snyk',

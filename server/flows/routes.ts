@@ -23,7 +23,9 @@ const view = (f: NonNullable<ReturnType<typeof flows.get>>) => ({
     ...s,
     runs: s.runIds.map((id) => {
       const r = runs.get(id);
-      return r ? { id, kind: r.kind, status: r.status, title: r.title, progress: r.meta.progress?.text } : { id, kind: 'unknown', status: 'unknown', title: id };
+      return r
+        ? { id, kind: r.kind, status: r.status, title: r.title, progress: r.meta.progress?.text }
+        : { id, kind: 'unknown', status: 'unknown', title: id };
     }),
   })),
 });
@@ -40,7 +42,9 @@ const prMode = (v: unknown): PrMode | undefined => (v === 'single' || v === 'per
 export function registerFlowRoutes(app: FastifyInstance): void {
   app.get('/api/flows/templates', async () => ({ templates: flows.templates(), kinds: STEP_KINDS }));
 
-  app.put('/api/flows/templates', async (req) => wrap(400, () => flows.saveTemplate((req.body ?? {}) as { id?: string; name: string; steps: { kind: StepKind; scope: StepScope }[] })));
+  app.put('/api/flows/templates', async (req) =>
+    wrap(400, () => flows.saveTemplate((req.body ?? {}) as { id?: string; name: string; steps: { kind: StepKind; scope: StepScope }[] })),
+  );
 
   app.delete('/api/flows/templates/:id', async (req) => {
     flows.deleteTemplate(param(req, 'id'));
@@ -100,7 +104,9 @@ export function registerFlowRoutes(app: FastifyInstance): void {
     return wrap(400, async () => view(await flows.edit(param(req, 'id'), { tasks: flowTasks(b.tasks), prMode: prMode(b.prMode) })));
   });
 
-  app.patch('/api/flows/:id', async (req) => wrap(400, () => view(flows.update(param(req, 'id'), (req.body ?? {}) as { autopilot?: boolean; autoMerge?: boolean }))));
+  app.patch('/api/flows/:id', async (req) =>
+    wrap(400, () => view(flows.update(param(req, 'id'), (req.body ?? {}) as { autopilot?: boolean; autoMerge?: boolean }))),
+  );
 
   app.post('/api/flows/:id/pause', async (req) => wrap(400, () => view(flows.pause(param(req, 'id')))));
   app.post('/api/flows/:id/resume', async (req) => wrap(400, () => view(flows.resume(param(req, 'id')))));

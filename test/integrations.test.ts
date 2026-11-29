@@ -2,7 +2,22 @@ import { mkdtempSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
-import { absoluteLink, adoptWebhook, announce, announcementChannels, chatChannels, chatKindForUrl, discordPayload, genericPayload, payloadFor, saveChatChannels, sendToChannel, slackEscape, slackPayload, teamsPayload } from '../server/chat';
+import {
+  absoluteLink,
+  adoptWebhook,
+  announce,
+  announcementChannels,
+  chatChannels,
+  chatKindForUrl,
+  discordPayload,
+  genericPayload,
+  payloadFor,
+  saveChatChannels,
+  sendToChannel,
+  slackEscape,
+  slackPayload,
+  teamsPayload,
+} from '../server/chat';
 import { openDb, run as dbRun } from '../server/db';
 import { secrets, settings } from '../server/settings';
 import { retryAfterMs, typeFromLabels, urlsIn } from '../server/trackers/common';
@@ -103,7 +118,10 @@ describe('boards of the new trackers', () => {
   });
 
   it('finds the links written in comments', () => {
-    expect(urlsIn('PR: https://github.com/a/b/pull/3. See (https://x.io/y) and https://github.com/a/b/pull/3')).toEqual(['https://github.com/a/b/pull/3', 'https://x.io/y']);
+    expect(urlsIn('PR: https://github.com/a/b/pull/3. See (https://x.io/y) and https://github.com/a/b/pull/3')).toEqual([
+      'https://github.com/a/b/pull/3',
+      'https://x.io/y',
+    ]);
   });
 });
 
@@ -132,7 +150,16 @@ describe('Trello', () => {
       }
       if (c.url.includes('/cards/open')) {
         return [
-          { id: 'c1', shortLink: 'aaaa1111', shortUrl: 'https://trello.com/c/aaaa1111', url: 'https://trello.com/c/aaaa1111/x', name: 'Fix login', idList: 'L1', idMembers: ['M1'], pos: 2 },
+          {
+            id: 'c1',
+            shortLink: 'aaaa1111',
+            shortUrl: 'https://trello.com/c/aaaa1111',
+            url: 'https://trello.com/c/aaaa1111/x',
+            name: 'Fix login',
+            idList: 'L1',
+            idMembers: ['M1'],
+            pos: 2,
+          },
           { id: 'c2', shortLink: 'bbbb2222', url: 'https://trello.com/c/bbbb2222/y', name: 'Shipped', idList: 'L2', pos: 1 },
         ];
       }
@@ -202,8 +229,23 @@ describe('ClickUp', () => {
       }
       const page = Number(new URL(c.url).searchParams.get('page'));
       return page === 0
-        ? { tasks: [{ id: 'abc', name: 'Login', status: { status: 'to do', type: 'open' }, time_estimate: 7_200_000, url: 'https://app.clickup.com/t/abc', tags: [{ name: 'bug' }] }], last_page: false }
-        : { tasks: [{ id: 'def', name: 'Child', parent: 'abc', status: { status: 'in progress', type: 'custom' }, url: 'https://app.clickup.com/t/def' }], last_page: true };
+        ? {
+            tasks: [
+              {
+                id: 'abc',
+                name: 'Login',
+                status: { status: 'to do', type: 'open' },
+                time_estimate: 7_200_000,
+                url: 'https://app.clickup.com/t/abc',
+                tags: [{ name: 'bug' }],
+              },
+            ],
+            last_page: false,
+          }
+        : {
+            tasks: [{ id: 'def', name: 'Child', parent: 'abc', status: { status: 'in progress', type: 'custom' }, url: 'https://app.clickup.com/t/def' }],
+            last_page: true,
+          };
     });
 
     const { items } = await trackerFor(board('clickup', { project: '901' })).load('backlog');
@@ -248,13 +290,28 @@ describe('Asana', () => {
         return { data: { gid: 'P1', workspace: { gid: 'W1' } } };
       }
       if (u.pathname.endsWith('/sections')) {
-        return { data: [{ gid: 'S1', name: 'To do' }, { gid: 'S2', name: 'Doing' }], next_page: null };
+        return {
+          data: [
+            { gid: 'S1', name: 'To do' },
+            { gid: 'S2', name: 'Doing' },
+          ],
+          next_page: null,
+        };
       }
       if (u.pathname.endsWith('/users')) {
         return { data: [{ gid: 'U1', name: 'Ana', email: 'ana@x.com' }], next_page: null };
       }
       return {
-        data: [{ gid: 'T1', name: 'Login', completed: false, assignee: { gid: 'U1', name: 'Ana' }, memberships: [{ project: { gid: 'P1' }, section: { gid: 'S2', name: 'Doing' } }], permalink_url: 'https://app.asana.com/x' }],
+        data: [
+          {
+            gid: 'T1',
+            name: 'Login',
+            completed: false,
+            assignee: { gid: 'U1', name: 'Ana' },
+            memberships: [{ project: { gid: 'P1' }, section: { gid: 'S2', name: 'Doing' } }],
+            permalink_url: 'https://app.asana.com/x',
+          },
+        ],
         next_page: null,
       };
     });
@@ -291,7 +348,16 @@ describe('Asana', () => {
 });
 
 describe('monday.com', () => {
-  const statusColumn = { id: 'status', type: 'status', settings: { labels: [{ id: 0, label: 'Working on it', index: 0 }, { id: 1, label: 'Done', index: 1, is_done: true }] } };
+  const statusColumn = {
+    id: 'status',
+    type: 'status',
+    settings: {
+      labels: [
+        { id: 0, label: 'Working on it', index: 0 },
+        { id: 1, label: 'Done', index: 1, is_done: true },
+      ],
+    },
+  };
 
   it('reads Status labels from the column settings', () => {
     expect(statusLabels(statusColumn).map((l) => [l.label, !!l.is_done])).toEqual([
@@ -317,7 +383,12 @@ describe('monday.com', () => {
                 items_page: {
                   cursor: null,
                   items: [
-                    { id: '100', name: 'Open one', url: 'https://x.monday.com/items/100', column_values: [{ id: 'status', type: 'status', label: 'Working on it', is_done: false }] },
+                    {
+                      id: '100',
+                      name: 'Open one',
+                      url: 'https://x.monday.com/items/100',
+                      column_values: [{ id: 'status', type: 'status', label: 'Working on it', is_done: false }],
+                    },
                     { id: '101', name: 'Done one', column_values: [{ id: 'status', type: 'status', label: 'Done', is_done: true }] },
                   ],
                 },
@@ -370,7 +441,10 @@ describe('team chat messages', () => {
   });
 
   it('wraps an Adaptive Card the way the Teams Workflows webhook expects', () => {
-    const p = teamsPayload(m) as { type: string; attachments: { contentType: string; contentUrl: null; content: { type: string; actions: { type: string; url: string }[] } }[] };
+    const p = teamsPayload(m) as {
+      type: string;
+      attachments: { contentType: string; contentUrl: null; content: { type: string; actions: { type: string; url: string }[] } }[];
+    };
     expect(p.type).toBe('message');
     expect(p.attachments[0].contentType).toBe('application/vnd.microsoft.card.adaptive');
     expect(p.attachments[0].contentUrl).toBeNull();
@@ -448,7 +522,13 @@ describe('webhooks that belonged to automations', () => {
 });
 
 describe('release announcements', () => {
-  const message = { title: 'orders-hub - stg - v1', body: 'Contributors: @Ann, @Bob', url: 'https://pr/7', linkTitle: 'Open pull request', people: [{ name: 'Ann', email: 'ann@x' }, { name: 'Bob' }] };
+  const message = {
+    title: 'orders-hub - stg - v1',
+    body: 'Contributors: @Ann, @Bob',
+    url: 'https://pr/7',
+    linkTitle: 'Open pull request',
+    people: [{ name: 'Ann', email: 'ann@x' }, { name: 'Bob' }],
+  };
 
   it('tags the people with an e-mail in Teams and names them in plain text elsewhere', () => {
     const teams = JSON.stringify(payloadFor('teams', { ...message, kind: 'release' }));
@@ -472,7 +552,11 @@ describe('release announcements', () => {
         { id: 'r-slack', name: 'dev', kind: 'slack', events: ['release', 'flow'], enabled: true },
         { id: 'r-discord', name: 'noise', kind: 'discord', events: ['flow'], enabled: true },
       ],
-      { 'r-teams': 'https://prod.logic.azure.com/x?sig=1', 'r-slack': 'https://hooks.slack.com/services/R/1/a', 'r-discord': 'https://discord.com/api/webhooks/1/z' },
+      {
+        'r-teams': 'https://prod.logic.azure.com/x?sig=1',
+        'r-slack': 'https://hooks.slack.com/services/R/1/a',
+        'r-discord': 'https://discord.com/api/webhooks/1/z',
+      },
     );
     const calls = fakeFetch((c) => (c.url.includes('slack') ? new Response('invalid_token', { status: 403 }) : new Response('ok', { status: 200 })));
 
@@ -509,9 +593,13 @@ describe('the Teams webhook of Settings > Deployments', () => {
 describe('team chat delivery', () => {
   it('retries once after the wait a Slack 429 asks for', async () => {
     // Given a Slack channel whose first post is rate limited
-    const [channel] = saveChatChannels([{ id: 'slack1', name: 'dev', kind: 'slack', events: ['prReady'], enabled: true }], { slack1: 'https://hooks.slack.com/services/T/B/X' });
+    const [channel] = saveChatChannels([{ id: 'slack1', name: 'dev', kind: 'slack', events: ['prReady'], enabled: true }], {
+      slack1: 'https://hooks.slack.com/services/T/B/X',
+    });
     let n = 0;
-    const calls = fakeFetch(() => (n++ === 0 ? new Response('rate_limited', { status: 429, headers: { 'Retry-After': '0' } }) : new Response('ok', { status: 200 })));
+    const calls = fakeFetch(() =>
+      n++ === 0 ? new Response('rate_limited', { status: 429, headers: { 'Retry-After': '0' } }) : new Response('ok', { status: 200 }),
+    );
 
     // When a message is sent
     await sendToChannel(channel, { kind: 'prReady', title: 'PR', body: '' });
@@ -530,7 +618,11 @@ describe('team chat delivery', () => {
       ],
       { s2: 'https://hooks.slack.com/services/A', d2: 'https://discord.com/api/webhooks/1/x' },
     );
-    fakeFetch((c) => (c.url.includes('slack') ? new Response('channel_is_archived', { status: 410 }) : new Response('{"message":"Unknown Webhook","code":10015}', { status: 404 })));
+    fakeFetch((c) =>
+      c.url.includes('slack')
+        ? new Response('channel_is_archived', { status: 410 })
+        : new Response('{"message":"Unknown Webhook","code":10015}', { status: 404 }),
+    );
 
     await expect(sendToChannel(slack, { kind: 'flow', title: 't', body: '' })).rejects.toThrow('Slack 410: channel_is_archived');
     await expect(sendToChannel(discord, { kind: 'flow', title: 't', body: '' })).rejects.toThrow(/no longer knows this webhook/);

@@ -2,22 +2,36 @@ import type { DependabotPr, Finding, MonitoringReport, ReportMeta } from './type
 
 const SEVERITY_ORDER = ['critical', 'high', 'medium', 'low', 'info'];
 
-const esc = (s: unknown): string =>
-  String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]!);
+const esc = (s: unknown): string => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]!);
 const cdata = (s: string): string => `<![CDATA[${s.replace(/]]>/g, ']]]]><![CDATA[>')}]]>`;
-const md = (s: unknown): string => String(s ?? '').replace(/\|/g, '\\|').replace(/\r?\n/g, ' ');
+const md = (s: unknown): string =>
+  String(s ?? '')
+    .replace(/\|/g, '\\|')
+    .replace(/\r?\n/g, ' ');
 const fmt = (iso: string, tz: string): string => `${new Date(iso).toLocaleString('en-CA', { timeZone: tz, hour12: false })}`;
 
 export function sortedFindings(report: MonitoringReport): Finding[] {
   return [...report.findings].sort((a, b) => SEVERITY_ORDER.indexOf(a.severity) - SEVERITY_ORDER.indexOf(b.severity));
 }
 
-const prState = (p: DependabotPr): string => (p.ready ? 'Ready' : p.checks === 'failing' ? 'Checks failing' : p.mergeable === 'conflicts' ? 'Conflicts' : p.checks === 'pending' ? 'Checks running' : 'Not ready');
-const versions = (p: DependabotPr): string => [p.package, p.fromVersion && p.toVersion ? `${p.fromVersion} -> ${p.toVersion}` : p.toVersion].filter(Boolean).join(' ');
+const prState = (p: DependabotPr): string =>
+  p.ready
+    ? 'Ready'
+    : p.checks === 'failing'
+      ? 'Checks failing'
+      : p.mergeable === 'conflicts'
+        ? 'Conflicts'
+        : p.checks === 'pending'
+          ? 'Checks running'
+          : 'Not ready';
+const versions = (p: DependabotPr): string =>
+  [p.package, p.fromVersion && p.toVersion ? `${p.fromVersion} -> ${p.toVersion}` : p.toVersion].filter(Boolean).join(' ');
 
 /** Dependabot PRs ready first, then security updates, then oldest. */
 export function sortedPrs(report: MonitoringReport): DependabotPr[] {
-  return [...(report.dependabot ?? [])].sort((a, b) => Number(b.ready) - Number(a.ready) || Number(b.security) - Number(a.security) || (b.ageDays ?? 0) - (a.ageDays ?? 0));
+  return [...(report.dependabot ?? [])].sort(
+    (a, b) => Number(b.ready) - Number(a.ready) || Number(b.security) - Number(a.security) || (b.ageDays ?? 0) - (a.ageDays ?? 0),
+  );
 }
 
 export function vulnTotals(report: MonitoringReport): { critical: number; high: number; medium: number; low: number } {
@@ -36,7 +50,12 @@ function securityMarkdown(report: MonitoringReport): string[] {
     lines.push(report.securitySummary, '');
   }
   if (prs.length) {
-    lines.push(`### Dependabot pull requests (${prs.filter((p) => p.ready).length} ready of ${prs.length})`, '', '| Repository | PR | Update | Type | Checks | Mergeable | Review | Age (days) | State |', '|---|---|---|---|---|---|---|---|---|');
+    lines.push(
+      `### Dependabot pull requests (${prs.filter((p) => p.ready).length} ready of ${prs.length})`,
+      '',
+      '| Repository | PR | Update | Type | Checks | Mergeable | Review | Age (days) | State |',
+      '|---|---|---|---|---|---|---|---|---|',
+    );
     lines.push(
       ...prs.map(
         (p) =>
@@ -47,12 +66,29 @@ function securityMarkdown(report: MonitoringReport): string[] {
   }
   if (vulns.length) {
     const t = vulnTotals(report);
-    lines.push(`### Snyk vulnerabilities (${t.critical} critical, ${t.high} high, ${t.medium} medium, ${t.low} low)`, '', '| Project | Critical | High | Medium | Low | Last tested |', '|---|---|---|---|---|---|');
-    lines.push(...vulns.map((v) => `| ${v.projectUrl ? `[${md(v.project)}](${v.projectUrl})` : md(v.project)} | ${v.critical} | ${v.high} | ${v.medium} | ${v.low} | ${md(v.lastTested ?? '')} |`), '');
+    lines.push(
+      `### Snyk vulnerabilities (${t.critical} critical, ${t.high} high, ${t.medium} medium, ${t.low} low)`,
+      '',
+      '| Project | Critical | High | Medium | Low | Last tested |',
+      '|---|---|---|---|---|---|',
+    );
+    lines.push(
+      ...vulns.map(
+        (v) =>
+          `| ${v.projectUrl ? `[${md(v.project)}](${v.projectUrl})` : md(v.project)} | ${v.critical} | ${v.high} | ${v.medium} | ${v.low} | ${md(v.lastTested ?? '')} |`,
+      ),
+      '',
+    );
     const top = vulns.flatMap((v) => v.issues.map((i) => ({ ...i, project: v.project }))).filter((i) => i.severity === 'critical' || i.severity === 'high');
     if (top.length) {
       lines.push('| Severity | Issue | CVE | Package | Fixed in | Dependabot PR | Project |', '|---|---|---|---|---|---|---|');
-      lines.push(...top.map((i) => `| ${i.severity} | ${i.url ? `[${md(i.title)}](${i.url})` : md(i.title)} | ${md(i.cve ?? '')} | ${md([i.package, i.version].filter(Boolean).join('@'))} | ${md(i.fixedIn ?? (i.fixable ? 'fix available' : 'no fix'))} | ${i.dependabotPr ? `#${i.dependabotPr}` : ''} | ${md(i.project)} |`), '');
+      lines.push(
+        ...top.map(
+          (i) =>
+            `| ${i.severity} | ${i.url ? `[${md(i.title)}](${i.url})` : md(i.title)} | ${md(i.cve ?? '')} | ${md([i.package, i.version].filter(Boolean).join('@'))} | ${md(i.fixedIn ?? (i.fixable ? 'fix available' : 'no fix'))} | ${i.dependabotPr ? `#${i.dependabotPr}` : ''} | ${md(i.project)} |`,
+        ),
+        '',
+      );
     }
   }
   return lines;
@@ -83,12 +119,18 @@ export function toMarkdown(report: MonitoringReport, meta: ReportMeta): string {
   ];
   if (report.incidents.length) {
     lines.push('## Incidents', '', '| Id | Title | Severity | Status |', '|---|---|---|---|');
-    lines.push(...report.incidents.map((i) => `| ${i.url ? `[${md(i.id)}](${i.url})` : md(i.id)} | ${md(i.title)} | ${md(i.severity ?? '')} | ${md(i.status ?? '')} |`), '');
+    lines.push(
+      ...report.incidents.map((i) => `| ${i.url ? `[${md(i.id)}](${i.url})` : md(i.id)} | ${md(i.title)} | ${md(i.severity ?? '')} | ${md(i.status ?? '')} |`),
+      '',
+    );
   }
   if (report.performance.length) {
     lines.push('## Performance', '', '| Service | Env | Metric | Current | Baseline | Change | Host | Notes |', '|---|---|---|---|---|---|---|---|');
     lines.push(
-      ...report.performance.map((p) => `| ${md(p.service)} | ${md(p.env)} | ${md(p.metric)} | ${md(p.current)} | ${md(p.baseline)} | ${md(p.change)} | ${md(p.host ?? '')} | ${md(p.notes ?? '')} |`),
+      ...report.performance.map(
+        (p) =>
+          `| ${md(p.service)} | ${md(p.env)} | ${md(p.metric)} | ${md(p.current)} | ${md(p.baseline)} | ${md(p.change)} | ${md(p.host ?? '')} | ${md(p.notes ?? '')} |`,
+      ),
       '',
     );
   }
@@ -113,7 +155,14 @@ export function toMarkdown(report: MonitoringReport, meta: ReportMeta): string {
       lines.push(`**Proposed fix (${f.fixType}):** ${f.proposedFix}`, '');
     }
     if (f.dataFixScript) {
-      lines.push(`**Data fix script** (${[f.dataFixScript.server, f.dataFixScript.database].filter(Boolean).join(' / ')}) - review before running:`, '', '```sql', f.dataFixScript.script, '```', '');
+      lines.push(
+        `**Data fix script** (${[f.dataFixScript.server, f.dataFixScript.database].filter(Boolean).join(' / ')}) - review before running:`,
+        '',
+        '```sql',
+        f.dataFixScript.script,
+        '```',
+        '',
+      );
       if (f.dataFixScript.rollback) {
         lines.push('Rollback:', '', '```sql', f.dataFixScript.rollback, '```', '');
       }
@@ -129,7 +178,9 @@ export function toMarkdown(report: MonitoringReport, meta: ReportMeta): string {
         '**Logs:**',
         ...f.logs.map((l) => {
           const head = [l.timestamp, l.service && `${l.service}${l.env ? ` (${l.env})` : ''}`, l.status].filter(Boolean).join(' - ');
-          const id = l.correlationId ? ` - CorrelationId: ${l.correlationUrl ? `[\`${l.correlationId}\`](${l.correlationUrl})` : `\`${l.correlationId}\``}` : '';
+          const id = l.correlationId
+            ? ` - CorrelationId: ${l.correlationUrl ? `[\`${l.correlationId}\`](${l.correlationUrl})` : `\`${l.correlationId}\``}`
+            : '';
           return `- ${head ? `${head}: ` : ''}${l.message.replace(/\s+/g, ' ').slice(0, 300)}${id}${l.url ? ` - [Datadog](${l.url})` : ''}`;
         }),
         '',
@@ -149,7 +200,15 @@ export function toMarkdown(report: MonitoringReport, meta: ReportMeta): string {
   return lines.join('\n');
 }
 
-const STATUS_COLOR: Record<string, string> = { ok: 'Green', healthy: 'Green', warning: 'Yellow', degraded: 'Yellow', error: 'Red', incident: 'Red', unknown: 'Grey' };
+const STATUS_COLOR: Record<string, string> = {
+  ok: 'Green',
+  healthy: 'Green',
+  warning: 'Yellow',
+  degraded: 'Yellow',
+  error: 'Red',
+  incident: 'Red',
+  unknown: 'Grey',
+};
 const SEVERITY_COLOR: Record<string, string> = { critical: 'Red', high: 'Red', medium: 'Yellow', low: 'Blue', info: 'Grey' };
 
 function lozenge(text: string, color: string): string {
@@ -173,16 +232,34 @@ export function toConfluenceStorage(report: MonitoringReport, meta: ReportMeta):
     '<h2>Service health</h2>',
     table(
       ['Service', 'Env', 'Status', 'Errors', 'Error change', 'p95 (ms)', 'Latency change', 'Notes'],
-      report.services.map((s) => [esc(s.service), esc(s.env), lozenge(s.status, STATUS_COLOR[s.status] ?? 'Grey'), esc(s.errorCount ?? ''), esc(s.errorChange ?? ''), esc(s.p95LatencyMs ?? ''), esc(s.latencyChange ?? ''), esc(s.notes ?? '')]),
+      report.services.map((s) => [
+        esc(s.service),
+        esc(s.env),
+        lozenge(s.status, STATUS_COLOR[s.status] ?? 'Grey'),
+        esc(s.errorCount ?? ''),
+        esc(s.errorChange ?? ''),
+        esc(s.p95LatencyMs ?? ''),
+        esc(s.latencyChange ?? ''),
+        esc(s.notes ?? ''),
+      ]),
     ),
   ];
   if (report.incidents.length) {
-    parts.push('<h2>Incidents</h2>', table(['Id', 'Title', 'Severity', 'Status'], report.incidents.map((i) => [i.url ? `<a href="${esc(i.url)}">${esc(i.id)}</a>` : esc(i.id), esc(i.title), esc(i.severity ?? ''), esc(i.status ?? '')])));
+    parts.push(
+      '<h2>Incidents</h2>',
+      table(
+        ['Id', 'Title', 'Severity', 'Status'],
+        report.incidents.map((i) => [i.url ? `<a href="${esc(i.url)}">${esc(i.id)}</a>` : esc(i.id), esc(i.title), esc(i.severity ?? ''), esc(i.status ?? '')]),
+      ),
+    );
   }
   if (report.performance.length) {
     parts.push(
       '<h2>Performance</h2>',
-      table(['Service', 'Env', 'Metric', 'Current', 'Baseline', 'Change', 'Host', 'Notes'], report.performance.map((p) => [p.service, p.env, p.metric, p.current, p.baseline, p.change, p.host ?? '', p.notes ?? ''].map(esc))),
+      table(
+        ['Service', 'Env', 'Metric', 'Current', 'Baseline', 'Change', 'Host', 'Notes'],
+        report.performance.map((p) => [p.service, p.env, p.metric, p.current, p.baseline, p.change, p.host ?? '', p.notes ?? ''].map(esc)),
+      ),
     );
   }
   parts.push('<h2>Findings</h2>');
@@ -205,7 +282,10 @@ export function toConfluenceStorage(report: MonitoringReport, meta: ReportMeta):
       parts.push(`<p><strong>Proposed fix (${esc(f.fixType)}):</strong> ${esc(f.proposedFix)}</p>`);
     }
     if (f.dataFixScript) {
-      parts.push(`<p><strong>Data fix script</strong> (${esc([f.dataFixScript.server, f.dataFixScript.database].filter(Boolean).join(' / '))}), review before running:</p>`, codeMacro('sql', f.dataFixScript.script));
+      parts.push(
+        `<p><strong>Data fix script</strong> (${esc([f.dataFixScript.server, f.dataFixScript.database].filter(Boolean).join(' / '))}), review before running:</p>`,
+        codeMacro('sql', f.dataFixScript.script),
+      );
       if (f.dataFixScript.rollback) {
         parts.push('<p>Rollback:</p>', codeMacro('sql', f.dataFixScript.rollback));
       }
@@ -225,7 +305,11 @@ export function toConfluenceStorage(report: MonitoringReport, meta: ReportMeta):
             esc(l.timestamp ?? ''),
             esc([l.service, l.env].filter(Boolean).join(' / ')),
             esc(l.message.replace(/\s+/g, ' ').slice(0, 300)),
-            l.correlationId ? (l.correlationUrl ? `<a href="${esc(l.correlationUrl)}"><code>${esc(l.correlationId)}</code></a>` : `<code>${esc(l.correlationId)}</code>`) : '',
+            l.correlationId
+              ? l.correlationUrl
+                ? `<a href="${esc(l.correlationUrl)}"><code>${esc(l.correlationId)}</code></a>`
+                : `<code>${esc(l.correlationId)}</code>`
+              : '',
             l.url ? `<a href="${esc(l.url)}">Open logs</a>` : '',
           ]),
         ),
@@ -281,7 +365,10 @@ function securityStorage(report: MonitoringReport): string[] {
     const t = vulnTotals(report);
     parts.push(
       `<h3>Snyk vulnerabilities</h3><p>${lozenge(`${t.critical} critical`, 'Red')} ${lozenge(`${t.high} high`, 'Red')} ${lozenge(`${t.medium} medium`, 'Yellow')} ${lozenge(`${t.low} low`, 'Blue')}</p>`,
-      table(['Project', 'Critical', 'High', 'Medium', 'Low', 'Last tested'], vulns.map((v) => [link(v.projectUrl, v.project), esc(v.critical), esc(v.high), esc(v.medium), esc(v.low), esc(v.lastTested ?? '')])),
+      table(
+        ['Project', 'Critical', 'High', 'Medium', 'Low', 'Last tested'],
+        vulns.map((v) => [link(v.projectUrl, v.project), esc(v.critical), esc(v.high), esc(v.medium), esc(v.low), esc(v.lastTested ?? '')]),
+      ),
     );
     const top = vulns.flatMap((v) => v.issues.map((i) => ({ ...i, project: v.project }))).filter((i) => i.severity === 'critical' || i.severity === 'high');
     if (top.length) {
@@ -307,8 +394,14 @@ function securityStorage(report: MonitoringReport): string[] {
 /** Standalone HTML; also what "Copy for Confluence" puts on the clipboard (the Confluence editor keeps tables and headings). */
 export function toHtml(report: MonitoringReport, meta: ReportMeta): string {
   const body = toConfluenceStorage(report, meta)
-    .replace(/<ac:structured-macro ac:name="status"><ac:parameter ac:name="colour">(\w+)<\/ac:parameter><ac:parameter ac:name="title">([^<]*)<\/ac:parameter><\/ac:structured-macro>/g, (_m, color: string, title: string) => `<span class="lozenge ${color.toLowerCase()}">${title.toUpperCase()}</span>`)
-    .replace(/<ac:structured-macro ac:name="code"><ac:parameter ac:name="language">\w+<\/ac:parameter><ac:plain-text-body><!\[CDATA\[([\s\S]*?)\]\]><\/ac:plain-text-body><\/ac:structured-macro>/g, (_m, code: string) => `<pre><code>${esc(code.replace(/]]]]><!\[CDATA\[>/g, ']]>'))}</code></pre>`);
+    .replace(
+      /<ac:structured-macro ac:name="status"><ac:parameter ac:name="colour">(\w+)<\/ac:parameter><ac:parameter ac:name="title">([^<]*)<\/ac:parameter><\/ac:structured-macro>/g,
+      (_m, color: string, title: string) => `<span class="lozenge ${color.toLowerCase()}">${title.toUpperCase()}</span>`,
+    )
+    .replace(
+      /<ac:structured-macro ac:name="code"><ac:parameter ac:name="language">\w+<\/ac:parameter><ac:plain-text-body><!\[CDATA\[([\s\S]*?)\]\]><\/ac:plain-text-body><\/ac:structured-macro>/g,
+      (_m, code: string) => `<pre><code>${esc(code.replace(/]]]]><!\[CDATA\[>/g, ']]>'))}</code></pre>`,
+    );
   return `<!doctype html><html><head><meta charset="utf-8"><title>Monitoring report ${esc(meta.windowTo.slice(0, 10))}</title><style>
 body{font-family:Segoe UI,Arial,sans-serif;max-width:1100px;margin:24px auto;color:#172b4d}table{border-collapse:collapse;margin:8px 0}th,td{border:1px solid #c1c7d0;padding:4px 8px;font-size:13px;text-align:left}th{background:#f4f5f7}
 pre{background:#f4f5f7;padding:8px;overflow:auto}.lozenge{font-size:11px;font-weight:700;padding:1px 6px;border-radius:3px;background:#dfe1e6}.red{background:#ffebe6;color:#bf2600}.yellow{background:#fffae6;color:#974f0c}.green{background:#e3fcef;color:#006644}.blue{background:#deebff;color:#0747a6}
@@ -316,14 +409,51 @@ pre{background:#f4f5f7;padding:8px;overflow:auto}.lozenge{font-size:11px;font-we
 }
 
 // Prefix values that spreadsheets would evaluate as formulas (CSV injection).
-const csvCell = (v: unknown): string => `"${String(v ?? '').replace(/^([=+\-@\t\r])/, "'$1").replace(/"/g, '""')}"`;
+const csvCell = (v: unknown): string =>
+  `"${String(v ?? '')
+    .replace(/^([=+\-@\t\r])/, "'$1")
+    .replace(/"/g, '""')}"`;
 
 export function dependabotCsv(report: MonitoringReport): string {
-  const header = ['repository', 'service', 'number', 'title', 'url', 'package', 'from', 'to', 'update_type', 'security', 'checks', 'mergeable', 'review', 'ready', 'age_days'];
+  const header = [
+    'repository',
+    'service',
+    'number',
+    'title',
+    'url',
+    'package',
+    'from',
+    'to',
+    'update_type',
+    'security',
+    'checks',
+    'mergeable',
+    'review',
+    'ready',
+    'age_days',
+  ];
   return [
     header.join(','),
     ...sortedPrs(report).map((p) =>
-      [p.repository, p.service, p.number, p.title, p.url, p.package, p.fromVersion, p.toVersion, p.updateType, p.security, p.checks, p.mergeable, p.review, p.ready, p.ageDays].map(csvCell).join(','),
+      [
+        p.repository,
+        p.service,
+        p.number,
+        p.title,
+        p.url,
+        p.package,
+        p.fromVersion,
+        p.toVersion,
+        p.updateType,
+        p.security,
+        p.checks,
+        p.mergeable,
+        p.review,
+        p.ready,
+        p.ageDays,
+      ]
+        .map(csvCell)
+        .join(','),
     ),
   ].join('\n');
 }
@@ -355,7 +485,28 @@ export function snykCsv(report: MonitoringReport): string {
     header.join(','),
     ...(report.vulnerabilities ?? []).flatMap((v) =>
       v.issues.map((i) =>
-        [v.project, v.target, v.repository, v.service, i.severity, i.score, i.id, i.cve, i.cwe, i.title, i.product, i.exploitMaturity, i.package, i.version, i.fixedIn, i.fixable, i.introduced, i.dependabotPr, i.url, v.projectUrl]
+        [
+          v.project,
+          v.target,
+          v.repository,
+          v.service,
+          i.severity,
+          i.score,
+          i.id,
+          i.cve,
+          i.cwe,
+          i.title,
+          i.product,
+          i.exploitMaturity,
+          i.package,
+          i.version,
+          i.fixedIn,
+          i.fixable,
+          i.introduced,
+          i.dependabotPr,
+          i.url,
+          v.projectUrl,
+        ]
           .map(csvCell)
           .join(','),
       ),
@@ -365,7 +516,23 @@ export function snykCsv(report: MonitoringReport): string {
 
 export function toCsv(report: MonitoringReport): string {
   const cell = csvCell;
-  const header = ['severity', 'service', 'env', 'category', 'title', 'occurrences', 'first_seen', 'last_seen', 'root_cause', 'fix_type', 'proposed_fix', 'repository', 'files', 'correlation_ids', 'datadog_logs'];
+  const header = [
+    'severity',
+    'service',
+    'env',
+    'category',
+    'title',
+    'occurrences',
+    'first_seen',
+    'last_seen',
+    'root_cause',
+    'fix_type',
+    'proposed_fix',
+    'repository',
+    'files',
+    'correlation_ids',
+    'datadog_logs',
+  ];
   return [
     header.join(','),
     ...sortedFindings(report).map((f) =>
@@ -383,7 +550,10 @@ export function toCsv(report: MonitoringReport): string {
         f.proposedFix,
         f.codeFix?.repository,
         f.codeFix?.files.join(' '),
-        (f.logs ?? []).map((l) => l.correlationId).filter(Boolean).join(' '),
+        (f.logs ?? [])
+          .map((l) => l.correlationId)
+          .filter(Boolean)
+          .join(' '),
         f.logs?.[0]?.url,
       ]
         .map(cell)

@@ -1,7 +1,19 @@
 import { categoryOf, htmlToText, requestJson, sameUrl, sortByRank } from './common.js';
 import { requireToken } from './credentials.js';
 import { keepTypes } from './github.js';
-import type { ArtifactLink, FieldUpdate, Iteration, TeamMember, Tracker, TrackerArea, WorkItem, BoardLoad, WorkItemSource, WorkItemState, WorkItemViewKind } from './types.js';
+import type {
+  ArtifactLink,
+  FieldUpdate,
+  Iteration,
+  TeamMember,
+  Tracker,
+  TrackerArea,
+  WorkItem,
+  BoardLoad,
+  WorkItemSource,
+  WorkItemState,
+  WorkItemViewKind,
+} from './types.js';
 
 const API = 'https://api.linear.app/graphql';
 const PAGE = 250;
@@ -63,7 +75,12 @@ export class LinearTracker implements Tracker {
   }
 
   private async gql<T>(query: string, variables: Record<string, unknown> = {}): Promise<T> {
-    const r = await requestJson<{ data?: T; errors?: { message: string }[] }>('Linear', API, { Authorization: requireToken('linear', 'Linear') }, { method: 'POST', body: { query, variables } });
+    const r = await requestJson<{ data?: T; errors?: { message: string }[] }>(
+      'Linear',
+      API,
+      { Authorization: requireToken('linear', 'Linear') },
+      { method: 'POST', body: { query, variables } },
+    );
     if (r.errors?.length || !r.data) {
       throw new Error(`Linear: ${r.errors?.map((e) => e.message).join('; ') ?? 'no data'}`);
     }
@@ -99,7 +116,13 @@ export class LinearTracker implements Tracker {
     const roots =
       view === 'sprint'
         ? iteration
-          ? await this.paginate('cycle', 'query($id: String!, $after: String) { cycle(id: $id) { issues(first: 250, after: $after) { nodes { ' + ISSUE_FIELDS + ' } pageInfo { hasNextPage endCursor } } } }', { id: iteration.id })
+          ? await this.paginate(
+              'cycle',
+              'query($id: String!, $after: String) { cycle(id: $id) { issues(first: 250, after: $after) { nodes { ' +
+                ISSUE_FIELDS +
+                ' } pageInfo { hasNextPage endCursor } } } }',
+              { id: iteration.id },
+            )
           : []
         : await this.paginate(
             'issues',
@@ -188,10 +211,13 @@ export class LinearTracker implements Tracker {
       input.description = htmlToText(fields.description);
     }
     if (Object.keys(input).length) {
-      const r = await this.gql<{ issueUpdate: { success: boolean } }>('mutation($id: String!, $input: IssueUpdateInput!) { issueUpdate(id: $id, input: $input) { success } }', {
-        id: this.identifier(id),
-        input,
-      });
+      const r = await this.gql<{ issueUpdate: { success: boolean } }>(
+        'mutation($id: String!, $input: IssueUpdateInput!) { issueUpdate(id: $id, input: $input) { success } }',
+        {
+          id: this.identifier(id),
+          input,
+        },
+      );
       if (!r.issueUpdate.success) {
         throw new Error(`Linear did not update ${this.identifier(id)}`);
       }
@@ -203,7 +229,9 @@ export class LinearTracker implements Tracker {
   async createChild(parent: WorkItem, _type: string, fields: FieldUpdate): Promise<number> {
     const [team, p] = await Promise.all([
       this.teamInfo(),
-      this.gql<{ issue: { id: string; cycle?: { id: string } | null } }>('query($id: String!) { issue(id: $id) { id cycle { id } } }', { id: this.identifier(parent.id) }),
+      this.gql<{ issue: { id: string; cycle?: { id: string } | null } }>('query($id: String!) { issue(id: $id) { id cycle { id } } }', {
+        id: this.identifier(parent.id),
+      }),
     ]);
     const estimate = fields.originalEstimate ? Number(fields.originalEstimate) : NaN;
     const r = await this.gql<{ issueCreate: { success: boolean; issue?: { number: number } | null } }>(
@@ -254,18 +282,24 @@ export class LinearTracker implements Tracker {
     if ((await this.links(id)).some((l) => sameUrl(l.url, url))) {
       return false;
     }
-    await this.gql('mutation($issueId: String!, $url: String!, $title: String) { attachmentLinkURL(issueId: $issueId, url: $url, title: $title) { success } }', {
-      issueId: await this.issueId(id),
-      url,
-      title: comment || url,
-    });
+    await this.gql(
+      'mutation($issueId: String!, $url: String!, $title: String) { attachmentLinkURL(issueId: $issueId, url: $url, title: $title) { success } }',
+      {
+        issueId: await this.issueId(id),
+        url,
+        title: comment || url,
+      },
+    );
 
     return true;
   }
 
   async teamMembers(): Promise<TeamMember[]> {
     const team = await this.teamInfo();
-    const r = await this.gql<{ team: { members: Connection<LinearUser> } }>('query($id: String!) { team(id: $id) { members(first: 250) { nodes { id name email active } } } }', { id: team.id });
+    const r = await this.gql<{ team: { members: Connection<LinearUser> } }>(
+      'query($id: String!) { team(id: $id) { members(first: 250) { nodes { id name email active } } } }',
+      { id: team.id },
+    );
 
     return r.team.members.nodes
       .filter((m) => m.active !== false && m.email)
@@ -337,7 +371,7 @@ export class LinearTracker implements Tracker {
       type,
       title: issue.title,
       state: issue.state?.name ?? '',
-      iterationPath: issue.cycle ? (issue.cycle.name || `Cycle ${issue.cycle.number}`) : undefined,
+      iterationPath: issue.cycle ? issue.cycle.name || `Cycle ${issue.cycle.number}` : undefined,
       parentId: issue.parent?.number,
       description: issue.description ?? undefined,
       originalEstimate: issue.estimate ?? undefined,
@@ -350,10 +384,9 @@ export class LinearTracker implements Tracker {
 
   private async iterations(): Promise<Iteration[]> {
     const team = await this.teamInfo();
-    const r = await this.gql<{ team: { activeCycle?: { id: string } | null; cycles: Connection<{ id: string; name?: string | null; number: number; startsAt: string; endsAt: string }> } }>(
-      'query($id: String!) { team(id: $id) { activeCycle { id } cycles(first: 100) { nodes { id name number startsAt endsAt } } } }',
-      { id: team.id },
-    );
+    const r = await this.gql<{
+      team: { activeCycle?: { id: string } | null; cycles: Connection<{ id: string; name?: string | null; number: number; startsAt: string; endsAt: string }> };
+    }>('query($id: String!) { team(id: $id) { activeCycle { id } cycles(first: 100) { nodes { id name number startsAt endsAt } } } }', { id: team.id });
     const now = new Date().toISOString();
     const cycles = [...r.team.cycles.nodes].sort((a, b) => a.startsAt.localeCompare(b.startsAt)).slice(-CYCLES);
 

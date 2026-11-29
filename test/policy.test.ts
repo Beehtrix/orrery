@@ -6,7 +6,7 @@ describe('checkReadOnlySql', () => {
     'SELECT * FROM orders WHERE id = 1',
     'with x as (select 1) select * from x',
     "SELECT 'delete from t' AS text",
-    'select replace(name, \'a\', \'b\') from t;',
+    "select replace(name, 'a', 'b') from t;",
     'EXPLAIN SELECT 1',
   ])('allows %s', (sql) => {
     expect(checkReadOnlySql(sql)).toBeUndefined();

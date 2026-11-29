@@ -2,7 +2,15 @@ import { describe, expect, it } from 'vitest';
 import type { WorkItem } from '../server/trackers/types';
 import { OLD_DAYS, type SessionNode, type TreeFlow, type TreeRun, buildTree, needsDescription, workItemMeta } from '../server/runs/tree';
 
-const run = (id: string, over: Partial<TreeRun> & { meta?: TreeRun['meta'] } = {}): TreeRun => ({ id, kind: 'chat', title: id, status: 'idle', updatedAt: 1, meta: {}, ...over });
+const run = (id: string, over: Partial<TreeRun> & { meta?: TreeRun['meta'] } = {}): TreeRun => ({
+  id,
+  kind: 'chat',
+  title: id,
+  status: 'idle',
+  updatedAt: 1,
+  meta: {},
+  ...over,
+});
 // now: 0 keeps every session recent, so these tests ignore the Older root.
 const ctx = (over: { flows?: TreeFlow[]; automations?: Record<string, string>; now?: number } = {}) => ({ flows: [], automations: {}, now: 0, ...over });
 const find = (nodes: SessionNode[], key: string): SessionNode | undefined => {
@@ -17,15 +25,35 @@ const find = (nodes: SessionNode[], key: string): SessionNode | undefined => {
   }
   return undefined;
 };
-const wi = (id: number, type: string, parentId?: number): WorkItem => ({ id, type, title: `${type} ${id}`, state: 'Active', url: `https://ado/${id}`, source: 'backlog', parentId });
+const wi = (id: number, type: string, parentId?: number): WorkItem => ({
+  id,
+  type,
+  title: `${type} ${id}`,
+  state: 'Active',
+  url: `https://ado/${id}`,
+  source: 'backlog',
+  parentId,
+});
 
 describe('sessions tree', () => {
   it('puts task runs straight under their story, named after the task', () => {
     const tree = buildTree(
       [
-        run('impl', { kind: 'implement', title: 'AB#2 Do it', status: 'coding', updatedAt: 5, meta: { workItemId: 2, workItemType: 'Task', workItemTitle: 'Do it', workItemParent: { id: 1, title: 'Story one', type: 'User Story' } } }),
+        run('impl', {
+          kind: 'implement',
+          title: 'AB#2 Do it',
+          status: 'coding',
+          updatedAt: 5,
+          meta: { workItemId: 2, workItemType: 'Task', workItemTitle: 'Do it', workItemParent: { id: 1, title: 'Story one', type: 'User Story' } },
+        }),
         run('test', { kind: 'test', title: 'Technical test AB#2 Do it', status: 'needsInput', updatedAt: 4, meta: { workItemId: 2, workItemType: 'Task' } }),
-        run('sub', { kind: 'subtask', title: 'Subtasking AB#1 Story one', status: 'done', updatedAt: 3, meta: { workItemId: 1, workItemType: 'User Story', workItemTitle: 'Story one' } }),
+        run('sub', {
+          kind: 'subtask',
+          title: 'Subtasking AB#1 Story one',
+          status: 'done',
+          updatedAt: 3,
+          meta: { workItemId: 1, workItemType: 'User Story', workItemTitle: 'Story one' },
+        }),
       ],
       ctx(),
     );
@@ -88,8 +116,16 @@ describe('sessions tree', () => {
     expect(tree.map((n) => n.key)).toEqual(['workitems', 'chats', 'older']);
     expect(find(tree, 'chats')!.runs.map((r) => r.id)).toEqual(['chat-fresh']);
     // A story with one recent session stays whole; a waiting one never ages.
-    expect(find(tree, 'workitems')!.children.map((c) => c.key).sort()).toEqual(['wi:1', 'wi:3']);
-    expect(find(tree, 'wi:1')!.runs.map((r) => r.id).sort()).toEqual(['s1-new', 's1-old']);
+    expect(
+      find(tree, 'workitems')!
+        .children.map((c) => c.key)
+        .sort(),
+    ).toEqual(['wi:1', 'wi:3']);
+    expect(
+      find(tree, 'wi:1')!
+        .runs.map((r) => r.id)
+        .sort(),
+    ).toEqual(['s1-new', 's1-old']);
     const older = find(tree, 'older')!;
     expect(older.type).toBe('folder');
     expect(older.children.map((c) => c.key)).toEqual(['older:workitems', 'older:chats', 'older:automations']);
@@ -101,7 +137,10 @@ describe('sessions tree', () => {
 
   it('marks a node archived only when everything below is archived', () => {
     const tree = buildTree(
-      [run('a', { kind: 'implement', meta: { workItemId: 1, workItemType: 'Bug', archived: true } }), run('b', { kind: 'test', meta: { workItemId: 3, workItemType: 'Bug' } })],
+      [
+        run('a', { kind: 'implement', meta: { workItemId: 1, workItemType: 'Bug', archived: true } }),
+        run('b', { kind: 'test', meta: { workItemId: 3, workItemType: 'Bug' } }),
+      ],
       ctx(),
     );
     expect(find(tree, 'wi:1')!.archived).toBe(true);
@@ -110,7 +149,12 @@ describe('sessions tree', () => {
   });
 
   it('records the story of a task only', () => {
-    expect(workItemMeta(wi(2, 'Task', 1), wi(1, 'User Story')).workItemParent).toEqual({ id: 1, title: 'User Story 1', type: 'User Story', url: 'https://ado/1' });
+    expect(workItemMeta(wi(2, 'Task', 1), wi(1, 'User Story')).workItemParent).toEqual({
+      id: 1,
+      title: 'User Story 1',
+      type: 'User Story',
+      url: 'https://ado/1',
+    });
     expect(workItemMeta(wi(1, 'User Story', 9)).workItemParent).toBeUndefined();
     expect(needsDescription(workItemMeta(wi(2, 'Task', 1)))).toBe(true);
     expect(needsDescription({ workItemId: 5 })).toBe(true);

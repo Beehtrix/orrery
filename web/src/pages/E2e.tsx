@@ -29,7 +29,21 @@ import { cn, itemRef } from '@/lib/utils';
 import { del, download, get, post, timeAgo, useEvents, useLoad } from '../api';
 import { Designer } from './e2e/Designer';
 import { EnvironmentsPanel } from './e2e/Environments';
-import { type E2eEnvironment, type E2eRun, type E2eTest, EMPTY_HTTP, newId, RUN_STATUS, type RunSummary, type Step, type TestSummary, TYPE_STYLE, type WorkItemHandoff, duration, PALETTE } from './e2e/model';
+import {
+  type E2eEnvironment,
+  type E2eRun,
+  type E2eTest,
+  EMPTY_HTTP,
+  newId,
+  RUN_STATUS,
+  type RunSummary,
+  type Step,
+  type TestSummary,
+  TYPE_STYLE,
+  type WorkItemHandoff,
+  duration,
+  PALETTE,
+} from './e2e/model';
 import { RunView } from './e2e/RunView';
 
 const ENV_KEY = 'e2e.environment';
@@ -61,8 +75,21 @@ const TEMPLATES: Template[] = [
         assertions: [a('status', 'eq', '201')],
         extract: [{ id: newId(), name: 'itemId', path: 'body.id' }],
       },
-      { type: 'http', title: 'Read it back', config: { ...EMPTY_HTTP, url: '{{baseUrl}}/api/items/{{itemId}}' }, assertions: [a('status', 'eq', '200'), a('body.id', 'eq', '{{itemId}}')], extract: [] },
-      { type: 'http', title: 'Delete (cleanup)', config: { ...EMPTY_HTTP, method: 'DELETE', url: '{{baseUrl}}/api/items/{{itemId}}' }, assertions: [a('status', 'lt', '300')], extract: [], alwaysRun: true },
+      {
+        type: 'http',
+        title: 'Read it back',
+        config: { ...EMPTY_HTTP, url: '{{baseUrl}}/api/items/{{itemId}}' },
+        assertions: [a('status', 'eq', '200'), a('body.id', 'eq', '{{itemId}}')],
+        extract: [],
+      },
+      {
+        type: 'http',
+        title: 'Delete (cleanup)',
+        config: { ...EMPTY_HTTP, method: 'DELETE', url: '{{baseUrl}}/api/items/{{itemId}}' },
+        assertions: [a('status', 'lt', '300')],
+        extract: [],
+        alwaysRun: true,
+      },
     ],
   },
   {
@@ -89,7 +116,14 @@ const TEMPLATES: Template[] = [
         assertions: [a('status', 'lt', '300')],
         extract: [{ id: newId(), name: 'orderId', path: 'body.id' }],
       },
-      { type: 'rabbit-expect', title: 'Event is published', config: { connectionId: '', vhost: '/', queue: '', where: [a('body.orderId', 'eq', '{{orderId}}')] }, assertions: [], extract: [], timeoutSec: 60 },
+      {
+        type: 'rabbit-expect',
+        title: 'Event is published',
+        config: { connectionId: '', vhost: '/', queue: '', where: [a('body.orderId', 'eq', '{{orderId}}')] },
+        assertions: [],
+        extract: [],
+        timeoutSec: 60,
+      },
       {
         type: 'mcp',
         title: 'Consumer stored it',
@@ -102,7 +136,17 @@ const TEMPLATES: Template[] = [
   },
 ];
 
-function NewTestDialog({ open, onClose, workItem, navigate }: { open: boolean; onClose: () => void; workItem?: WorkItemHandoff; navigate: (p: string) => void }) {
+function NewTestDialog({
+  open,
+  onClose,
+  workItem,
+  navigate,
+}: {
+  open: boolean;
+  onClose: () => void;
+  workItem?: WorkItemHandoff;
+  navigate: (p: string) => void;
+}) {
   const [name, setName] = useState('');
   const [template, setTemplate] = useState('blank');
   const [busy, setBusy] = useState(false);
@@ -150,7 +194,13 @@ function NewTestDialog({ open, onClose, workItem, navigate }: { open: boolean; o
                 : 'Design the flow next: steps, checks and evidence.'}
             </DialogDescription>
           </DialogHeader>
-          <Input autoFocus value={name} onChange={(e) => setName(e.target.value)} placeholder="Customer places an order and gets billed" aria-label="Test name" />
+          <Input
+            autoFocus
+            value={name}
+            onChange={(e) => setName(e.target.value)}
+            placeholder="Customer places an order and gets billed"
+            aria-label="Test name"
+          />
           <div className="grid grid-cols-2 gap-2">
             {TEMPLATES.map((t) => (
               <button
@@ -158,7 +208,10 @@ function NewTestDialog({ open, onClose, workItem, navigate }: { open: boolean; o
                 data-slot="e2e-button"
                 type="button"
                 onClick={() => setTemplate(t.id)}
-                className={cn('flex cursor-pointer items-start gap-2 rounded-lg border p-3 text-left hover:bg-muted/50', template === t.id && 'border-primary bg-primary/5')}
+                className={cn(
+                  'flex cursor-pointer items-start gap-2 rounded-lg border p-3 text-left hover:bg-muted/50',
+                  template === t.id && 'border-primary bg-primary/5',
+                )}
               >
                 <span className="mt-0.5 text-primary [&_svg]:size-4">{t.icon}</span>
                 <span className="flex flex-col">
@@ -209,7 +262,10 @@ function TestsTab({ navigate, workItem, envId }: { navigate: (p: string) => void
   const [info, setInfo] = useState<string>();
   const fileRef = useRef<HTMLInputElement>(null);
   const shown = useMemo(
-    () => (tests.data ?? []).filter((t) => !q.trim() || `${t.name} ${t.description} ${t.tags.join(' ')} ${t.workItem?.id ?? ''}`.toLowerCase().includes(q.trim().toLowerCase())),
+    () =>
+      (tests.data ?? []).filter(
+        (t) => !q.trim() || `${t.name} ${t.description} ${t.tags.join(' ')} ${t.workItem?.id ?? ''}`.toLowerCase().includes(q.trim().toLowerCase()),
+      ),
     [tests.data, q],
   );
   const runMany = async (ids: string[]): Promise<void> => {
@@ -250,7 +306,13 @@ function TestsTab({ navigate, workItem, envId }: { navigate: (p: string) => void
           </Button>
         )}
         <div className="ml-auto flex gap-2">
-          <input ref={fileRef} type="file" accept=".json,application/json" className="hidden" onChange={(e) => e.target.files?.[0] && void importFile(e.target.files[0])} />
+          <input
+            ref={fileRef}
+            type="file"
+            accept=".json,application/json"
+            className="hidden"
+            onChange={(e) => e.target.files?.[0] && void importFile(e.target.files[0])}
+          />
           <Button variant="outline" size="sm" onClick={() => fileRef.current?.click()} title="Import a test exported from Orrery">
             <UploadIcon /> Import
           </Button>
@@ -340,7 +402,14 @@ function TestsTab({ navigate, workItem, envId }: { navigate: (p: string) => void
                   </TableCell>
                   <TableCell>
                     {t.workItem ? (
-                      <a href={t.workItem.url ?? '#'} target="_blank" rel="noreferrer" onClick={(e) => e.stopPropagation()} className="font-mono text-xs" title={t.workItem.title}>
+                      <a
+                        href={t.workItem.url ?? '#'}
+                        target="_blank"
+                        rel="noreferrer"
+                        onClick={(e) => e.stopPropagation()}
+                        className="font-mono text-xs"
+                        title={t.workItem.title}
+                      >
                         {itemRef(t.workItem)}
                       </a>
                     ) : (
@@ -441,7 +510,9 @@ function RunsTab({ navigate, testId, workItemId }: { navigate: (p: string) => vo
           </Button>
         )}
       </div>
-      {runs.data && shown.length === 0 && <EmptyState icon={<ClipboardListIcon />} title="No run" description="Runs appear here with their evidence once a test has run." />}
+      {runs.data && shown.length === 0 && (
+        <EmptyState icon={<ClipboardListIcon />} title="No run" description="Runs appear here with their evidence once a test has run." />
+      )}
       {shown.length > 0 && (
         <div className="rounded-xl border bg-card">
           <Table>
@@ -479,7 +550,9 @@ function RunsTab({ navigate, testId, workItemId }: { navigate: (p: string) => vo
                     {timeAgo(r.createdAt)}
                   </TableCell>
                   <TableCell className="text-muted-foreground">{r.endedAt ? duration(r.endedAt - r.createdAt) : ''}</TableCell>
-                  <TableCell>{r.workItem ? <span className="font-mono text-xs">{itemRef(r.workItem)}</span> : <span className="text-xs text-muted-foreground">-</span>}</TableCell>
+                  <TableCell>
+                    {r.workItem ? <span className="font-mono text-xs">{itemRef(r.workItem)}</span> : <span className="text-xs text-muted-foreground">-</span>}
+                  </TableCell>
                 </TableRow>
               ))}
             </TableBody>

@@ -9,7 +9,9 @@ export async function flowAuthHeader(url: string): Promise<string | undefined> {
     return undefined;
   }
   if (!flowToken || flowToken.until < Date.now()) {
-    const r = await execText('az', ['account', 'get-access-token', '--resource', FLOW_RESOURCE, '--query', '[accessToken,expiresOn]', '-o', 'tsv'], { timeoutMs: 30_000 });
+    const r = await execText('az', ['account', 'get-access-token', '--resource', FLOW_RESOURCE, '--query', '[accessToken,expiresOn]', '-o', 'tsv'], {
+      timeoutMs: 30_000,
+    });
     const [token, expires] = r.stdout.trim().split(/\r?\n/);
     if (r.code !== 0 || !token) {
       throw new Error(`The Teams workflow needs your Microsoft sign-in (Settings > Accounts). ${r.stderr.trim().slice(0, 200)}`);

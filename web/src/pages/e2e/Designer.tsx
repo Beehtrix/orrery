@@ -33,7 +33,14 @@ import { Alert, AlertDescription } from '@/components/ui/alert';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
-import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuLabel, DropdownMenuSeparator, DropdownMenuTrigger } from '@/components/ui/dropdown-menu';
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuLabel,
+  DropdownMenuSeparator,
+  DropdownMenuTrigger,
+} from '@/components/ui/dropdown-menu';
 import { Input } from '@/components/ui/input';
 import { NativeSelect } from '@/components/ui/native-select';
 import { Spinner } from '@/components/ui/spinner';
@@ -85,18 +92,15 @@ function useHistory(test: E2eTest | undefined, setTest: (t: E2eTest) => void) {
   const future = useRef<E2eTest[]>([]);
   const lastAt = useRef(0);
   const [, force] = useState(0);
-  const record = useCallback(
-    (prev: E2eTest, checkpoint = false) => {
-      const now = Date.now();
-      if (checkpoint || now - lastAt.current > COALESCE_MS) {
-        past.current = [...past.current, prev].slice(-HISTORY_LIMIT);
-        future.current = [];
-        force((n) => n + 1);
-      }
-      lastAt.current = checkpoint ? 0 : now;
-    },
-    [],
-  );
+  const record = useCallback((prev: E2eTest, checkpoint = false) => {
+    const now = Date.now();
+    if (checkpoint || now - lastAt.current > COALESCE_MS) {
+      past.current = [...past.current, prev].slice(-HISTORY_LIMIT);
+      future.current = [];
+      force((n) => n + 1);
+    }
+    lastAt.current = checkpoint ? 0 : now;
+  }, []);
   const undo = (): void => {
     const prev = past.current.at(-1);
     if (!prev || !test) {
@@ -172,7 +176,17 @@ function Palette({ onAdd }: { onAdd: (item: PaletteItem) => void }) {
   );
 }
 
-function Gap({ index, dragging, onDrop, onInsert }: { index: number; dragging: boolean; onDrop: (index: number, data: DragData) => void; onInsert: (index: number, item: PaletteItem) => void }) {
+function Gap({
+  index,
+  dragging,
+  onDrop,
+  onInsert,
+}: {
+  index: number;
+  dragging: boolean;
+  onDrop: (index: number, data: DragData) => void;
+  onInsert: (index: number, item: PaletteItem) => void;
+}) {
   const [over, setOver] = useState(false);
 
   return (
@@ -196,7 +210,12 @@ function Gap({ index, dragging, onDrop, onInsert }: { index: number; dragging: b
     >
       <div className={cn('absolute inset-y-0 w-px bg-border', over && 'bg-primary')} />
       {dragging ? (
-        <div className={cn('z-10 my-auto h-7 w-[380px] rounded-md border-2 border-dashed text-center text-[11px] leading-6 text-muted-foreground', over ? 'border-primary bg-primary/10 text-primary' : 'border-border/70 bg-background/60')}>
+        <div
+          className={cn(
+            'z-10 my-auto h-7 w-[380px] rounded-md border-2 border-dashed text-center text-[11px] leading-6 text-muted-foreground',
+            over ? 'border-primary bg-primary/10 text-primary' : 'border-border/70 bg-background/60',
+          )}
+        >
           Drop here
         </div>
       ) : (
@@ -241,7 +260,10 @@ function NodeButton({ label, onClick, children, danger }: { label: string; onCli
         e.stopPropagation();
         onClick();
       }}
-      className={cn('flex size-6 cursor-pointer items-center justify-center rounded text-muted-foreground hover:bg-accent hover:text-foreground [&_svg]:size-3.5', danger && 'hover:text-destructive')}
+      className={cn(
+        'flex size-6 cursor-pointer items-center justify-center rounded text-muted-foreground hover:bg-accent hover:text-foreground [&_svg]:size-3.5',
+        danger && 'hover:text-destructive',
+      )}
     >
       {children}
     </button>
@@ -346,12 +368,26 @@ function StepNode({
             </Badge>
           )}
           {step.extract.filter((x) => x.name).length > 0 && (
-            <Badge variant="outline" className="max-w-40 gap-1 px-1.5 py-0 font-mono text-[10px] text-pink-500" title={`Saves ${step.extract.map((x) => x.name).join(', ')}`}>
-              <VariableIcon /> <span className="truncate">{step.extract.map((x) => x.name).filter(Boolean).join(', ')}</span>
+            <Badge
+              variant="outline"
+              className="max-w-40 gap-1 px-1.5 py-0 font-mono text-[10px] text-pink-500"
+              title={`Saves ${step.extract.map((x) => x.name).join(', ')}`}
+            >
+              <VariableIcon />{' '}
+              <span className="truncate">
+                {step.extract
+                  .map((x) => x.name)
+                  .filter(Boolean)
+                  .join(', ')}
+              </span>
             </Badge>
           )}
           {step.retry && (
-            <Badge variant="outline" className="gap-1 px-1.5 py-0 text-[10px]" title={`Up to ${step.retry.attempts} attempts, ${step.retry.intervalSec}s apart`}>
+            <Badge
+              variant="outline"
+              className="gap-1 px-1.5 py-0 text-[10px]"
+              title={`Up to ${step.retry.attempts} attempts, ${step.retry.intervalSec}s apart`}
+            >
               <RepeatIcon /> {step.retry.attempts}x
             </Badge>
           )}
@@ -370,10 +406,16 @@ function StepNode({
               <EyeOffIcon /> disabled
             </Badge>
           )}
-          {shot && runId && <img src={artifactUrl(runId, shot.file)} alt="" className="ml-auto h-8 w-14 rounded border object-cover object-top" loading="lazy" />}
+          {shot && runId && (
+            <img src={artifactUrl(runId, shot.file)} alt="" className="ml-auto h-8 w-14 rounded border object-cover object-top" loading="lazy" />
+          )}
         </div>
       )}
-      {result?.status === 'failed' && result.error && <div className="truncate border-t bg-destructive/5 px-2.5 py-1 text-[11px] text-destructive" title={result.error}>{result.error}</div>}
+      {result?.status === 'failed' && result.error && (
+        <div className="truncate border-t bg-destructive/5 px-2.5 py-1 text-[11px] text-destructive" title={result.error}>
+          {result.error}
+        </div>
+      )}
       <div className="absolute -top-3 right-2 hidden items-center gap-0.5 rounded-md border bg-background p-0.5 shadow-sm group-hover/node:flex group-focus-within/node:flex">
         <NodeButton label="Run only this step" onClick={onRunStep}>
           {running ? <Spinner /> : <PlayIcon />}
@@ -395,7 +437,19 @@ function StepNode({
   );
 }
 
-function TerminalNode({ icon, title, children, onClick, active }: { icon: ReactNode; title: string; children?: ReactNode; onClick?: () => void; active?: boolean }) {
+function TerminalNode({
+  icon,
+  title,
+  children,
+  onClick,
+  active,
+}: {
+  icon: ReactNode;
+  title: string;
+  children?: ReactNode;
+  onClick?: () => void;
+  active?: boolean;
+}) {
   return (
     <button
       data-slot="e2e-button"
@@ -445,7 +499,12 @@ function TestPanel({
       </div>
       <div className="flex flex-col gap-4 p-3">
         <Field label="Description" hint="What the test proves; it heads the report.">
-          <Textarea rows={3} value={test.description} onChange={(e) => onChange({ ...test, description: e.target.value })} placeholder="A customer places an order in the shop; the order reaches billing and shows in the portal." />
+          <Textarea
+            rows={3}
+            value={test.description}
+            onChange={(e) => onChange({ ...test, description: e.target.value })}
+            placeholder="A customer places an order in the shop; the order reaches billing and shows in the portal."
+          />
         </Field>
         <Field label="Work item">
           {test.workItem ? (
@@ -459,32 +518,66 @@ function TestPanel({
               </Button>
             </div>
           ) : (
-            <WorkItemPicker onChange={(hit) => hit && onChange({ ...test, workItem: { id: hit.id, title: hit.title, url: hit.url } })} noun="work item" emptyHint="Link the story, bug or task this test proves." />
+            <WorkItemPicker
+              onChange={(hit) => hit && onChange({ ...test, workItem: { id: hit.id, title: hit.title, url: hit.url } })}
+              noun="work item"
+              emptyHint="Link the story, bug or task this test proves."
+            />
           )}
         </Field>
         <Field label="Tags" hint="Comma separated">
           <Input
             value={tags}
             onChange={(e) => setTags(e.target.value)}
-            onBlur={() => onChange({ ...test, tags: [...new Set(tags.split(',').map((t) => t.trim()).filter(Boolean))] })}
+            onBlur={() =>
+              onChange({
+                ...test,
+                tags: [
+                  ...new Set(
+                    tags
+                      .split(',')
+                      .map((t) => t.trim())
+                      .filter(Boolean),
+                  ),
+                ],
+              })
+            }
             className="h-8"
             placeholder="smoke, billing"
           />
         </Field>
         <Field label="Inputs" hint="Test variables with default values; a run can change them (Run with inputs). Values may use environment variables.">
-          <KeyValueEditor rows={test.vars} onChange={(vars) => onChange({ ...test, vars })} keyPlaceholder="name" valuePlaceholder="default value" toggles={false} />
+          <KeyValueEditor
+            rows={test.vars}
+            onChange={(vars) => onChange({ ...test, vars })}
+            keyPlaceholder="name"
+            valuePlaceholder="default value"
+            toggles={false}
+          />
         </Field>
         <div className="flex flex-col gap-2 rounded-lg border p-3">
           <span className="text-sm font-medium">Run settings</span>
           <label className="flex items-center gap-2 text-sm">
-            <Switch checked={test.settings.stopOnFailure} onCheckedChange={(on) => setSettings({ stopOnFailure: on })} /> Stop at the first failure (cleanup steps still run)
+            <Switch checked={test.settings.stopOnFailure} onCheckedChange={(on) => setSettings({ stopOnFailure: on })} /> Stop at the first failure (cleanup
+            steps still run)
           </label>
           <div className="grid grid-cols-2 gap-2">
             <Field label="Default timeout (s)">
-              <Input type="number" min={1} max={600} value={test.settings.defaultTimeoutSec} onChange={(e) => setSettings({ defaultTimeoutSec: Number(e.target.value) || 30 })} className="h-8" />
+              <Input
+                type="number"
+                min={1}
+                max={600}
+                value={test.settings.defaultTimeoutSec}
+                onChange={(e) => setSettings({ defaultTimeoutSec: Number(e.target.value) || 30 })}
+                className="h-8"
+              />
             </Field>
             <Field label="Screenshots">
-              <NativeSelect size="sm" value={test.settings.screenshots} onChange={(e) => setSettings({ screenshots: e.target.value as E2eTest['settings']['screenshots'] })}>
+              <NativeSelect
+                size="sm"
+                value={test.settings.screenshots}
+                onChange={(e) => setSettings({ screenshots: e.target.value as E2eTest['settings']['screenshots'] })}
+              >
                 <option value="browser-steps">After every browser step</option>
                 <option value="failures">Only on failures</option>
               </NativeSelect>
@@ -526,7 +619,13 @@ function TestPanel({
           </div>
           {runs.length === 0 && <div className="text-xs text-muted-foreground">No run yet.</div>}
           {runs.slice(0, 8).map((r) => (
-            <button key={r.id} data-slot="e2e-button" type="button" onClick={() => navigate(`/e2e/runs/${r.id}`)} className="flex cursor-pointer items-center gap-2 rounded-md border px-2 py-1.5 text-left text-xs hover:bg-muted/50">
+            <button
+              key={r.id}
+              data-slot="e2e-button"
+              type="button"
+              onClick={() => navigate(`/e2e/runs/${r.id}`)}
+              className="flex cursor-pointer items-center gap-2 rounded-md border px-2 py-1.5 text-left text-xs hover:bg-muted/50"
+            >
               <Badge variant={RUN_STATUS[r.status].variant} className="px-1.5 py-0 text-[10px]">
                 {RUN_STATUS[r.status].label}
               </Badge>
@@ -569,7 +668,9 @@ function InputsDialog({ test, open, onClose, onRun }: { test: E2eTest; open: boo
           <DialogTitle>Run with inputs</DialogTitle>
           <DialogDescription>Values for this run only; the defaults of the test stay as they are.</DialogDescription>
         </DialogHeader>
-        {test.vars.length === 0 && <div className="text-sm text-muted-foreground">This test has no inputs. Add them in the test panel (click an empty part of the canvas).</div>}
+        {test.vars.length === 0 && (
+          <div className="text-sm text-muted-foreground">This test has no inputs. Add them in the test panel (click an empty part of the canvas).</div>
+        )}
         {test.vars.map((v) => (
           <Field key={v.key} label={<span className="font-mono">{v.key}</span>}>
             <Input value={values[v.key] ?? ''} onChange={(e) => setValues({ ...values, [v.key]: e.target.value })} className="font-mono text-sm" />
@@ -649,7 +750,13 @@ export function Designer({ testId, navigate }: { testId: string; navigate: (p: s
       const t = latestTest.current;
       const body = t && JSON.stringify(t);
       if (body && body !== lastSaved.current) {
-        void fetch(`/api/e2e/tests/${t.id}`, { method: 'PUT', keepalive: true, credentials: 'same-origin', headers: { 'Content-Type': 'application/json' }, body });
+        void fetch(`/api/e2e/tests/${t.id}`, {
+          method: 'PUT',
+          keepalive: true,
+          credentials: 'same-origin',
+          headers: { 'Content-Type': 'application/json' },
+          body,
+        });
       }
     };
     window.addEventListener('pagehide', onHide);
@@ -714,7 +821,10 @@ export function Designer({ testId, navigate }: { testId: string; navigate: (p: s
     if (!test || selectedIndex < 0) {
       return [];
     }
-    const order = [...test.steps.keys()].filter((i) => i < selectedIndex).reverse().concat(selectedIndex);
+    const order = [...test.steps.keys()]
+      .filter((i) => i < selectedIndex)
+      .reverse()
+      .concat(selectedIndex);
 
     return order.flatMap((i) => {
       const r = test.steps[i].type === 'browser' ? resultOf(test.steps[i].id) : undefined;
@@ -927,14 +1037,27 @@ export function Designer({ testId, navigate }: { testId: string; navigate: (p: s
             <Button variant="ghost" size="icon-sm" disabled={!history.canRedo} onClick={history.redo} aria-label="Redo" title="Redo (Ctrl+Shift+Z)">
               <Redo2Icon />
             </Button>
-            <NativeSelect size="sm" value={envId} onChange={(e) => setEnvId(e.target.value)} className="w-40" aria-label="Environment" title="Environment the runs use">
+            <NativeSelect
+              size="sm"
+              value={envId}
+              onChange={(e) => setEnvId(e.target.value)}
+              className="w-40"
+              aria-label="Environment"
+              title="Environment the runs use"
+            >
               {envs.data?.map((e) => (
                 <option key={e.id} value={e.id}>
                   {e.name}
                 </option>
               ))}
             </NativeSelect>
-            <Button variant="ghost" size="icon-sm" onClick={() => navigate('/e2e/environments')} aria-label="Edit environments" title="Edit environments and their variables">
+            <Button
+              variant="ghost"
+              size="icon-sm"
+              onClick={() => navigate('/e2e/environments')}
+              aria-label="Edit environments"
+              title="Edit environments and their variables"
+            >
               <SettingsIcon />
             </Button>
             {activeRun ? (
@@ -943,12 +1066,23 @@ export function Designer({ testId, navigate }: { testId: string; navigate: (p: s
               </Button>
             ) : (
               <div className="inline-flex">
-                <Button size="sm" className="rounded-r-none" disabled={!enabledSteps || !!starting} onClick={() => runAll()} title={`Run all steps on ${env?.name ?? envId}`}>
+                <Button
+                  size="sm"
+                  className="rounded-r-none"
+                  disabled={!enabledSteps || !!starting}
+                  onClick={() => runAll()}
+                  title={`Run all steps on ${env?.name ?? envId}`}
+                >
                   {starting === 'all' ? <Spinner /> : <PlayIcon />} Run test
                 </Button>
                 <DropdownMenu>
                   <DropdownMenuTrigger asChild>
-                    <Button size="sm" className="rounded-l-none border-l border-primary-foreground/20 px-2" aria-label="More ways to run" disabled={!enabledSteps}>
+                    <Button
+                      size="sm"
+                      className="rounded-l-none border-l border-primary-foreground/20 px-2"
+                      aria-label="More ways to run"
+                      disabled={!enabledSteps}
+                    >
                       <ChevronDownIcon />
                     </Button>
                   </DropdownMenuTrigger>
@@ -982,7 +1116,8 @@ export function Designer({ testId, navigate }: { testId: string; navigate: (p: s
           <Alert variant="warning" className="rounded-none border-x-0 border-t-0">
             <AlertDescription className="flex flex-wrap items-center gap-2">
               <span className="flex-1">
-                Step {activeRun.steps.indexOf(waitingStep) + 1} ({waitingStep.title}) {waitingStep.signIn?.waiting ? 'waits for you to sign in.' : 'waits for your check.'}
+                Step {activeRun.steps.indexOf(waitingStep) + 1} ({waitingStep.title}){' '}
+                {waitingStep.signIn?.waiting ? 'waits for you to sign in.' : 'waits for your check.'}
               </span>
               {waitingStep.signIn?.waiting && (
                 <Button size="xs" onClick={() => setSignInOpen(true)}>
@@ -1018,7 +1153,8 @@ export function Designer({ testId, navigate }: { testId: string; navigate: (p: s
           >
             <div data-canvas="1" className="mx-auto flex min-h-full w-fit flex-col items-center px-10 py-8">
               <TerminalNode icon={<PlayIcon />} title="Start" onClick={() => setSelectedId(undefined)} active={!selected}>
-                {env?.name ?? 'No environment'} · {test.vars.length ? `${test.vars.length} input${test.vars.length > 1 ? 's' : ''}` : 'no inputs'} · {enabledSteps} step{enabledSteps === 1 ? '' : 's'}
+                {env?.name ?? 'No environment'} · {test.vars.length ? `${test.vars.length} input${test.vars.length > 1 ? 's' : ''}` : 'no inputs'} ·{' '}
+                {enabledSteps} step{enabledSteps === 1 ? '' : 's'}
               </TerminalNode>
               {test.steps.map((step, i) => (
                 <div key={step.id} className="flex flex-col items-center">
@@ -1047,7 +1183,8 @@ export function Designer({ testId, navigate }: { testId: string; navigate: (p: s
                   <SparklesIcon className="size-6 text-primary" />
                   <div className="text-sm font-medium">Design the flow</div>
                   <div className="text-xs text-muted-foreground">
-                    Drag steps from the left, or click one, to call APIs, drive a browser, query databases, publish and expect messages, and check what comes back.
+                    Drag steps from the left, or click one, to call APIs, drive a browser, query databases, publish and expect messages, and check what comes
+                    back.
                   </div>
                 </div>
               )}
@@ -1088,7 +1225,14 @@ export function Designer({ testId, navigate }: { testId: string; navigate: (p: s
                 onAcceptCertificate={test.settings.browser.ignoreHttpsErrors || !!starting || !!activeRun ? undefined : () => acceptCertificate(selected.id)}
                 actions={
                   <>
-                    <Button variant="ghost" size="icon-sm" onClick={() => runStep(selected.id)} disabled={!!starting || !!activeRun} aria-label="Run this step" title="Run only this step (reuses the variables of the last run)">
+                    <Button
+                      variant="ghost"
+                      size="icon-sm"
+                      onClick={() => runStep(selected.id)}
+                      disabled={!!starting || !!activeRun}
+                      aria-label="Run this step"
+                      title="Run only this step (reuses the variables of the last run)"
+                    >
                       {starting === selected.id ? <Spinner /> : <PlayIcon />}
                     </Button>
                     <Button variant="ghost" size="icon-sm" onClick={() => remove(selectedIndex)} aria-label="Delete the step" title="Delete (Del)">
@@ -1137,10 +1281,15 @@ export function Designer({ testId, navigate }: { testId: string; navigate: (p: s
           setRecording(false);
           const at = selectedIndex >= 0 ? selectedIndex + 1 : test.steps.length;
           // Recording usually starts on the page the test already opened: the duplicate Open page is dropped.
-          const previous = test.steps.slice(0, at).filter((s) => s.type === 'browser').at(-1);
+          const previous = test.steps
+            .slice(0, at)
+            .filter((s) => s.type === 'browser')
+            .at(-1);
           const first = steps[0];
           const added =
-            first && previous && first.config.action === 'navigate' && previous.config.action === 'navigate' && previous.config.url === first.config.url ? steps.slice(1) : steps;
+            first && previous && first.config.action === 'navigate' && previous.config.action === 'navigate' && previous.config.url === first.config.url
+              ? steps.slice(1)
+              : steps;
           updateSteps((all) => [...all.slice(0, at), ...added, ...all.slice(at)], true);
           setSelectedId(added.at(-1)?.id);
         }}

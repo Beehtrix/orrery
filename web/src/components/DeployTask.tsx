@@ -107,7 +107,9 @@ export function DeployTaskOffer({
       {view.existing ? (
         <>
           <p className="text-xs text-muted-foreground">
-            {open ? 'Track this release on the deploy task of the story:' : 'The story already had this deploy task; it is closed, but you can track this release on it again:'}
+            {open
+              ? 'Track this release on the deploy task of the story:'
+              : 'The story already had this deploy task; it is closed, but you can track this release on it again:'}
           </p>
           <div className="flex items-center gap-2">
             <TaskLine hit={view.existing} />
@@ -261,7 +263,8 @@ export function NewTaskForm({
       </label>
       {duplicate && existing && (
         <p className="rounded-md border border-amber-500/40 bg-amber-500/5 px-3 py-2 text-xs">
-          {parent && itemRef(parent)} already has an open <span className="font-medium">{existing.title}</span> task, {itemRef(existing)}. Use it to avoid a duplicate.
+          {parent && itemRef(parent)} already has an open <span className="font-medium">{existing.title}</span> task, {itemRef(existing)}. Use it to avoid a
+          duplicate.
         </p>
       )}
       <div className="flex items-center gap-2">

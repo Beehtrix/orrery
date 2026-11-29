@@ -1,41 +1,18 @@
-import {
-  CheckCircle2Icon,
-  CircleDashedIcon,
-  CircleXIcon,
-  ClockIcon,
-  SkipForwardIcon,
-  TriangleAlertIcon,
-} from "lucide-react";
-import { Spinner } from "@/components/ui/spinner";
-import { cn } from "@/lib/utils";
-import { timeAgo } from "../../api";
+import { CheckCircle2Icon, CircleDashedIcon, CircleXIcon, ClockIcon, SkipForwardIcon, TriangleAlertIcon } from 'lucide-react';
+import { Spinner } from '@/components/ui/spinner';
+import { cn } from '@/lib/utils';
+import { timeAgo } from '../../api';
 
 export const DONE_STATES = /^(done|closed|removed|completed|resolved)$/i;
 
 export type StepKind =
-  | "implement"
-  | "pr-review"
-  | "merge"
-  | "open-pr"
-  | "test-local"
-  | "wait-dev"
-  | "technical-test"
-  | "deploy-stg"
-  | "deploy-prd"
-  | "approval";
+  'implement' | 'pr-review' | 'merge' | 'open-pr' | 'test-local' | 'wait-dev' | 'technical-test' | 'deploy-stg' | 'deploy-prd' | 'approval';
 
-export type StepScope = "each-task" | "once";
+export type StepScope = 'each-task' | 'once';
 
-export type StepStatus =
-  | "pending"
-  | "running"
-  | "waiting"
-  | "attention"
-  | "done"
-  | "skipped"
-  | "failed";
+export type StepStatus = 'pending' | 'running' | 'waiting' | 'attention' | 'done' | 'skipped' | 'failed';
 
-export type PrMode = "per-task" | "single";
+export type PrMode = 'per-task' | 'single';
 
 export interface TemplateStep {
   kind: StepKind;
@@ -91,7 +68,7 @@ export interface FlowStep {
 export interface TestFinding {
   id: string;
   title: string;
-  severity: "blocker" | "major" | "minor";
+  severity: 'blocker' | 'major' | 'minor';
   expected?: string;
   actual?: string;
   evidence?: string;
@@ -104,54 +81,36 @@ interface StepProgress {
   summary?: string;
   items: {
     label: string;
-    state: "running" | "queued" | "success" | "failure" | "neutral";
+    state: 'running' | 'queued' | 'success' | 'failure' | 'neutral';
     detail?: string;
     url?: string;
   }[];
   at: number;
 }
 
-const PROGRESS_DOT: Record<StepProgress["items"][number]["state"], string> = {
-  running: "bg-sky-500 animate-pulse",
-  queued: "bg-amber-500",
-  failure: "bg-rose-500",
-  success: "bg-emerald-500",
-  neutral: "bg-muted-foreground",
+const PROGRESS_DOT: Record<StepProgress['items'][number]['state'], string> = {
+  running: 'bg-sky-500 animate-pulse',
+  queued: 'bg-amber-500',
+  failure: 'bg-rose-500',
+  success: 'bg-emerald-500',
+  neutral: 'bg-muted-foreground',
 };
 
 /** One line for the step card: the merge queue or checks summary, else the first thing it waits on. */
 export function progressLine(p?: StepProgress): string | undefined {
   const first = p?.items[0];
-  return (
-    p?.summary ??
-    (first
-      ? `${first.label}${first.detail ? `: ${first.detail}` : ""}`
-      : undefined)
-  );
+  return p?.summary ?? (first ? `${first.label}${first.detail ? `: ${first.detail}` : ''}` : undefined);
 }
 
 export function ProgressList({ progress }: { progress: StepProgress }) {
   return (
     <div className="flex flex-col gap-1" data-slot="step-progress">
-      {progress.summary && (
-        <span className="text-xs font-medium">{progress.summary}</span>
-      )}
+      {progress.summary && <span className="text-xs font-medium">{progress.summary}</span>}
       {progress.items.map((it, i) => (
         <div key={i} className="flex min-w-0 items-center gap-2 text-xs">
-          <span
-            className={cn(
-              "size-2 shrink-0 rounded-full",
-              PROGRESS_DOT[it.state],
-            )}
-          />
+          <span className={cn('size-2 shrink-0 rounded-full', PROGRESS_DOT[it.state])} />
           {it.url ? (
-            <a
-              href={it.url}
-              target="_blank"
-              rel="noreferrer"
-              className="truncate font-medium hover:underline"
-              title={it.label}
-            >
+            <a href={it.url} target="_blank" rel="noreferrer" className="truncate font-medium hover:underline" title={it.label}>
               {it.label}
             </a>
           ) : (
@@ -164,26 +123,22 @@ export function ProgressList({ progress }: { progress: StepProgress }) {
           </span>
         </div>
       ))}
-      <span className="text-[10px] text-muted-foreground">
-        Updated {timeAgo(progress.at)}
-      </span>
+      <span className="text-[10px] text-muted-foreground">Updated {timeAgo(progress.at)}</span>
     </div>
   );
 }
 
 /** A merge step whose pull request is in GitHub's merge queue: only GitHub acts on it now. */
-export const inMergeQueue = (s: FlowStep): boolean =>
-  s.kind === "merge" && s.status === "waiting" && !!s.state?.queued;
+export const inMergeQueue = (s: FlowStep): boolean => s.kind === 'merge' && s.status === 'waiting' && !!s.state?.queued;
 
-export const stepLabel = (s: FlowStep): string =>
-  inMergeQueue(s) ? "Queued to merge" : STEP_STYLE[s.status].label;
+export const stepLabel = (s: FlowStep): string => (inMergeQueue(s) ? 'Queued to merge' : STEP_STYLE[s.status].label);
 
 export interface Flow {
   id: string;
   createdAt: number;
   updatedAt: number;
   name: string;
-  status: "running" | "paused" | "attention" | "done" | "stopped" | "failed";
+  status: 'running' | 'paused' | 'attention' | 'done' | 'stopped' | 'failed';
   area: string;
   story: { id: number; title: string; url?: string };
   tasks: { id: number; title: string; repo: string }[];
@@ -215,71 +170,65 @@ export interface StoryForFlow {
 }
 
 export const FLOW_STATUS: Record<
-  Flow["status"],
+  Flow['status'],
   {
     label: string;
-    variant: "info" | "warning" | "success" | "destructive" | "secondary";
+    variant: 'info' | 'warning' | 'success' | 'destructive' | 'secondary';
   }
 > = {
-  running: { label: "Running", variant: "info" },
-  paused: { label: "Paused", variant: "secondary" },
-  attention: { label: "Needs you", variant: "warning" },
-  done: { label: "Done", variant: "success" },
-  stopped: { label: "Stopped", variant: "secondary" },
-  failed: { label: "Failed", variant: "destructive" },
+  running: { label: 'Running', variant: 'info' },
+  paused: { label: 'Paused', variant: 'secondary' },
+  attention: { label: 'Needs you', variant: 'warning' },
+  done: { label: 'Done', variant: 'success' },
+  stopped: { label: 'Stopped', variant: 'secondary' },
+  failed: { label: 'Failed', variant: 'destructive' },
 };
 
 export const STEP_STYLE: Record<StepStatus, { ring: string; label: string }> = {
   pending: {
-    ring: "border-border text-muted-foreground",
-    label: "Not started",
+    ring: 'border-border text-muted-foreground',
+    label: 'Not started',
   },
   running: {
-    ring: "border-sky-500 text-sky-500 bg-sky-500/10",
-    label: "Running",
+    ring: 'border-sky-500 text-sky-500 bg-sky-500/10',
+    label: 'Running',
   },
   waiting: {
-    ring: "border-amber-500 text-amber-500 bg-amber-500/10",
-    label: "Waiting",
+    ring: 'border-amber-500 text-amber-500 bg-amber-500/10',
+    label: 'Waiting',
   },
   attention: {
-    ring: "border-rose-500 text-rose-500 bg-rose-500/10",
-    label: "Needs you",
+    ring: 'border-rose-500 text-rose-500 bg-rose-500/10',
+    label: 'Needs you',
   },
   done: {
-    ring: "border-emerald-500 text-emerald-500 bg-emerald-500/10",
-    label: "Done",
+    ring: 'border-emerald-500 text-emerald-500 bg-emerald-500/10',
+    label: 'Done',
   },
   skipped: {
-    ring: "border-dashed border-border text-muted-foreground",
-    label: "Skipped",
+    ring: 'border-dashed border-border text-muted-foreground',
+    label: 'Skipped',
   },
   failed: {
-    ring: "border-rose-500 text-rose-500 bg-rose-500/10",
-    label: "Failed",
+    ring: 'border-rose-500 text-rose-500 bg-rose-500/10',
+    label: 'Failed',
   },
 };
 
-export function StepIcon({
-  status,
-  className,
-}: {
-  status: StepStatus;
-  className?: string;
-}) {
-  const c = cn("size-4", className);
+export function StepIcon({ status, className }: { status: StepStatus; className?: string }) {
+  const c = cn('size-4', className);
   switch (status) {
-    case "running":
+    case 'running':
       return <Spinner className={c} />;
-    case "waiting":
+    case 'waiting':
       return <ClockIcon className={c} />;
-    case "attention":
+    case 'attention':
       return <TriangleAlertIcon className={c} />;
-    case "done":
+    case 'done':
       return <CheckCircle2Icon className={c} />;
-    case "skipped":
+    case 'skipped':
       return <SkipForwardIcon className={c} />;
-    case "failed":
+    case 'failed':
       return <CircleXIcon className={c} />;
     default:
       return <CircleDashedIcon className={c} />;
@@ -287,11 +236,8 @@ export function StepIcon({
 }
 
 /** Consecutive steps of the same task (or the story) form one stage of the pipeline. */
-export function stages(
-  flow: Flow,
-): { key: string; label: string; url?: string; steps: FlowStep[] }[] {
-  const out: { key: string; label: string; url?: string; steps: FlowStep[] }[] =
-    [];
+export function stages(flow: Flow): { key: string; label: string; url?: string; steps: FlowStep[] }[] {
+  const out: { key: string; label: string; url?: string; steps: FlowStep[] }[] = [];
   for (const s of flow.steps) {
     const last = out[out.length - 1];
     if (last && last.steps[0].taskId === s.taskId) {
@@ -303,7 +249,7 @@ export function stages(
     if (flow.pr) {
       out.push({
         key: `${s.id}`,
-        label: `Pull request ${flow.pr.url.replace(/^https:\/\/github\.com\/[^/]+\/([^/]+)\/pull\/(\d+).*$/, "$1#$2")}`,
+        label: `Pull request ${flow.pr.url.replace(/^https:\/\/github\.com\/[^/]+\/([^/]+)\/pull\/(\d+).*$/, '$1#$2')}`,
         url: flow.pr.url,
         steps: [s],
       });

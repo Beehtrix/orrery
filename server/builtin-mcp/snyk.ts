@@ -171,7 +171,10 @@ async function repoTargets(repo: string): Promise<{ orgId: string; ids: string[]
 
 async function issues(orgId: string, projectId: string, minSeverity: Severity, limit: number) {
   const levels = SEVERITIES.slice(0, SEVERITIES.indexOf(minSeverity) + 1).join(',');
-  const data = await pages<IssueData>(`/orgs/${orgId}/issues?version=${ISSUES_VERSION}&limit=100&status=open&ignored=false&scan_item.type=project&scan_item.id=${projectId}&effective_severity_level=${levels}`, 10);
+  const data = await pages<IssueData>(
+    `/orgs/${orgId}/issues?version=${ISSUES_VERSION}&limit=100&status=open&ignored=false&scan_item.type=project&scan_item.id=${projectId}&effective_severity_level=${levels}`,
+    10,
+  );
   return data
     .map((i) => {
       const a = i.attributes;
@@ -215,14 +218,18 @@ async function withIssues(found: Project[], minSeverity: Severity, maxIssues: nu
   );
 }
 
-const totals = (list: Project[]): Record<Severity, number> => Object.fromEntries(SEVERITIES.map((s) => [s, list.reduce((n, p) => n + p[s], 0)])) as Record<Severity, number>;
+const totals = (list: Project[]): Record<Severity, number> =>
+  Object.fromEntries(SEVERITIES.map((s) => [s, list.reduce((n, p) => n + p[s], 0)])) as Record<Severity, number>;
 
 /** Targets whose display name equals one of the names (case-insensitive), like the "Project target" filter of the Snyk reports. */
 async function targetsByName(names: string[]): Promise<Map<string, { orgId: string; ids: string[] }[]>> {
   const out = new Map<string, { orgId: string; ids: string[] }[]>();
   for (const o of await orgs()) {
     for (const name of names) {
-      const data = await pages<{ id: string; attributes: { display_name: string } }>(`/orgs/${o.id}/targets?version=${VERSION}&limit=100&display_name=${encodeURIComponent(name)}`, 3);
+      const data = await pages<{ id: string; attributes: { display_name: string } }>(
+        `/orgs/${o.id}/targets?version=${VERSION}&limit=100&display_name=${encodeURIComponent(name)}`,
+        3,
+      );
       const ids = data.filter((t) => t.attributes.display_name.toLowerCase() === name.toLowerCase()).map((t) => t.id);
       if (ids.length) {
         out.set(name, [...(out.get(name) ?? []), { orgId: o.id, ids }]);
@@ -238,18 +245,23 @@ const severityArg = z.enum(SEVERITIES).default('high').describe('Lowest severity
 
 const server = new McpServer({ name: 'orrery-snyk', version: '0.1.0' });
 
-server.registerTool('list_orgs', { description: 'List the Snyk organizations the token can read (filtered by SNYK_ORG_IDS when set).', annotations: { readOnlyHint: true } }, async () => {
-  try {
-    return json(await orgs());
-  } catch (e) {
-    return error(e);
-  }
-});
+server.registerTool(
+  'list_orgs',
+  { description: 'List the Snyk organizations the token can read (filtered by SNYK_ORG_IDS when set).', annotations: { readOnlyHint: true } },
+  async () => {
+    try {
+      return json(await orgs());
+    } catch (e) {
+      return error(e);
+    }
+  },
+);
 
 server.registerTool(
   'find_projects',
   {
-    description: 'Find Snyk projects whose name starts with a prefix (SCM projects are named "owner/repo(branch):path"), with their latest open issue counts per severity and a link.',
+    description:
+      'Find Snyk projects whose name starts with a prefix (SCM projects are named "owner/repo(branch):path"), with their latest open issue counts per severity and a link.',
     inputSchema: { name_starts_with: z.string().describe('e.g. "acme/Acme.Billing.Api"'), org_id: z.string().optional() },
     annotations: { readOnlyHint: true },
   },

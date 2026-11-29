@@ -26,7 +26,6 @@ export function area(name: string | undefined): TrackerArea {
   return chosen;
 }
 
-
 export const workItemCache = new Map<string, { at: number; data: unknown }>();
 /** Forgets the cached lists of one board, or of every board. */
 export function invalidateWorkItems(boardName?: string): void {
@@ -63,7 +62,9 @@ async function withStateCategories(a: TrackerArea, items: WorkItem[]): Promise<W
   return items.map((w) => ({ ...w, stateCategory: byType.get(w.type)?.get(w.state.toLowerCase()) ?? categoryOf(w.state) }));
 }
 
-const hitOf = (w: Pick<WorkItem, 'id' | 'title' | 'type' | 'state'> & { key?: string; url?: string }): { id: number; key?: string; title: string; type: string; state: string; url?: string } => ({
+const hitOf = (
+  w: Pick<WorkItem, 'id' | 'title' | 'type' | 'state'> & { key?: string; url?: string },
+): { id: number; key?: string; title: string; type: string; state: string; url?: string } => ({
   id: w.id,
   key: w.key,
   title: w.title,
@@ -158,7 +159,15 @@ export function registerWorkitemsRoutes(app: FastifyInstance): void {
       return {
         items: items
           .filter((w) => w.type.toLowerCase() === 'task' && isOpenState(w.state) && deployTaskEnv(w.title) === env)
-          .map((w) => ({ id: w.id, key: w.key, title: w.title, type: w.type, state: w.state, parentId: w.parentId, parentTitle: w.parentId ? byId.get(w.parentId)?.title : undefined })),
+          .map((w) => ({
+            id: w.id,
+            key: w.key,
+            title: w.title,
+            type: w.type,
+            state: w.state,
+            parentId: w.parentId,
+            parentTitle: w.parentId ? byId.get(w.parentId)?.title : undefined,
+          })),
       };
     } catch (e) {
       throw new HttpError(502, errorMessage(e));
@@ -178,7 +187,11 @@ export function registerWorkitemsRoutes(app: FastifyInstance): void {
         (await runs.workItemChildren(a, parent.id)).filter((w) => w.type.toLowerCase() === 'task'),
         q.env,
       );
-      return { parent: hitOf(parent), existing: existing && { ...hitOf(existing), parentId: parent.id, parentTitle: parent.title }, title: deployTaskTitle(q.env) };
+      return {
+        parent: hitOf(parent),
+        existing: existing && { ...hitOf(existing), parentId: parent.id, parentTitle: parent.title },
+        title: deployTaskTitle(q.env),
+      };
     } catch (e) {
       throw e instanceof HttpError ? e : new HttpError(502, errorMessage(e));
     }
@@ -265,7 +278,16 @@ export function registerWorkitemsRoutes(app: FastifyInstance): void {
       const { organization, provider } = query(req);
       // Boards not saved yet are searched by their organization.
       const target = organization
-        ? normalizeArea({ name: '', provider: (provider as TrackerKind) ?? 'azure-devops', organization: str(organization, 'organization', 200), project: query(req).project ?? '', team: '', areaPath: '', workItemTypes: [], stateAfterPullRequest: '' })
+        ? normalizeArea({
+            name: '',
+            provider: (provider as TrackerKind) ?? 'azure-devops',
+            organization: str(organization, 'organization', 200),
+            project: query(req).project ?? '',
+            team: '',
+            areaPath: '',
+            workItemTypes: [],
+            stateAfterPullRequest: '',
+          })
         : area(query(req).area);
       return { people: await searchPeople(target, text.slice(0, 100)) };
     } catch (e) {

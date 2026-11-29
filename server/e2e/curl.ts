@@ -2,7 +2,10 @@ import type { HttpConfig, KeyValue } from './types.js';
 
 /** Splits a shell command line: quotes, backslash escapes and line continuations (bash `\`, cmd `^`, PowerShell backtick). */
 export function shellWords(input: string): string[] {
-  const text = input.replace(/\\\r?\n/g, ' ').replace(/\^\r?\n/g, ' ').replace(/`\r?\n/g, ' ');
+  const text = input
+    .replace(/\\\r?\n/g, ' ')
+    .replace(/\^\r?\n/g, ' ')
+    .replace(/`\r?\n/g, ' ');
   const words: string[] = [];
   let cur = '';
   let has = false;
@@ -98,7 +101,25 @@ export function parseCurl(command: string): HttpConfig {
       url = value();
     } else if (flag === '-G' || flag === '--get') {
       get = true;
-    } else if (['-o', '--output', '-w', '--write-out', '--connect-timeout', '-m', '--max-time', '--retry', '-x', '--proxy', '--cacert', '--cert', '--key', '-F', '--form'].includes(flag)) {
+    } else if (
+      [
+        '-o',
+        '--output',
+        '-w',
+        '--write-out',
+        '--connect-timeout',
+        '-m',
+        '--max-time',
+        '--retry',
+        '-x',
+        '--proxy',
+        '--cacert',
+        '--cert',
+        '--key',
+        '-F',
+        '--form',
+      ].includes(flag)
+    ) {
       if (inline === undefined) {
         i++;
       }
@@ -124,7 +145,12 @@ export function parseCurl(command: string): HttpConfig {
   let mode: HttpConfig['body']['mode'] = 'none';
   if (body) {
     const looksJson = /^\s*[[{]/.test(body);
-    mode = json || /json/i.test(contentType) || (looksJson && !contentType) ? 'json' : /x-www-form-urlencoded/i.test(contentType) || (!contentType && !looksJson) ? 'form' : 'text';
+    mode =
+      json || /json/i.test(contentType) || (looksJson && !contentType)
+        ? 'json'
+        : /x-www-form-urlencoded/i.test(contentType) || (!contentType && !looksJson)
+          ? 'form'
+          : 'text';
     if (mode === 'json') {
       try {
         body = JSON.stringify(JSON.parse(body), null, 2);

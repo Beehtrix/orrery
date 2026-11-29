@@ -73,7 +73,13 @@ export function registerMcpRoutes(app: FastifyInstance): void {
     if (!cfg) {
       throw new HttpError(404, 'Unknown server');
     }
-    return { config: redact(cfg), status: upstream.status(name), tools: upstream.tools(name), logs: upstream.logs(name).slice(-100), oauthSignedIn: hasOAuthTokens(name) };
+    return {
+      config: redact(cfg),
+      status: upstream.status(name),
+      tools: upstream.tools(name),
+      logs: upstream.logs(name).slice(-100),
+      oauthSignedIn: hasOAuthTokens(name),
+    };
   });
 
   app.put('/api/mcp/:name', async (req) => {
@@ -175,13 +181,19 @@ export function registerMcpRoutes(app: FastifyInstance): void {
     const html = (title: string, text: string): string =>
       `<!doctype html><meta charset="utf-8"><title>${title}</title><body style="font-family:sans-serif;padding:40px"><h2>${title}</h2><p>${text}</p><script>setTimeout(()=>window.close(),3000)</script>`;
     if (q.error || !q.code || !q.state) {
-      return reply.type('text/html').code(400).send(html('Sign-in failed', escapeHtml(q.error_description ?? q.error ?? 'Missing code')));
+      return reply
+        .type('text/html')
+        .code(400)
+        .send(html('Sign-in failed', escapeHtml(q.error_description ?? q.error ?? 'Missing code')));
     }
     try {
       const name = await upstream.finishOAuth(q.state, q.code);
       return reply.type('text/html').send(html('Signed in', `${escapeHtml(name)} is connected. You can close this tab.`));
     } catch (e) {
-      return reply.type('text/html').code(400).send(html('Sign-in failed', escapeHtml(errorMessage(e))));
+      return reply
+        .type('text/html')
+        .code(400)
+        .send(html('Sign-in failed', escapeHtml(errorMessage(e))));
     }
   });
 

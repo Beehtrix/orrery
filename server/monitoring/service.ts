@@ -165,14 +165,26 @@ function toRecord(r: Row): ReportRecord {
     windowTo: r.window_to,
     config: { ...defaultConfig(), ...(JSON.parse(r.config) as Partial<MonitoringConfig>) },
     runId: r.run_id ?? undefined,
-    report: report && { ...report, dependabot: enrichDependabot(report.dependabot), findings: enrichFindings(report.findings, app, r.window_from, r.window_to) },
+    report: report && {
+      ...report,
+      dependabot: enrichDependabot(report.dependabot),
+      findings: enrichFindings(report.findings, app, r.window_from, r.window_to),
+    },
     issues: r.issues ? (JSON.parse(r.issues) as PreflightIssue[]) : [],
     error: r.error ?? undefined,
   };
 }
 
 export function reportMeta(r: ReportRecord): ReportMeta {
-  return { id: r.id, createdAt: r.createdAt, windowFrom: r.windowFrom, windowTo: r.windowTo, timezone: r.config.timezone, services: r.config.services, envs: r.config.envs };
+  return {
+    id: r.id,
+    createdAt: r.createdAt,
+    windowFrom: r.windowFrom,
+    windowTo: r.windowTo,
+    timezone: r.config.timezone,
+    services: r.config.services,
+    envs: r.config.envs,
+  };
 }
 
 /** Parses the TSV block analyze_datadog_logs returns. */
@@ -210,7 +222,11 @@ export function buildCatalog(rows: Record<string, string>[]): Catalog {
       envCounts.set(e.env, (envCounts.get(e.env) ?? 0) + 1);
     }
   }
-  return { services: list, envs: [...envCounts.entries()].map(([env, n]) => ({ env, services: n })).sort((a, b) => b.services - a.services), fetchedAt: Date.now() };
+  return {
+    services: list,
+    envs: [...envCounts.entries()].map(([env, n]) => ({ env, services: n })).sort((a, b) => b.services - a.services),
+    fetchedAt: Date.now(),
+  };
 }
 
 const isDatadog = (c: McpServerConfig): boolean => c.catalogId === 'datadog' || /datadoghq/i.test(c.url ?? '');
@@ -271,7 +287,12 @@ export function normalizeMonitoringConfig(input: Partial<MonitoringConfig>, base
   for (const [service, value] of Object.entries(next.serviceRepos ?? {})) {
     const list = String(value)
       .split(',')
-      .map((r) => r.trim().replace(/^https:\/\/github\.com\//i, '').replace(/\.git$/, ''))
+      .map((r) =>
+        r
+          .trim()
+          .replace(/^https:\/\/github\.com\//i, '')
+          .replace(/\.git$/, ''),
+      )
       .filter(Boolean);
     const bad = list.find((r) => !/^[\w.-]+\/[\w.-]+$/.test(r));
     if (bad) {
@@ -463,7 +484,13 @@ export class MonitoringService {
     if (github) {
       check(github, false);
     } else {
-      issues.push({ server: 'github', state: 'missing', error: 'No GitHub MCP server: code analysis and Dependabot checks will be skipped', action: 'configure', blocking: false });
+      issues.push({
+        server: 'github',
+        state: 'missing',
+        error: 'No GitHub MCP server: code analysis and Dependabot checks will be skipped',
+        action: 'configure',
+        blocking: false,
+      });
     }
     if (snyk) {
       check(snyk, false, true);
@@ -503,7 +530,12 @@ export class MonitoringService {
 
   private update(id: string, patch: Partial<{ status: ReportStatus; run_id: string; report: string; issues: string; error: string | null }>): void {
     const sets = Object.keys(patch).map((k) => `${k} = ?`);
-    dbRun(`UPDATE monitoring_reports SET ${[...sets, 'updated_at = ?'].join(', ')} WHERE id = ?`, ...(Object.values(patch) as (string | null)[]), Date.now(), id);
+    dbRun(
+      `UPDATE monitoring_reports SET ${[...sets, 'updated_at = ?'].join(', ')} WHERE id = ?`,
+      ...(Object.values(patch) as (string | null)[]),
+      Date.now(),
+      id,
+    );
     bus.publish('monitoring', { id });
   }
 
@@ -620,8 +652,21 @@ export class MonitoringService {
     const lastAnswer = [...run.transcript].reverse().find((m) => m.role === 'agent')?.text;
     this.update(id, {
       status: 'failed',
-      error: run.report ? `The report did not match the expected format: ${parsed.error.message.slice(0, 300)}` : (run.meta.error ?? 'The agent ended without submitting a report.'),
-      report: lastAnswer ? JSON.stringify({ overallStatus: 'degraded', summary: lastAnswer, services: [], findings: [], performance: [], incidents: [], recommendations: [], ...EMPTY_SECTIONS }) : '',
+      error: run.report
+        ? `The report did not match the expected format: ${parsed.error.message.slice(0, 300)}`
+        : (run.meta.error ?? 'The agent ended without submitting a report.'),
+      report: lastAnswer
+        ? JSON.stringify({
+            overallStatus: 'degraded',
+            summary: lastAnswer,
+            services: [],
+            findings: [],
+            performance: [],
+            incidents: [],
+            recommendations: [],
+            ...EMPTY_SECTIONS,
+          })
+        : '',
     });
   }
 
@@ -639,8 +684,19 @@ export class MonitoringService {
     if (!wanted) {
       throw new Error('This finding has no repository; pick one.');
     }
-    const short = wanted.replace(/\.git$/, '').split('/').pop()!.toLowerCase();
-    const match = repos.find((r) => r.name.toLowerCase() === short || r.url.toLowerCase().replace(/\.git$/, '').endsWith(`/${short}`));
+    const short = wanted
+      .replace(/\.git$/, '')
+      .split('/')
+      .pop()!
+      .toLowerCase();
+    const match = repos.find(
+      (r) =>
+        r.name.toLowerCase() === short ||
+        r.url
+          .toLowerCase()
+          .replace(/\.git$/, '')
+          .endsWith(`/${short}`),
+    );
     if (match) {
       return match;
     }

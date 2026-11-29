@@ -95,21 +95,20 @@ async function query(text: string, database?: string, params: Record<string, unk
 
 const json = (v: unknown) => ({ content: [{ type: 'text' as const, text: JSON.stringify(v, (_k, val) => (typeof val === 'bigint' ? val.toString() : val)) }] });
 const error = (e: unknown) => ({ content: [{ type: 'text' as const, text: `Error: ${e instanceof Error ? e.message : String(e)}` }], isError: true });
-const dbArg = z.string().optional().describe(`Database name (default ${env.MSSQL_DATABASE ?? 'master'})`);
+const dbArg = z
+  .string()
+  .optional()
+  .describe(`Database name (default ${env.MSSQL_DATABASE ?? 'master'})`);
 
 const server = new McpServer({ name: 'orrery-mssql', version: '0.1.0' });
 
-server.registerTool(
-  'list_databases',
-  { description: 'List the user databases on the SQL Server instance.', annotations: { readOnlyHint: true } },
-  async () => {
-    try {
-      return json(await query('SELECT name FROM sys.databases WHERE database_id > 4 ORDER BY name'));
-    } catch (e) {
-      return error(e);
-    }
-  },
-);
+server.registerTool('list_databases', { description: 'List the user databases on the SQL Server instance.', annotations: { readOnlyHint: true } }, async () => {
+  try {
+    return json(await query('SELECT name FROM sys.databases WHERE database_id > 4 ORDER BY name'));
+  } catch (e) {
+    return error(e);
+  }
+});
 
 server.registerTool(
   'list_tables',

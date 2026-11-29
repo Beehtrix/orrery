@@ -63,8 +63,17 @@ export const TRACKER_PROFILES: Record<TrackerKind, TrackerProfile> = {
     child: { singular: 'Sub-task', plural: 'Sub-tasks' },
     states: 'workflow',
     typesExample: 'Story, Bug',
-    token: { label: 'Jira API token', hint: 'Jira Cloud: an API token of your Atlassian account, with its email below. Data Center: a personal access token.', optional: false },
-    account: { label: 'Account email', placeholder: 'you@example.com', hint: 'Jira Cloud only. Empty for a Jira Data Center personal access token.', type: 'email' },
+    token: {
+      label: 'Jira API token',
+      hint: 'Jira Cloud: an API token of your Atlassian account, with its email below. Data Center: a personal access token.',
+      optional: false,
+    },
+    account: {
+      label: 'Account email',
+      placeholder: 'you@example.com',
+      hint: 'Jira Cloud only. Empty for a Jira Data Center personal access token.',
+      type: 'email',
+    },
     children: true,
   },
   github: {
@@ -138,7 +147,9 @@ export const TRACKER_PROFILES: Record<TrackerKind, TrackerProfile> = {
   clickup: {
     kind: 'clickup',
     label: 'ClickUp',
-    fields: [{ key: 'project', label: 'List id', placeholder: '901234567', required: true, hint: "The List whose tasks are listed; its statuses are the states." }],
+    fields: [
+      { key: 'project', label: 'List id', placeholder: '901234567', required: true, hint: 'The List whose tasks are listed; its statuses are the states.' },
+    ],
     sprint: { singular: 'Sprint', plural: 'Sprints' },
     child: { singular: 'Subtask', plural: 'Subtasks' },
     states: 'workflow',

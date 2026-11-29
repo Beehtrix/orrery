@@ -108,7 +108,9 @@ const PR_URL = /^https:\/\/github\.com\/[\w.-]+\/[\w.-]+\/pull\/\d+$/;
 const isCopilot = (login?: string): boolean => /^copilot-pull-request-reviewer(\[bot\])?$/i.test(login ?? '');
 
 export function approvals(i: SearchItem): Pick<ReviewPr, 'approvedBy' | 'previouslyApprovedBy'> {
-  const approved = (i.latestOpinionatedReviews?.nodes ?? []).flatMap((r) => (r.state === 'APPROVED' && r.author ? [{ login: r.author.login, oid: r.commit?.oid }] : []));
+  const approved = (i.latestOpinionatedReviews?.nodes ?? []).flatMap((r) =>
+    r.state === 'APPROVED' && r.author ? [{ login: r.author.login, oid: r.commit?.oid }] : [],
+  );
   return {
     approvedBy: approved.filter((a) => a.oid === i.headRefOid).map((a) => a.login),
     previouslyApprovedBy: approved.filter((a) => a.oid !== i.headRefOid).map((a) => a.login),
@@ -221,7 +223,9 @@ export async function orgTeams(): Promise<{ id: string; name: string; mine: bool
     orgs.map(async (org) => {
       const out: { id: string; name: string; description?: string }[] = [];
       for (let page = 1; page <= MAX_TEAM_PAGES; page++) {
-        const list = await gh<{ name: string; slug: string; description?: string | null }[]>(`/orgs/${encodeURIComponent(org)}/teams?per_page=100&page=${page}`);
+        const list = await gh<{ name: string; slug: string; description?: string | null }[]>(
+          `/orgs/${encodeURIComponent(org)}/teams?per_page=100&page=${page}`,
+        );
         out.push(...list.map((t) => ({ id: `${org}/${t.slug}`, name: t.name, description: t.description || undefined })));
         if (list.length < 100) {
           break;

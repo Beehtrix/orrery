@@ -24,7 +24,10 @@ export function signOffList(value: unknown): { name: string; email: string }[] {
     return [];
   }
   const people = value
-    .filter((p): p is { name: string; email: string } => typeof p?.name === 'string' && typeof p?.email === 'string' && !!p.name.trim() && /^[^\s@]+@[^\s@]+$/.test(p.email.trim()))
+    .filter(
+      (p): p is { name: string; email: string } =>
+        typeof p?.name === 'string' && typeof p?.email === 'string' && !!p.name.trim() && /^[^\s@]+@[^\s@]+$/.test(p.email.trim()),
+    )
     .map((p) => ({ name: p.name.trim().slice(0, 200), email: p.email.trim().slice(0, 320) }));
   return people.filter((p, i) => people.findIndex((q) => q.email.toLowerCase() === p.email.toLowerCase()) === i).slice(0, MAX_SIGN_OFF);
 }
@@ -80,7 +83,11 @@ export function validateServer(input: McpServerConfig): McpServerConfig {
     }
   }
   const rec = (r: unknown): Record<string, string> =>
-    Object.fromEntries(Object.entries((r ?? {}) as Record<string, unknown>).filter(([k]) => k.trim()).map(([k, v]) => [k.trim(), String(v ?? '')]));
+    Object.fromEntries(
+      Object.entries((r ?? {}) as Record<string, unknown>)
+        .filter(([k]) => k.trim())
+        .map(([k, v]) => [k.trim(), String(v ?? '')]),
+    );
   return {
     name: input.name,
     title: input.title,
@@ -117,7 +124,15 @@ export function validEngineSettings(e: EngineSettings): EngineSettings {
     if (!/^https?:\/\//i.test(endpoint)) {
       throw badRequest('Endpoints must be http(s) URLs.');
     }
-    return { id, name: str(c.name, 'connection name', 100), preset: c.preset, endpoint, model: String(c.model ?? '').slice(0, 200), authHeader: ['bearer', 'api-key', 'none'].includes(c.authHeader) ? c.authHeader : 'bearer', enabled: c.enabled !== false };
+    return {
+      id,
+      name: str(c.name, 'connection name', 100),
+      preset: c.preset,
+      endpoint,
+      model: String(c.model ?? '').slice(0, 200),
+      authHeader: ['bearer', 'api-key', 'none'].includes(c.authHeader) ? c.authHeader : 'bearer',
+      enabled: c.enabled !== false,
+    };
   });
   if (new Set(apis.map((c) => c.id)).size !== apis.length) {
     throw badRequest('Connection ids must be unique.');

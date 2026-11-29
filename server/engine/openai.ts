@@ -91,7 +91,10 @@ class OpenAiSession implements EngineSession {
         }
         const name = toolName(server, t.name);
         this.toolMap.set(name, { server, tool: t.name });
-        this.tools.push({ type: 'function', function: { name, description: `[${server}] ${t.description ?? ''}`.slice(0, 1024), parameters: { type: 'object', ...t.inputSchema } } });
+        this.tools.push({
+          type: 'function',
+          function: { name, description: `[${server}] ${t.description ?? ''}`.slice(0, 1024), parameters: { type: 'object', ...t.inputSchema } },
+        });
       }
     }
   }
@@ -155,7 +158,12 @@ class OpenAiSession implements EngineSession {
     }
     if ('app' in target) {
       const result = await runAppTool(target.app, args, this.o.runId, this.o.bridge.app!);
-      this.o.onEvent({ kind: 'tool', id, status: result.isError ? 'failed' : 'completed', content: [{ type: 'content', content: { type: 'text', text: result.text } }] });
+      this.o.onEvent({
+        kind: 'tool',
+        id,
+        status: result.isError ? 'failed' : 'completed',
+        content: [{ type: 'content', content: { type: 'text', text: result.text } }],
+      });
       return { text: result.text, stop: false };
     }
     const allowed = await this.o.onPermission({ kind: 'other', title: name, rawInput: args, paths: [] });
@@ -217,7 +225,9 @@ class OpenAiSession implements EngineSession {
         }
       }
     }
-    const toolCalls = calls.filter(Boolean).map((c, i) => ({ id: c.id || `call_${i}`, type: 'function' as const, function: { name: c.name, arguments: c.args } }));
+    const toolCalls = calls
+      .filter(Boolean)
+      .map((c, i) => ({ id: c.id || `call_${i}`, type: 'function' as const, function: { name: c.name, arguments: c.args } }));
     return { role: 'assistant', content: content || null, tool_calls: toolCalls.length ? toolCalls : undefined };
   }
 
@@ -235,7 +245,13 @@ export const apiKeySecret = (id: string): string => `engine.api.${id}.apiKey`;
 
 /** Chat completions URL and auth of the well-known OpenAI-compatible endpoints. */
 export const API_PRESETS: Record<ApiPreset, { label: string; endpoint: string; authHeader: ApiConnection['authHeader']; model: string; help: string }> = {
-  openai: { label: 'OpenAI', endpoint: 'https://api.openai.com/v1/chat/completions', authHeader: 'bearer', model: 'gpt-4.1', help: 'API key from platform.openai.com.' },
+  openai: {
+    label: 'OpenAI',
+    endpoint: 'https://api.openai.com/v1/chat/completions',
+    authHeader: 'bearer',
+    model: 'gpt-4.1',
+    help: 'API key from platform.openai.com.',
+  },
   'azure-foundry': {
     label: 'Azure AI Foundry / Azure OpenAI',
     endpoint: 'https://<resource>.openai.azure.com/openai/v1/chat/completions',
@@ -243,12 +259,48 @@ export const API_PRESETS: Record<ApiPreset, { label: string; endpoint: string; a
     model: 'gpt-4.1',
     help: 'Model deployment name as model; key from the Foundry project or the Azure OpenAI resource.',
   },
-  anthropic: { label: 'Anthropic (Claude API)', endpoint: 'https://api.anthropic.com/v1/chat/completions', authHeader: 'bearer', model: 'claude-sonnet-4-5', help: 'API key from console.anthropic.com.' },
-  ollama: { label: 'Ollama (local)', endpoint: 'http://host.docker.internal:11434/v1/chat/completions', authHeader: 'none', model: 'qwen3:14b', help: 'Use http://localhost:11434 outside Docker. Pick a model that supports tools.' },
-  'github-models': { label: 'GitHub Models', endpoint: 'https://models.github.ai/inference/chat/completions', authHeader: 'bearer', model: 'openai/gpt-4.1', help: 'A GitHub token with the models scope.' },
-  openrouter: { label: 'OpenRouter', endpoint: 'https://openrouter.ai/api/v1/chat/completions', authHeader: 'bearer', model: 'anthropic/claude-sonnet-4.5', help: 'API key from openrouter.ai.' },
-  lmstudio: { label: 'LM Studio (local)', endpoint: 'http://host.docker.internal:1234/v1/chat/completions', authHeader: 'none', model: '', help: 'Start the LM Studio server first.' },
-  custom: { label: 'Other OpenAI-compatible endpoint', endpoint: '', authHeader: 'bearer', model: '', help: 'Any /chat/completions endpoint with tool calling.' },
+  anthropic: {
+    label: 'Anthropic (Claude API)',
+    endpoint: 'https://api.anthropic.com/v1/chat/completions',
+    authHeader: 'bearer',
+    model: 'claude-sonnet-4-5',
+    help: 'API key from console.anthropic.com.',
+  },
+  ollama: {
+    label: 'Ollama (local)',
+    endpoint: 'http://host.docker.internal:11434/v1/chat/completions',
+    authHeader: 'none',
+    model: 'qwen3:14b',
+    help: 'Use http://localhost:11434 outside Docker. Pick a model that supports tools.',
+  },
+  'github-models': {
+    label: 'GitHub Models',
+    endpoint: 'https://models.github.ai/inference/chat/completions',
+    authHeader: 'bearer',
+    model: 'openai/gpt-4.1',
+    help: 'A GitHub token with the models scope.',
+  },
+  openrouter: {
+    label: 'OpenRouter',
+    endpoint: 'https://openrouter.ai/api/v1/chat/completions',
+    authHeader: 'bearer',
+    model: 'anthropic/claude-sonnet-4.5',
+    help: 'API key from openrouter.ai.',
+  },
+  lmstudio: {
+    label: 'LM Studio (local)',
+    endpoint: 'http://host.docker.internal:1234/v1/chat/completions',
+    authHeader: 'none',
+    model: '',
+    help: 'Start the LM Studio server first.',
+  },
+  custom: {
+    label: 'Other OpenAI-compatible endpoint',
+    endpoint: '',
+    authHeader: 'bearer',
+    model: '',
+    help: 'Any /chat/completions endpoint with tool calling.',
+  },
 };
 
 /** Authentication headers of a connection. Anthropic's own API also wants its key and version in dedicated headers. */
@@ -274,7 +326,10 @@ export async function listApiModels(conn: ApiConnection): Promise<string[]> {
     // Anthropic lists 20 models unless asked for more.
     url += '?limit=1000';
   }
-  const res = await fetch(url, { headers: apiHeaders(conn.endpoint, conn.authHeader, secrets.get(apiKeySecret(conn.id))), signal: AbortSignal.timeout(15_000) });
+  const res = await fetch(url, {
+    headers: apiHeaders(conn.endpoint, conn.authHeader, secrets.get(apiKeySecret(conn.id))),
+    signal: AbortSignal.timeout(15_000),
+  });
   if (!res.ok) {
     throw new Error(`${conn.name}: ${res.status} ${(await res.text()).slice(0, 200)}`);
   }

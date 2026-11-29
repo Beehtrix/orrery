@@ -14,7 +14,8 @@ const PAGE = 100;
 const MAX_PAGES = 10;
 /** Asana advises fetching subtasks one level at a time; the board reads them for this many parents at most. */
 const MAX_PARENTS = 25;
-const TASK_FIELDS = 'name,notes,completed,assignee,assignee.name,parent,num_subtasks,memberships.project.name,memberships.section.name,permalink_url,modified_at';
+const TASK_FIELDS =
+  'name,notes,completed,assignee,assignee.name,parent,num_subtasks,memberships.project.name,memberships.section.name,permalink_url,modified_at';
 const COMPLETED = 'Completed';
 /** State of a subtask that is in no section of the project. */
 const OPEN = 'Open';
@@ -66,7 +67,12 @@ export class AsanaTracker implements Tracker {
   }
 
   private call<T>(path: string, method = 'GET', data?: unknown): Promise<T> {
-    return requestJson<T>('Asana', `${API}${path}`, { Authorization: `Bearer ${requireToken('asana', 'Asana')}` }, { method, body: data === undefined ? undefined : { data }, retryOn429MaxMs: 60_000 });
+    return requestJson<T>(
+      'Asana',
+      `${API}${path}`,
+      { Authorization: `Bearer ${requireToken('asana', 'Asana')}` },
+      { method, body: data === undefined ? undefined : { data }, retryOn429MaxMs: 60_000 },
+    );
   }
 
   private async all<T>(path: string): Promise<T[]> {
@@ -233,7 +239,12 @@ export class AsanaTracker implements Tracker {
     form.set('resource_subtype', 'external');
     form.set('url', url);
     form.set('name', comment || url);
-    await requestJson('Asana', `${API}/attachments`, { Authorization: `Bearer ${requireToken('asana', 'Asana')}` }, { method: 'POST', form, retryOn429MaxMs: 60_000 });
+    await requestJson(
+      'Asana',
+      `${API}/attachments`,
+      { Authorization: `Bearer ${requireToken('asana', 'Asana')}` },
+      { method: 'POST', form, retryOn429MaxMs: 60_000 },
+    );
     return true;
   }
 

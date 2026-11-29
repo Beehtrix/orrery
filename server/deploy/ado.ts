@@ -41,7 +41,11 @@ const emailCache = new Map<string, string | undefined>();
 async function ado<T>(url: string, init: { method?: string; body?: unknown; contentType?: string; text?: boolean } = {}): Promise<T> {
   const res = await fetch(url, {
     method: init.method ?? 'GET',
-    headers: { Authorization: await authHeader(), Accept: 'application/json', ...(init.body !== undefined ? { 'Content-Type': init.contentType ?? 'application/json' } : {}) },
+    headers: {
+      Authorization: await authHeader(),
+      Accept: 'application/json',
+      ...(init.body !== undefined ? { 'Content-Type': init.contentType ?? 'application/json' } : {}),
+    },
     body: init.body !== undefined ? JSON.stringify(init.body) : undefined,
     signal: AbortSignal.timeout(60_000),
     redirect: 'manual',
@@ -127,7 +131,9 @@ export function parseReleaseLink(input: string, cfg: Pick<DeployConfig, 'organiz
     throw new Error('That is not an Azure DevOps link. Paste the link of a release pipeline run or of a release pull request.');
   }
   if (!sameName(org, cfg.organization) || !sameName(project, cfg.project)) {
-    throw new Error(`That link is in ${decodeURIComponent(org)}/${decodeURIComponent(project)}; releases run in ${cfg.organization}/${cfg.project} (Settings > Deployments).`);
+    throw new Error(
+      `That link is in ${decodeURIComponent(org)}/${decodeURIComponent(project)}; releases run in ${cfg.organization}/${cfg.project} (Settings > Deployments).`,
+    );
   }
   if (parts[0] === '_build') {
     const runId = Number(url.searchParams.get('buildId'));
@@ -287,7 +293,13 @@ export function matchesTriggerPaths(file: string, paths: string[]): boolean {
     !paths.length ||
     paths.some((p) => {
       const pattern = p.replace(/^\/+/, '').replace(/\/?\*$/, '');
-      const re = new RegExp(`^${pattern.split('*').map((x) => x.replace(/[.+?^${}()|[\]\\]/g, '\\$&')).join('[^/]*')}(/|$)`, 'i');
+      const re = new RegExp(
+        `^${pattern
+          .split('*')
+          .map((x) => x.replace(/[.+?^${}()|[\]\\]/g, '\\$&'))
+          .join('[^/]*')}(/|$)`,
+        'i',
+      );
 
       return re.test(file);
     })
@@ -380,9 +392,12 @@ export class DeployClient {
   /** A file of the GitOps repository at a branch, or at a commit when `version` is `{ commit }`. */
   async file(path: string, version: string | { commit: string }): Promise<string | undefined> {
     try {
-      return await ado<string>(`${this.org}/${this.project}/_apis/git/repositories/${this.repo}/items?path=${encodeURIComponent(path)}&${versionQuery(version)}&includeContent=true&$format=text&${API}`, {
-        text: true,
-      });
+      return await ado<string>(
+        `${this.org}/${this.project}/_apis/git/repositories/${this.repo}/items?path=${encodeURIComponent(path)}&${versionQuery(version)}&includeContent=true&$format=text&${API}`,
+        {
+          text: true,
+        },
+      );
     } catch {
       return undefined;
     }
@@ -431,9 +446,12 @@ export class DeployClient {
       const m = /^vstfs:\/\/\/Git\/PullRequestId\/([^%]+)%2[Ff]([^%]+)%2[Ff](\d+)$/.exec(r.url);
       if (r.rel === 'ArtifactLink' && m) {
         try {
-          const pr = await ado<{ title: string; status: string; repository: { name: string; webUrl: string; id: string }; lastMergeCommit?: { commitId: string } }>(
-            `${this.org}/${m[1]}/_apis/git/repositories/${m[2]}/pullrequests/${m[3]}?${API}`,
-          );
+          const pr = await ado<{
+            title: string;
+            status: string;
+            repository: { name: string; webUrl: string; id: string };
+            lastMergeCommit?: { commitId: string };
+          }>(`${this.org}/${m[1]}/_apis/git/repositories/${m[2]}/pullrequests/${m[3]}?${API}`);
           const merged = pr.status === 'completed';
           const commit = merged ? pr.lastMergeCommit?.commitId : undefined;
           prs.push({
@@ -480,7 +498,13 @@ export class DeployClient {
       .filter((r) => r.rel === 'System.LinkTypes.Hierarchy-Forward')
       .map((r) => Number(/\/(\d+)$/.exec(r.url)?.[1]))
       .filter((n) => n > 0);
-    return { title: String(wi.fields['System.Title'] ?? ''), type: String(wi.fields['System.WorkItemType'] ?? ''), parentId: parent > 0 ? parent : undefined, childIds, prs };
+    return {
+      title: String(wi.fields['System.Title'] ?? ''),
+      type: String(wi.fields['System.WorkItemType'] ?? ''),
+      parentId: parent > 0 ? parent : undefined,
+      childIds,
+      prs,
+    };
   }
 
   /** Title, type and state of work items (at most 200 per call). */
@@ -491,11 +515,18 @@ export class DeployClient {
     const r = await ado<{ value: { id: number; fields: Record<string, unknown> }[] }>(
       `${this.org}/_apis/wit/workitems?ids=${ids.slice(0, 200).join(',')}&fields=System.Title,System.WorkItemType,System.State&${API}`,
     );
-    return r.value.map((w) => ({ id: w.id, title: String(w.fields['System.Title'] ?? ''), type: String(w.fields['System.WorkItemType'] ?? ''), state: String(w.fields['System.State'] ?? '') }));
+    return r.value.map((w) => ({
+      id: w.id,
+      title: String(w.fields['System.Title'] ?? ''),
+      type: String(w.fields['System.WorkItemType'] ?? ''),
+      state: String(w.fields['System.State'] ?? ''),
+    }));
   }
 
   private async adoTagFor(project: string, repoId: string, commit: string): Promise<string | undefined> {
-    const r = await ado<{ value: { name: string; objectId: string; peeledObjectId?: string }[] }>(`${this.org}/${project}/_apis/git/repositories/${repoId}/refs?filter=tags/&peelTags=true&${API}`);
+    const r = await ado<{ value: { name: string; objectId: string; peeledObjectId?: string }[] }>(
+      `${this.org}/${project}/_apis/git/repositories/${repoId}/refs?filter=tags/&peelTags=true&${API}`,
+    );
     return r.value.find((t) => (t.peeledObjectId ?? t.objectId) === commit)?.name.replace('refs/tags/', '');
   }
 
@@ -518,15 +549,24 @@ export class DeployClient {
   }
 
   /** A pipeline run by id: which pipeline it belongs to, its state and the parameters it was queued with. */
-  async build(runId: number): Promise<{ pipelineId: number; state: string; result?: string; createdAt?: string; url: string; parameters: Record<string, string> }> {
-    const b = await ado<{ definition?: { id: number }; status: string; result?: string; queueTime?: string; templateParameters?: Record<string, string>; _links?: { web?: { href?: string } } }>(
-      `${this.org}/${this.project}/_apis/build/builds/${runId}?${API}`,
-    );
+  async build(
+    runId: number,
+  ): Promise<{ pipelineId: number; state: string; result?: string; createdAt?: string; url: string; parameters: Record<string, string> }> {
+    const b = await ado<{
+      definition?: { id: number };
+      status: string;
+      result?: string;
+      queueTime?: string;
+      templateParameters?: Record<string, string>;
+      _links?: { web?: { href?: string } };
+    }>(`${this.org}/${this.project}/_apis/build/builds/${runId}?${API}`);
     const pipelineId = b.definition?.id ?? 0;
     let parameters = b.templateParameters ?? {};
     if (!parameters.component && pipelineId) {
       // Older runs only expose their parameters through the pipelines API.
-      const r = await ado<{ templateParameters?: Record<string, string> }>(`${this.org}/${this.project}/_apis/pipelines/${pipelineId}/runs/${runId}?${API}`).catch(() => undefined);
+      const r = await ado<{ templateParameters?: Record<string, string> }>(
+        `${this.org}/${this.project}/_apis/pipelines/${pipelineId}/runs/${runId}?${API}`,
+      ).catch(() => undefined);
       parameters = r?.templateParameters ?? parameters;
     }
     return {
@@ -674,7 +714,12 @@ export function parseContributors(text: string): { name: string; checked: boolea
   return out;
 }
 
-const person = (s: string): string => s.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/[^a-z]/g, '');
+const person = (s: string): string =>
+  s
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .toLowerCase()
+    .replace(/[^a-z]/g, '');
 
 export function matchContributors(listed: { name: string; checked: boolean }[], reviewers: PrInfo['reviewers']): Contributor[] {
   return listed.map((c) => {

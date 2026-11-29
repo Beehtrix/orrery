@@ -30,11 +30,13 @@ export function parseJsonc(text: string): unknown {
 }
 
 export function slug(name: string): string {
-  return name
-    .toLowerCase()
-    .replace(/[^a-z0-9_-]+/g, '-')
-    .replace(/^-+|-+$/g, '')
-    .slice(0, 48) || 'server';
+  return (
+    name
+      .toLowerCase()
+      .replace(/[^a-z0-9_-]+/g, '-')
+      .replace(/^-+|-+$/g, '')
+      .slice(0, 48) || 'server'
+  );
 }
 
 const SECRET_PATTERNS: [RegExp, string][] = [

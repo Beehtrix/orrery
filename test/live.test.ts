@@ -16,7 +16,12 @@ beforeAll(async () => {
   ({ syncBranch } = await import('../server/git'));
 });
 
-const image = (data: string) => ({ content: [{ type: 'text', text: 'ok' }, { type: 'image', data: Buffer.from(data).toString('base64'), mimeType: 'image/jpeg' }] });
+const image = (data: string) => ({
+  content: [
+    { type: 'text', text: 'ok' },
+    { type: 'image', data: Buffer.from(data).toString('base64'), mimeType: 'image/jpeg' },
+  ],
+});
 const settle = () => new Promise((r) => setTimeout(r, 20));
 
 describe('clipOutput', () => {
@@ -80,7 +85,14 @@ describe('live console', () => {
 });
 
 describe('ToolConsole', () => {
-  const activity = (over: Partial<import('../server/runs/toolActivity').ToolActivity>): import('../server/runs/toolActivity').ToolActivity => ({ id: 't1', title: 'bash', category: 'api', status: 'pending', startedAt: 1000, ...over });
+  const activity = (over: Partial<import('../server/runs/toolActivity').ToolActivity>): import('../server/runs/toolActivity').ToolActivity => ({
+    id: 't1',
+    title: 'bash',
+    category: 'api',
+    status: 'pending',
+    startedAt: 1000,
+    ...over,
+  });
 
   it('copies a command, its growing output and its end to the console without repeating text', () => {
     // Given a test run console
@@ -89,11 +101,20 @@ describe('ToolConsole', () => {
     // When a request starts, prints a line, prints another and ends
     tools.update(activity({ status: 'in_progress', detail: 'curl https://host/x' }));
     tools.update(activity({ status: 'in_progress', detail: 'curl https://host/x', output: 'API GET https://host/x -> 200 12ms' }));
-    tools.update(activity({ status: 'completed', detail: 'curl https://host/x', output: 'API GET https://host/x -> 200 12ms\nAPI GET https://host/y -> 404 8ms', endedAt: 3500 }));
+    tools.update(
+      activity({
+        status: 'completed',
+        detail: 'curl https://host/x',
+        output: 'API GET https://host/x -> 200 12ms\nAPI GET https://host/y -> 404 8ms',
+        endedAt: 3500,
+      }),
+    );
     tools.update(activity({ status: 'completed', detail: 'curl https://host/x', endedAt: 3500 }));
 
     // Then every line shows once, in order, with the duration
-    expect(live.readConsole('run-mirror', 0).text).toBe('\n> api: curl https://host/x\nAPI GET https://host/x -> 200 12ms\nAPI GET https://host/y -> 404 8ms\n[completed 2.5s]\n');
+    expect(live.readConsole('run-mirror', 0).text).toBe(
+      '\n> api: curl https://host/x\nAPI GET https://host/x -> 200 12ms\nAPI GET https://host/y -> 404 8ms\n[completed 2.5s]\n',
+    );
   });
 
   it('leaves the output of orrery-live commands to orrery-live and shortens other tools', () => {
@@ -101,7 +122,9 @@ describe('ToolConsole', () => {
     const tools = new live.ToolConsole('run-mirror-2');
 
     // When both complete
-    tools.update(activity({ id: 'a', category: 'shell', status: 'completed', detail: "orrery-live 'dotnet test'", output: 'already in the log', endedAt: 1000 }));
+    tools.update(
+      activity({ id: 'a', category: 'shell', status: 'completed', detail: "orrery-live 'dotnet test'", output: 'already in the log', endedAt: 1000 }),
+    );
     tools.update(activity({ id: 'b', category: 'browser', status: 'completed', detail: 'https://portal', output: 'x'.repeat(1000), endedAt: 1000 }));
 
     // Then the first prints no output, and the second a short start only
@@ -165,7 +188,12 @@ describe('syncBranch', () => {
     }
   });
 
-  const git = (cwd: string, ...args: string[]) => execFileSync('git', args, { cwd, encoding: 'utf8', env: { ...process.env, GIT_AUTHOR_NAME: 't', GIT_AUTHOR_EMAIL: 't@t', GIT_COMMITTER_NAME: 't', GIT_COMMITTER_EMAIL: 't@t' } }).trim();
+  const git = (cwd: string, ...args: string[]) =>
+    execFileSync('git', args, {
+      cwd,
+      encoding: 'utf8',
+      env: { ...process.env, GIT_AUTHOR_NAME: 't', GIT_AUTHOR_EMAIL: 't@t', GIT_COMMITTER_NAME: 't', GIT_COMMITTER_EMAIL: 't@t' },
+    }).trim();
 
   /** A clone on `feature` with its own commit, while origin/main moved on. */
   function setup(mainChange: string, featureChange: string): string {

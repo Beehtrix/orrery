@@ -39,7 +39,8 @@ function helperCallsFor(url: string): string[] {
   return readFileSync(log, 'utf8').split('\n').filter(Boolean);
 }
 
-const globalValues = (key: string): string[] => spawnSync('git', ['config', '--global', '--get-all', key], { encoding: 'utf8' }).stdout.split('\n').slice(0, -1);
+const globalValues = (key: string): string[] =>
+  spawnSync('git', ['config', '--global', '--get-all', key], { encoding: 'utf8' }).stdout.split('\n').slice(0, -1);
 
 afterAll(() => rmSync(tmp, { recursive: true, force: true }));
 

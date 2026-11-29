@@ -1,6 +1,18 @@
 import { categoryOf, hoursFromSeconds, htmlToText, requestJson, sameUrl, sortByRank } from './common.js';
 import { jiraEmail, requireToken } from './credentials.js';
-import type { ArtifactLink, FieldUpdate, Iteration, TeamMember, Tracker, TrackerArea, WorkItem, BoardLoad, WorkItemSource, WorkItemState, WorkItemViewKind } from './types.js';
+import type {
+  ArtifactLink,
+  FieldUpdate,
+  Iteration,
+  TeamMember,
+  Tracker,
+  TrackerArea,
+  WorkItem,
+  BoardLoad,
+  WorkItemSource,
+  WorkItemState,
+  WorkItemViewKind,
+} from './types.js';
 
 const FIELDS = ['summary', 'status', 'issuetype', 'parent', 'assignee', 'description', 'timeoriginalestimate', 'timeestimate', 'timespent'];
 const PAGE = 100;
@@ -151,7 +163,10 @@ export class JiraTracker implements Tracker {
     const states = new Map<string, WorkItemState>();
     for (const status of (matching.length ? matching : r).flatMap((t) => t.statuses)) {
       if (!states.has(status.name.toLowerCase())) {
-        states.set(status.name.toLowerCase(), { name: status.name, category: categoryOf(status.statusCategory?.key === 'new' ? 'proposed' : (status.statusCategory?.key ?? 'indeterminate')) });
+        states.set(status.name.toLowerCase(), {
+          name: status.name,
+          category: categoryOf(status.statusCategory?.key === 'new' ? 'proposed' : (status.statusCategory?.key ?? 'indeterminate')),
+        });
       }
     }
 
@@ -175,9 +190,10 @@ export class JiraTracker implements Tracker {
   }
 
   async createChild(parent: WorkItem, type: string, fields: FieldUpdate): Promise<number> {
-    const meta = await this.request<{ issueTypes?: { id: string; name: string; subtask?: boolean }[]; values?: { id: string; name: string; subtask?: boolean }[] }>(
-      `${this.api}/issue/createmeta/${encodeURIComponent(this.projectKey)}/issuetypes`,
-    );
+    const meta = await this.request<{
+      issueTypes?: { id: string; name: string; subtask?: boolean }[];
+      values?: { id: string; name: string; subtask?: boolean }[];
+    }>(`${this.api}/issue/createmeta/${encodeURIComponent(this.projectKey)}/issuetypes`);
     const subtasks = (meta.issueTypes ?? meta.values ?? []).filter((t) => t.subtask);
     const issueType = subtasks.find((t) => t.name.toLowerCase() === type.toLowerCase()) ?? subtasks[0];
     if (!issueType) {
@@ -197,7 +213,9 @@ export class JiraTracker implements Tracker {
   }
 
   async comments(id: number): Promise<string[]> {
-    const r = await this.request<{ comments?: { body?: unknown; renderedBody?: string }[] }>(`${this.api}/issue/${id}/comment?expand=renderedBody&maxResults=${MAX_ITEMS}`);
+    const r = await this.request<{ comments?: { body?: unknown; renderedBody?: string }[] }>(
+      `${this.api}/issue/${id}/comment?expand=renderedBody&maxResults=${MAX_ITEMS}`,
+    );
 
     // Server bodies are the raw wiki text (rendering would turn [MARKERS] into links); Cloud bodies are ADF.
     return (r.comments ?? []).map((c) => (typeof c.body === 'string' ? c.body : (c.renderedBody ?? adfText(c.body))));
@@ -306,7 +324,13 @@ export class JiraTracker implements Tracker {
     } else {
       let total = Infinity;
       while (issues.length < total && issues.length < MAX_ITEMS) {
-        const r = await this.request<{ issues?: JiraIssue[]; total?: number }>(`${this.api}/search`, 'POST', { jql, fields: FIELDS, startAt: issues.length, maxResults: PAGE, expand: ['renderedFields'] });
+        const r = await this.request<{ issues?: JiraIssue[]; total?: number }>(`${this.api}/search`, 'POST', {
+          jql,
+          fields: FIELDS,
+          startAt: issues.length,
+          maxResults: PAGE,
+          expand: ['renderedFields'],
+        });
         const page = r.issues ?? [];
         issues.push(...page);
         total = page.length ? (r.total ?? 0) : 0;
@@ -346,7 +370,8 @@ export class JiraTracker implements Tracker {
       title: f.summary ?? '',
       state: f.status?.name ?? '',
       parentId: f.parent ? Number(f.parent.id) : undefined,
-      description: issue.renderedFields?.description ?? (typeof f.description === 'string' ? f.description : f.description ? adfText(f.description) : undefined),
+      description:
+        issue.renderedFields?.description ?? (typeof f.description === 'string' ? f.description : f.description ? adfText(f.description) : undefined),
       originalEstimate: hoursFromSeconds(f.timeoriginalestimate),
       remainingWork: hoursFromSeconds(f.timeestimate),
       completedWork: hoursFromSeconds(f.timespent),
@@ -362,8 +387,10 @@ export class JiraTracker implements Tracker {
       return [];
     }
     const sprints: JiraSprint[] = [];
-    for (let isLast = false; !isLast && sprints.length < MAX_ITEMS; ) {
-      const r = await this.request<{ values?: JiraSprint[]; isLast?: boolean }>(`${this.site}/rest/agile/1.0/board/${encodeURIComponent(board)}/sprint?startAt=${sprints.length}&maxResults=50`);
+    for (let isLast = false; !isLast && sprints.length < MAX_ITEMS;) {
+      const r = await this.request<{ values?: JiraSprint[]; isLast?: boolean }>(
+        `${this.site}/rest/agile/1.0/board/${encodeURIComponent(board)}/sprint?startAt=${sprints.length}&maxResults=50`,
+      );
       const page = r.values ?? [];
       sprints.push(...page);
       isLast = r.isLast !== false || !page.length;
@@ -385,7 +412,9 @@ export class JiraTracker implements Tracker {
       return this.area.team.trim();
     }
     if (this.boardId === undefined) {
-      const r = await this.request<{ values?: { id: number }[] }>(`${this.site}/rest/agile/1.0/board?projectKeyOrId=${encodeURIComponent(this.projectKey)}&type=scrum`);
+      const r = await this.request<{ values?: { id: number }[] }>(
+        `${this.site}/rest/agile/1.0/board?projectKeyOrId=${encodeURIComponent(this.projectKey)}&type=scrum`,
+      );
       this.boardId = r.values?.[0] ? String(r.values[0].id) : '';
     }
 
@@ -424,9 +453,7 @@ function adfDoc(text: string): AdfNode {
     version: 1,
     content: (paragraphs.length ? paragraphs : ['']).map((p) => ({
       type: 'paragraph',
-      content: p
-        .split('\n')
-        .flatMap((line, i): AdfNode[] => [...(i ? [{ type: 'hardBreak' }] : []), ...(line ? [{ type: 'text', text: line }] : [])]),
+      content: p.split('\n').flatMap((line, i): AdfNode[] => [...(i ? [{ type: 'hardBreak' }] : []), ...(line ? [{ type: 'text', text: line }] : [])]),
     })),
   } as AdfNode;
 }

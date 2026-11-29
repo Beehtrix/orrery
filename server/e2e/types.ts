@@ -42,9 +42,25 @@ export interface HttpConfig {
   followRedirects: boolean;
 }
 
-export type BrowserAction = 'navigate' | 'login' | 'click' | 'fill' | 'select' | 'check' | 'uncheck' | 'press' | 'hover' | 'wait' | 'waitUrl' | 'read' | 'screenshot' | 'evaluate';
+export type BrowserAction =
+  'navigate' | 'login' | 'click' | 'fill' | 'select' | 'check' | 'uncheck' | 'press' | 'hover' | 'wait' | 'waitUrl' | 'read' | 'screenshot' | 'evaluate';
 
-export const BROWSER_ACTIONS: BrowserAction[] = ['navigate', 'login', 'click', 'fill', 'select', 'check', 'uncheck', 'press', 'hover', 'wait', 'waitUrl', 'read', 'screenshot', 'evaluate'];
+export const BROWSER_ACTIONS: BrowserAction[] = [
+  'navigate',
+  'login',
+  'click',
+  'fill',
+  'select',
+  'check',
+  'uncheck',
+  'press',
+  'hover',
+  'wait',
+  'waitUrl',
+  'read',
+  'screenshot',
+  'evaluate',
+];
 
 export interface BrowserConfig {
   action: BrowserAction;
@@ -109,7 +125,8 @@ export interface ManualConfig {
   instructions: string;
 }
 
-export type StepConfig = HttpConfig | BrowserConfig | McpConfig | RabbitPublishConfig | RabbitExpectConfig | CommandConfig | WaitConfig | SetConfig | ManualConfig;
+export type StepConfig =
+  HttpConfig | BrowserConfig | McpConfig | RabbitPublishConfig | RabbitExpectConfig | CommandConfig | WaitConfig | SetConfig | ManualConfig;
 
 export interface Step {
   id: string;

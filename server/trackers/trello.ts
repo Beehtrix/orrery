@@ -110,7 +110,12 @@ export class TrelloTracker implements Tracker {
     const cards = await Promise.all(
       this.refs.remotes(ids).map((r) => this.call<TrelloCard>(`/cards/${encodeURIComponent(r)}`, { fields: CARD_FIELDS }).catch(() => undefined)),
     );
-    const byId = new Map(this.ordered(cards.filter((c): c is TrelloCard => !!c), info).map((w) => [w.id, w]));
+    const byId = new Map(
+      this.ordered(
+        cards.filter((c): c is TrelloCard => !!c),
+        info,
+      ).map((w) => [w.id, w]),
+    );
     return ids.flatMap((id) => byId.get(id) ?? []);
   }
 
@@ -172,7 +177,9 @@ export class TrelloTracker implements Tracker {
   }
 
   async links(id: number): Promise<ArtifactLink[]> {
-    const attachments = await this.call<{ url?: string; name?: string }[]>(`/cards/${encodeURIComponent(this.refs.remote(id))}/attachments`, { fields: 'url,name' });
+    const attachments = await this.call<{ url?: string; name?: string }[]>(`/cards/${encodeURIComponent(this.refs.remote(id))}/attachments`, {
+      fields: 'url,name',
+    });
     return attachments.filter((a) => a.url).map((a) => ({ kind: linkKindOf(a.url!), url: a.url! }));
   }
 

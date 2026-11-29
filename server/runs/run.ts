@@ -8,19 +8,7 @@ export type RunKind = 'chat' | 'implement' | 'subtask' | 'test' | 'automation' |
 /** container = agent in its own checkout (host folder when mounted, else a worktree in the data volume); local = same, always in your mounted folder; vscode = prepared for you to run in VS Code. */
 export type ImplementMode = 'container' | 'local' | 'vscode';
 export type RunStatus =
-  | 'queued'
-  | 'running'
-  | 'coding'
-  | 'reviewing'
-  | 'fixing'
-  | 'publishing'
-  | 'testing'
-  | 'subtasking'
-  | 'needsInput'
-  | 'idle'
-  | 'done'
-  | 'failed'
-  | 'stopped';
+  'queued' | 'running' | 'coding' | 'reviewing' | 'fixing' | 'publishing' | 'testing' | 'subtasking' | 'needsInput' | 'idle' | 'done' | 'failed' | 'stopped';
 
 export const ACTIVE: RunStatus[] = ['queued', 'running', 'coding', 'reviewing', 'fixing', 'publishing', 'testing', 'subtasking', 'needsInput'];
 
@@ -231,7 +219,10 @@ export class Run {
     this.meta.pageUrl = status.pageUrl ?? this.meta.pageUrl;
     this.meta.outcome = status.outcome ?? this.meta.outcome;
     this.meta.findings = status.findings ?? this.meta.findings;
-    this.push('system', `Status: ${status.summary}${status.pullRequestUrl ? `\nPull request: ${status.pullRequestUrl}` : ''}${status.pageUrl ? `\nPage: ${status.pageUrl}` : ''}`);
+    this.push(
+      'system',
+      `Status: ${status.summary}${status.pullRequestUrl ? `\nPull request: ${status.pullRequestUrl}` : ''}${status.pageUrl ? `\nPage: ${status.pageUrl}` : ''}`,
+    );
   }
 
   /** Adds a user message to the transcript. */
@@ -377,9 +368,7 @@ export class Run {
 
   /** Plain-text history of the conversation, used to restore context in a new engine session. */
   historyText(maxChars = 12_000): string {
-    const lines = this.transcript
-      .filter((m) => m.role === 'user' || m.role === 'agent')
-      .map((m) => `${m.role === 'user' ? 'User' : 'Assistant'}: ${m.text}`);
+    const lines = this.transcript.filter((m) => m.role === 'user' || m.role === 'agent').map((m) => `${m.role === 'user' ? 'User' : 'Assistant'}: ${m.text}`);
     let out = '';
     for (let i = lines.length - 1; i >= 0 && out.length < maxChars; i--) {
       out = `${lines[i]}\n\n${out}`;

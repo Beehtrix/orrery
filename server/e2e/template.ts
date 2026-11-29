@@ -101,7 +101,8 @@ export function lookup(expr: string, vars: Record<string, unknown>): unknown {
   return getPath(vars, e);
 }
 
-export const stringify = (value: unknown): string => (value === undefined || value === null ? '' : typeof value === 'object' ? JSON.stringify(value) : String(value));
+export const stringify = (value: unknown): string =>
+  value === undefined || value === null ? '' : typeof value === 'object' ? JSON.stringify(value) : String(value);
 
 /** Replaces `{{ name }}` placeholders; objects are inserted as JSON. */
 export function render(template: string | undefined, vars: Record<string, unknown>): string {
@@ -208,7 +209,7 @@ function check(op: Assertion['op'], actual: unknown, expectedText: string): bool
 }
 
 export function preview(value: unknown, max = 200): string {
-  const text = value === undefined ? 'undefined' : typeof value === 'string' ? JSON.stringify(value) : JSON.stringify(value) ?? String(value);
+  const text = value === undefined ? 'undefined' : typeof value === 'string' ? JSON.stringify(value) : (JSON.stringify(value) ?? String(value));
 
   return text.length > max ? `${text.slice(0, max)}...` : text;
 }
@@ -229,7 +230,9 @@ export function evaluate(a: Assertion, output: unknown, vars: Record<string, unk
       expected,
       actual,
       passed,
-      message: passed ? undefined : `Expected ${a.path || 'output'} ${OP_TEXT[a.op]}${expected !== undefined ? ` ${preview(a.op === 'matches' || a.op.includes('contains') ? expected : coerce(expected))}` : ''}, got ${preview(actual)}`,
+      message: passed
+        ? undefined
+        : `Expected ${a.path || 'output'} ${OP_TEXT[a.op]}${expected !== undefined ? ` ${preview(a.op === 'matches' || a.op.includes('contains') ? expected : coerce(expected))}` : ''}, got ${preview(actual)}`,
     };
   } catch (e) {
     return { id: a.id, label, path: a.path, op: a.op, expected: expected ?? a.expected, actual, passed: false, message: (e as Error).message };
@@ -269,7 +272,9 @@ export function maskSecrets<T>(value: T, secretValues: string[]): T {
       return v.map(walk);
     }
     if (v && typeof v === 'object' && !(v instanceof Buffer)) {
-      return Object.fromEntries(Object.entries(v).map(([k, x]) => [k, /^(authorization|cookie|set-cookie|x-api-key|api-key)$/i.test(k) && typeof x === 'string' && x ? MASK : walk(x)]));
+      return Object.fromEntries(
+        Object.entries(v).map(([k, x]) => [k, /^(authorization|cookie|set-cookie|x-api-key|api-key)$/i.test(k) && typeof x === 'string' && x ? MASK : walk(x)]),
+      );
     }
 
     return v;

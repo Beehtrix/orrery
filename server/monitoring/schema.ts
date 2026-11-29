@@ -69,12 +69,13 @@ export const reportShape = {
       }),
     )
     .default([]),
-  performance: z
-    .array(z.object({ service: str, env: str, metric: str, current: str, baseline: str, change: str, host: opt, notes: opt }))
-    .default([]),
+  performance: z.array(z.object({ service: str, env: str, metric: str, current: str, baseline: str, change: str, host: opt, notes: opt })).default([]),
   incidents: z.array(z.object({ id: str, title: str, severity: opt, status: opt, url: opt })).default([]),
   recommendations: z.array(str).default([]),
-  repositories: z.array(z.object({ service: str, repository: str.describe('owner/repo') })).default([]).describe('The repository you used for each service.'),
+  repositories: z
+    .array(z.object({ service: str, repository: str.describe('owner/repo') }))
+    .default([])
+    .describe('The repository you used for each service.'),
   dependabot: z
     .array(
       z.object({

@@ -71,19 +71,18 @@ const error = (e: unknown) => ({ content: [{ type: 'text' as const, text: `Error
 const json = (v: unknown) => text(JSON.stringify(v, (_k, val) => (typeof val === 'bigint' ? val.toString() : val)));
 
 const server = new McpServer({ name: 'orrery-postgres', version: '0.1.0' });
-const dbArg = z.string().optional().describe(`Database name (default ${env.PGDATABASE ?? 'postgres'})`);
+const dbArg = z
+  .string()
+  .optional()
+  .describe(`Database name (default ${env.PGDATABASE ?? 'postgres'})`);
 
-server.registerTool(
-  'list_databases',
-  { description: 'List the databases on the PostgreSQL server.', annotations: { readOnlyHint: true } },
-  async () => {
-    try {
-      return json(await query('SELECT datname FROM pg_database WHERE NOT datistemplate ORDER BY datname'));
-    } catch (e) {
-      return error(e);
-    }
-  },
-);
+server.registerTool('list_databases', { description: 'List the databases on the PostgreSQL server.', annotations: { readOnlyHint: true } }, async () => {
+  try {
+    return json(await query('SELECT datname FROM pg_database WHERE NOT datistemplate ORDER BY datname'));
+  } catch (e) {
+    return error(e);
+  }
+});
 
 server.registerTool(
   'list_tables',

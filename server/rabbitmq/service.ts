@@ -151,7 +151,9 @@ class RabbitService {
         return;
       }
       if (!reachable) {
-        throw new Error(`Nothing is listening on ${conn.host}:${conn.mgmtPort} after ${START_TIMEOUT_MS / 1000}s.${conn.forward.enabled ? ' Check the log of the commands.' : ''}`);
+        throw new Error(
+          `Nothing is listening on ${conn.host}:${conn.mgmtPort} after ${START_TIMEOUT_MS / 1000}s.${conn.forward.enabled ? ' Check the log of the commands.' : ''}`,
+        );
       }
       const info = await new ManagementClient(conn, password).overview();
       if (rt.state !== 'starting') {
@@ -225,13 +227,28 @@ class RabbitService {
     }
   }
 
-  async publish(id: string, vhost: string, exchange: string, routingKey: string, payload: string, properties: Record<string, unknown>): Promise<{ routed: boolean }> {
+  async publish(
+    id: string,
+    vhost: string,
+    exchange: string,
+    routingKey: string,
+    payload: string,
+    properties: Record<string, unknown>,
+  ): Promise<{ routed: boolean }> {
     const res = await this.browse(() => this.client(id).publish(vhost, exchange, routingKey, payload, properties));
     // The tap cannot see default-exchange traffic, so a message sent straight to the tapped queue is shown directly.
     const tap = this.taps.get(tapKey(id, vhost, routingKey));
     if (res.routed && exchange === '' && tap && (tap.status === 'listening' || tap.status === 'error')) {
       const { headers, ...rest } = properties as { headers?: Record<string, unknown> };
-      this.addMessage(tap, { timestamp: Date.now(), exchange: '', routingKey, redelivered: false, properties: rest, headers: headers ?? {}, body: Buffer.from(payload, 'utf8') });
+      this.addMessage(tap, {
+        timestamp: Date.now(),
+        exchange: '',
+        routingKey,
+        redelivered: false,
+        properties: rest,
+        headers: headers ?? {},
+        body: Buffer.from(payload, 'utf8'),
+      });
     }
     return res;
   }

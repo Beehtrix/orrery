@@ -1,7 +1,19 @@
 import { secrets } from '../../settings.js';
 import { execText } from '../../util.js';
 import type { TrackerArea } from '../../settings.js';
-import { type ArtifactLink, type Iteration, type WorkItemState, buildBacklogWiql, isOpenState, parseArtifactLinks, parseHyperlinks, parseStates, parseWorkItems, sameUrl, sortByRank } from './parse.js';
+import {
+  type ArtifactLink,
+  type Iteration,
+  type WorkItemState,
+  buildBacklogWiql,
+  isOpenState,
+  parseArtifactLinks,
+  parseHyperlinks,
+  parseStates,
+  parseWorkItems,
+  sameUrl,
+  sortByRank,
+} from './parse.js';
 import type { TeamMember, WorkItem, BoardLoad, WorkItemSource, WorkItemViewKind } from '../types.js';
 
 const API = 'api-version=7.1';
@@ -45,7 +57,9 @@ export async function adoAccessToken(): Promise<string> {
 
 async function entraToken(): Promise<string> {
   if (!cachedToken || cachedToken.until < Date.now()) {
-    const r = await execText('az', ['account', 'get-access-token', '--resource', ADO_RESOURCE, '--query', '[accessToken,expiresOn]', '-o', 'tsv'], { timeoutMs: 30_000 });
+    const r = await execText('az', ['account', 'get-access-token', '--resource', ADO_RESOURCE, '--query', '[accessToken,expiresOn]', '-o', 'tsv'], {
+      timeoutMs: 30_000,
+    });
     const [token, expires] = r.stdout.trim().split(/\r?\n/);
     if (r.code !== 0 || !token) {
       throw new Error(`No Azure DevOps token: sign in with Microsoft (or save a PAT in Settings). ${r.stderr.trim().slice(0, 200)}`);
@@ -74,7 +88,11 @@ export class AdoRestClient {
   async request<T>(url: string, init: { method?: string; body?: unknown; contentType?: string } = {}): Promise<T> {
     const res = await fetch(url, {
       method: init.method ?? 'GET',
-      headers: { Authorization: await authHeader(), Accept: 'application/json', ...(init.body !== undefined ? { 'Content-Type': init.contentType ?? 'application/json' } : {}) },
+      headers: {
+        Authorization: await authHeader(),
+        Accept: 'application/json',
+        ...(init.body !== undefined ? { 'Content-Type': init.contentType ?? 'application/json' } : {}),
+      },
       body: init.body !== undefined ? JSON.stringify(init.body) : undefined,
       signal: AbortSignal.timeout(60_000),
       redirect: 'manual',
@@ -89,10 +107,17 @@ export class AdoRestClient {
   }
 
   async iterations(): Promise<Iteration[]> {
-    const r = await this.request<{ value: { id: string; name: string; path?: string; attributes?: { startDate?: string; finishDate?: string; timeFrame?: string } }[] }>(
-      `${this.org}/${this.project}/${this.team}/_apis/work/teamsettings/iterations?${API}`,
-    );
-    return r.value.map((i) => ({ id: i.id, name: i.name, path: i.path, timeFrame: i.attributes?.timeFrame?.toLowerCase(), startDate: i.attributes?.startDate, finishDate: i.attributes?.finishDate }));
+    const r = await this.request<{
+      value: { id: string; name: string; path?: string; attributes?: { startDate?: string; finishDate?: string; timeFrame?: string } }[];
+    }>(`${this.org}/${this.project}/${this.team}/_apis/work/teamsettings/iterations?${API}`);
+    return r.value.map((i) => ({
+      id: i.id,
+      name: i.name,
+      path: i.path,
+      timeFrame: i.attributes?.timeFrame?.toLowerCase(),
+      startDate: i.attributes?.startDate,
+      finishDate: i.attributes?.finishDate,
+    }));
   }
 
   async iterationIds(iterationId: string): Promise<number[]> {
@@ -103,10 +128,14 @@ export class AdoRestClient {
   }
 
   async backlogIds(): Promise<number[]> {
-    const levels = await this.request<{ value: { id: string; name: string; type?: string }[] }>(`${this.org}/${this.project}/${this.team}/_apis/work/backlogs?${PREVIEW}`);
+    const levels = await this.request<{ value: { id: string; name: string; type?: string }[] }>(
+      `${this.org}/${this.project}/${this.team}/_apis/work/backlogs?${PREVIEW}`,
+    );
     const ids: number[] = [];
     for (const level of levels.value.filter((l) => l.type === 'requirement' || /stor|backlog item|requirement/i.test(l.name))) {
-      const r = await this.request<{ workItems: { target: { id: number } }[] }>(`${this.org}/${this.project}/${this.team}/_apis/work/backlogs/${encodeURIComponent(level.id)}/workItems?${PREVIEW}`);
+      const r = await this.request<{ workItems: { target: { id: number } }[] }>(
+        `${this.org}/${this.project}/${this.team}/_apis/work/backlogs/${encodeURIComponent(level.id)}/workItems?${PREVIEW}`,
+      );
       ids.push(...r.workItems.map((w) => w.target.id));
     }
     return ids.length ? ids : this.wiqlIds(buildBacklogWiql(this.area.areaPath, this.area.workItemTypes));
@@ -135,7 +164,10 @@ export class AdoRestClient {
   }
 
   async wiqlIds(query: string): Promise<number[]> {
-    const r = await this.request<{ workItems?: { id: number }[] }>(`${this.org}/${this.project}/${this.team}/_apis/wit/wiql?${API}&$top=1000`, { method: 'POST', body: { query } });
+    const r = await this.request<{ workItems?: { id: number }[] }>(`${this.org}/${this.project}/${this.team}/_apis/wit/wiql?${API}&$top=1000`, {
+      method: 'POST',
+      body: { query },
+    });
     return (r.workItems ?? []).map((w) => w.id);
   }
 
@@ -144,14 +176,17 @@ export class AdoRestClient {
     const found = new Set<number>();
     for (let i = 0; i < parentIds.length; i += 300) {
       const list = parentIds.slice(i, i + 300).join(',');
-      const r = await this.request<{ workItemRelations?: { source?: { id: number }; target?: { id: number } }[] }>(`${this.org}/${this.project}/${this.team}/_apis/wit/wiql?${API}`, {
-        method: 'POST',
-        body: {
-          query:
-            `SELECT [System.Id] FROM WorkItemLinks WHERE ([Source].[System.Id] IN (${list})) ` +
-            `AND ([System.Links.LinkType] = 'System.LinkTypes.Hierarchy-Forward') AND ([Target].[System.State] <> 'Removed') MODE (Recursive)`,
+      const r = await this.request<{ workItemRelations?: { source?: { id: number }; target?: { id: number } }[] }>(
+        `${this.org}/${this.project}/${this.team}/_apis/wit/wiql?${API}`,
+        {
+          method: 'POST',
+          body: {
+            query:
+              `SELECT [System.Id] FROM WorkItemLinks WHERE ([Source].[System.Id] IN (${list})) ` +
+              `AND ([System.Links.LinkType] = 'System.LinkTypes.Hierarchy-Forward') AND ([Target].[System.State] <> 'Removed') MODE (Recursive)`,
+          },
         },
-      });
+      );
       (r.workItemRelations ?? []).forEach((x) => x.source && x.target && found.add(x.target.id));
     }
     parentIds.forEach((id) => found.delete(id));
@@ -164,7 +199,12 @@ export class AdoRestClient {
       chunks.push(ids.slice(i, i + 200));
     }
     const results = await Promise.all(
-      chunks.map((chunk) => this.request<unknown>(`${this.org}/${this.project}/_apis/wit/workitemsbatch?${API}`, { method: 'POST', body: { ids: chunk, fields: FIELDS, errorPolicy: 'omit' } })),
+      chunks.map((chunk) =>
+        this.request<unknown>(`${this.org}/${this.project}/_apis/wit/workitemsbatch?${API}`, {
+          method: 'POST',
+          body: { ids: chunk, fields: FIELDS, errorPolicy: 'omit' },
+        }),
+      ),
     );
     const items = results.flatMap((r) => parseWorkItems(r, source, this.org, this.area.project));
     const order = new Map(ids.map((id, index) => [id, index]));
@@ -175,7 +215,9 @@ export class AdoRestClient {
     await this.request(`${this.org}/${this.project}/_apis/wit/workitems/${id}?${API}`, {
       method: 'PATCH',
       contentType: 'application/json-patch+json',
-      body: Object.entries(fields).map(([name, value]) => (value === '' ? { op: 'remove', path: `/fields/${name}` } : { op: 'add', path: `/fields/${name}`, value })),
+      body: Object.entries(fields).map(([name, value]) =>
+        value === '' ? { op: 'remove', path: `/fields/${name}` } : { op: 'add', path: `/fields/${name}`, value },
+      ),
     });
   }
 
@@ -194,7 +236,9 @@ export class AdoRestClient {
   }
 
   async states(type: string): Promise<WorkItemState[]> {
-    return parseStates({ states: (await this.request<{ value: unknown[] }>(`${this.org}/${this.project}/_apis/wit/workitemtypes/${encodeURIComponent(type)}/states?${API}`)).value });
+    return parseStates({
+      states: (await this.request<{ value: unknown[] }>(`${this.org}/${this.project}/_apis/wit/workitemtypes/${encodeURIComponent(type)}/states?${API}`)).value,
+    });
   }
 
   async hyperlinks(id: number): Promise<string[]> {
@@ -235,20 +279,27 @@ export class AdoRestClient {
 
   /** Active users of the organization whose name or e-mail starts with the text, like the Azure DevOps people picker. */
   async searchPeople(text: string): Promise<TeamMember[]> {
-    const r = await this.request<{ results?: { identities?: { displayName?: string; mail?: string; signInAddress?: string; active?: boolean; localId?: string }[] }[] }>(
-      `${this.org}/_apis/IdentityPicker/Identities?${PREVIEW}`,
-      {
-        method: 'POST',
-        body: { query: text, identityTypes: ['user'], operationScopes: ['ims', 'source'], options: { MinResults: 10, MaxResults: 20 }, properties: ['DisplayName', 'Mail', 'SignInAddress', 'Active'] },
+    const r = await this.request<{
+      results?: { identities?: { displayName?: string; mail?: string; signInAddress?: string; active?: boolean; localId?: string }[] }[];
+    }>(`${this.org}/_apis/IdentityPicker/Identities?${PREVIEW}`, {
+      method: 'POST',
+      body: {
+        query: text,
+        identityTypes: ['user'],
+        operationScopes: ['ims', 'source'],
+        options: { MinResults: 10, MaxResults: 20 },
+        properties: ['DisplayName', 'Mail', 'SignInAddress', 'Active'],
       },
-    );
+    });
     return (r.results?.[0]?.identities ?? [])
       .filter((i) => i.active !== false && i.displayName && (i.mail || i.signInAddress))
       .map((i) => ({ name: i.displayName!, email: (i.mail || i.signInAddress)!, id: i.localId }));
   }
 
   async me(): Promise<TeamMember | undefined> {
-    const r = await this.request<{ authenticatedUser?: { providerDisplayName?: string; id?: string; properties?: { Account?: { $value?: string } } } }>(`${this.org}/_apis/connectionData`);
+    const r = await this.request<{ authenticatedUser?: { providerDisplayName?: string; id?: string; properties?: { Account?: { $value?: string } } } }>(
+      `${this.org}/_apis/connectionData`,
+    );
     const u = r.authenticatedUser;
     return u?.providerDisplayName ? { name: u.providerDisplayName, email: u.properties?.Account?.$value ?? '', id: u.id } : undefined;
   }
@@ -270,7 +321,10 @@ export class RestWorkItemService {
     }
     const rootIds = view === 'sprint' ? (iteration ? await this.rest.iterationIds(iteration.id) : []) : await this.rest.backlogIds();
     const childIds = rootIds.length ? await this.rest.descendantIds(rootIds) : [];
-    const [roots, children] = await Promise.all([this.rest.getBatch(rootIds, view === 'sprint' ? 'sprint' : 'backlog'), this.rest.getBatch(childIds, 'backlog')]);
+    const [roots, children] = await Promise.all([
+      this.rest.getBatch(rootIds, view === 'sprint' ? 'sprint' : 'backlog'),
+      this.rest.getBatch(childIds, 'backlog'),
+    ]);
     const types = new Set(this.area.workItemTypes.map((t) => t.toLowerCase()));
     const kept = roots.filter((w) => w.state.toLowerCase() !== 'removed' && (view === 'sprint' || (isOpenState(w.state) && types.has(w.type.toLowerCase()))));
     const known = new Set([...kept, ...children].map((w) => w.id));

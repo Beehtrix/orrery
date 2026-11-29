@@ -27,7 +27,14 @@ import { Alert, AlertDescription } from '@/components/ui/alert';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@/components/ui/dialog';
-import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuLabel, DropdownMenuSeparator, DropdownMenuTrigger } from '@/components/ui/dropdown-menu';
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuLabel,
+  DropdownMenuSeparator,
+  DropdownMenuTrigger,
+} from '@/components/ui/dropdown-menu';
 import { Spinner } from '@/components/ui/spinner';
 import { Textarea } from '@/components/ui/textarea';
 import { cn, itemRef } from '@/lib/utils';
@@ -67,8 +74,19 @@ function Screenshots({ runId, artifacts }: { runId: string; artifacts: Artifact[
       <div className="text-xs font-medium text-muted-foreground">Screenshots</div>
       <div className="grid grid-cols-[repeat(auto-fill,minmax(180px,1fr))] gap-2">
         {shots.map((a) => (
-          <button key={a.file} data-slot="e2e-button" type="button" className="group cursor-zoom-in overflow-hidden rounded-md border bg-muted/30 text-left" onClick={() => setOpen(a)}>
-            <img src={artifactUrl(runId, a.file)} alt={a.caption ?? a.file} loading="lazy" className="aspect-video w-full object-cover object-top transition-transform group-hover:scale-[1.02]" />
+          <button
+            key={a.file}
+            data-slot="e2e-button"
+            type="button"
+            className="group cursor-zoom-in overflow-hidden rounded-md border bg-muted/30 text-left"
+            onClick={() => setOpen(a)}
+          >
+            <img
+              src={artifactUrl(runId, a.file)}
+              alt={a.caption ?? a.file}
+              loading="lazy"
+              className="aspect-video w-full object-cover object-top transition-transform group-hover:scale-[1.02]"
+            />
             <div className="truncate px-2 py-1 text-[11px] text-muted-foreground">{a.caption ?? a.file}</div>
           </button>
         ))}
@@ -96,7 +114,12 @@ function Section({ title, children, defaultOpen = true }: { title: string; child
 
   return (
     <div className="flex flex-col gap-1.5">
-      <button data-slot="e2e-button" type="button" className="flex w-fit cursor-pointer items-center gap-1 text-xs font-medium text-muted-foreground hover:text-foreground" onClick={() => setOpen(!open)}>
+      <button
+        data-slot="e2e-button"
+        type="button"
+        className="flex w-fit cursor-pointer items-center gap-1 text-xs font-medium text-muted-foreground hover:text-foreground"
+        onClick={() => setOpen(!open)}
+      >
         {open ? <ChevronDownIcon className="size-3.5" /> : <ChevronRightIcon className="size-3.5" />}
         {title}
       </button>
@@ -198,12 +221,18 @@ export function SignInPanel({ run, result, onDone }: { run: E2eRun; result: Step
         <LogInIcon className="size-4 text-amber-500" /> Sign in to continue
       </div>
       <div className="text-sm text-muted-foreground">
-        This is the run's own browser. Sign in below (SSO, MFA and authenticator prompts included); the run continues by itself once you are signed in, and the sign-in is kept for the next runs on {run.env.name}.
+        This is the run's own browser. Sign in below (SSO, MFA and authenticator prompts included); the run continues by itself once you are signed in, and the
+        sign-in is kept for the next runs on {run.env.name}.
       </div>
       <LiveBrowser runId={run.id} interactive />
       {error && <div className="text-xs text-destructive">{error}</div>}
       <div className="flex gap-2">
-        <Button size="sm" disabled={busy} onClick={() => void decide(true)} title="Continue now, when the page does not show it is signed in the way the step expects">
+        <Button
+          size="sm"
+          disabled={busy}
+          onClick={() => void decide(true)}
+          title="Continue now, when the page does not show it is signed in the way the step expects"
+        >
           <CheckIcon /> I am signed in
         </Button>
         <Button size="sm" variant="outline" disabled={busy} onClick={() => void decide(false)}>
@@ -238,7 +267,13 @@ function ManualDecision({ run, result, onDone }: { run: E2eRun; result: StepResu
         <HandIcon className="size-4 text-amber-500" /> Your check
       </div>
       <div className="whitespace-pre-wrap text-sm">{result.manual?.instructions || 'Confirm the step.'}</div>
-      <Textarea rows={2} placeholder="Note for the report (optional). Paste screenshots here as evidence." value={note} onChange={(e) => setNote(e.target.value)} onPaste={images.onPaste} />
+      <Textarea
+        rows={2}
+        placeholder="Note for the report (optional). Paste screenshots here as evidence."
+        value={note}
+        onChange={(e) => setNote(e.target.value)}
+        onPaste={images.onPaste}
+      />
       <PastedImageStrip images={images.images} onRemove={images.remove} />
       {(error || images.error) && <div className="text-xs text-destructive">{error ?? images.error}</div>}
       <LiveBrowser runId={run.id} interactive />
@@ -328,7 +363,11 @@ export function RunView({ runId, navigate }: { runId: string; navigate: (p: stri
     );
   }
   const status = RUN_STATUS[r.status];
-  const counts = { passed: r.steps.filter((s) => s.status === 'passed').length, failed: r.steps.filter((s) => s.status === 'failed').length, total: r.steps.length };
+  const counts = {
+    passed: r.steps.filter((s) => s.status === 'passed').length,
+    failed: r.steps.filter((s) => s.status === 'failed').length,
+    total: r.steps.length,
+  };
   const active = r.status === 'running' || r.status === 'waiting';
   const act = async (fn: () => Promise<unknown>, done?: string): Promise<void> => {
     setBusy(true);
@@ -448,7 +487,11 @@ export function RunView({ runId, navigate }: { runId: string; navigate: (p: stri
       <div className="h-2 w-full overflow-hidden rounded-full bg-muted" aria-label={`${counts.passed} of ${counts.total} steps passed`}>
         <div className="flex h-full">
           {r.steps.map((s) => (
-            <div key={s.stepId} className={cn('h-full flex-1 border-r border-background last:border-0', STEP_STATUS[s.status].dot.replace('animate-pulse', ''))} title={`${s.title}: ${s.status}`} />
+            <div
+              key={s.stepId}
+              className={cn('h-full flex-1 border-r border-background last:border-0', STEP_STATUS[s.status].dot.replace('animate-pulse', ''))}
+              title={`${s.title}: ${s.status}`}
+            />
           ))}
         </div>
       </div>
@@ -500,7 +543,13 @@ export function RunView({ runId, navigate }: { runId: string; navigate: (p: stri
                 {shown.durationMs !== undefined ? ` · ${duration(shown.durationMs)}` : ''}
               </span>
             </div>
-            {shown.status === 'waiting' && r.active && (shown.signIn?.waiting ? <SignInPanel run={r} result={shown} onDone={() => run.reload()} /> : <ManualDecision run={r} result={shown} onDone={() => run.reload()} />)}
+            {shown.status === 'waiting' &&
+              r.active &&
+              (shown.signIn?.waiting ? (
+                <SignInPanel run={r} result={shown} onDone={() => run.reload()} />
+              ) : (
+                <ManualDecision run={r} result={shown} onDone={() => run.reload()} />
+              ))}
             <StepResultView runId={r.id} result={shown} />
           </div>
         )}

@@ -27,15 +27,42 @@ describe('dependabot', () => {
   });
 
   it('picks the Monitoring task of the sprint', () => {
-    const wi = (id: number, title: string, type = 'Task', extra: object = {}) => ({ id, title, type, state: 'Active', url: '', source: 'sprint' as const, ...extra });
-    expect(findMonitoring([wi(1, 'Fix monitoring alerts'), wi(2, 'Monitoring', 'User Story'), wi(3, 'Monitoring'), wi(4, 'Monitoring', 'Task', { context: true })])?.id).toBe(3);
+    const wi = (id: number, title: string, type = 'Task', extra: object = {}) => ({
+      id,
+      title,
+      type,
+      state: 'Active',
+      url: '',
+      source: 'sprint' as const,
+      ...extra,
+    });
+    expect(
+      findMonitoring([wi(1, 'Fix monitoring alerts'), wi(2, 'Monitoring', 'User Story'), wi(3, 'Monitoring'), wi(4, 'Monitoring', 'Task', { context: true })])
+        ?.id,
+    ).toBe(3);
     expect(findMonitoring([wi(1, 'Other')])).toBeUndefined();
   });
 
   it('builds one sprint task per pull request under the Monitoring item', () => {
-    const area = { name: 'a', provider: 'azure-devops' as const, organization: 'org', project: 'Proj', team: 'Team', areaPath: 'Proj\\Team', workItemTypes: [], stateAfterPullRequest: '' };
+    const area = {
+      name: 'a',
+      provider: 'azure-devops' as const,
+      organization: 'org',
+      project: 'Proj',
+      team: 'Team',
+      areaPath: 'Proj\\Team',
+      workItemTypes: [],
+      stateAfterPullRequest: '',
+    };
     const monitoring = { id: 42, title: 'Monitoring', type: 'Task', state: 'Active', url: 'u', source: 'sprint' as const, iterationPath: 'Proj\\Old' };
-    const fields = taskFields(area, { path: 'Proj\\S1' }, monitoring, { repo: 'acme/app', number: 7, title: 'Bump z', url: 'https://github.com/acme/app/pull/7', createdAt: 'd', linked: false });
+    const fields = taskFields(area, { path: 'Proj\\S1' }, monitoring, {
+      repo: 'acme/app',
+      number: 7,
+      title: 'Bump z',
+      url: 'https://github.com/acme/app/pull/7',
+      createdAt: 'd',
+      linked: false,
+    });
     expect(fields.title).toBe('Bump z');
     expect(fields.iterationPath).toBe('Proj\\S1');
     expect(fields.areaPath).toBe('Proj\\Team');

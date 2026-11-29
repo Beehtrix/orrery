@@ -1,4 +1,15 @@
-import { CheckCircle2Icon, CircleAlertIcon, DownloadIcon, FileJsonIcon, InfoIcon, RefreshCwIcon, ShieldCheckIcon, TriangleAlertIcon, UploadIcon, XCircleIcon } from 'lucide-react';
+import {
+  CheckCircle2Icon,
+  CircleAlertIcon,
+  DownloadIcon,
+  FileJsonIcon,
+  InfoIcon,
+  RefreshCwIcon,
+  ShieldCheckIcon,
+  TriangleAlertIcon,
+  UploadIcon,
+  XCircleIcon,
+} from 'lucide-react';
 import { type ChangeEvent, useEffect, useMemo, useRef, useState } from 'react';
 import { Field } from '@/components/layout';
 import { Alert, AlertDescription } from '@/components/ui/alert';
@@ -142,7 +153,11 @@ function ExportCard() {
     setError(undefined);
     setDone(undefined);
     try {
-      const bundle = await post<ConfigBundle>('/api/config/export', { sections: [...(chosen ?? [])], includeSecrets: withSecrets, password: withSecrets ? password : undefined });
+      const bundle = await post<ConfigBundle>('/api/config/export', {
+        sections: [...(chosen ?? [])],
+        includeSecrets: withSecrets,
+        password: withSecrets ? password : undefined,
+      });
       saveFile(`orrery-config-${new Date().toISOString().slice(0, 10)}.json`, JSON.stringify(bundle, null, 2));
       const count = Object.values(bundle.sections).reduce((n, items) => n + items.length, 0);
       setDone(`Exported ${count} item${count === 1 ? '' : 's'}${bundle.secrets ? ', with encrypted secrets' : ', without secrets'}.`);
@@ -160,8 +175,8 @@ function ExportCard() {
           <DownloadIcon className="size-4 text-muted-foreground" /> Export
         </CardTitle>
         <CardDescription>
-          A file teammates can import, or to move to another machine. Your own sign-ins (GitHub, Microsoft, AWS, Windows, tracker tokens), git identity, run history and caches are never
-          exported.
+          A file teammates can import, or to move to another machine. Your own sign-ins (GitHub, Microsoft, AWS, Windows, tracker tokens), git identity, run
+          history and caches are never exported.
         </CardDescription>
       </CardHeader>
       <CardContent className="flex flex-col gap-4">
@@ -205,7 +220,9 @@ function ExportCard() {
           <Checkbox className="mt-0.5" checked={withSecrets} onCheckedChange={(v) => setWithSecrets(v === true)} />
           <span className="flex flex-col">
             Include secrets, encrypted with a password
-            <span className="text-xs text-muted-foreground">API keys, tokens and passwords of the exported items (AES-256-GCM). Share the password separately from the file.</span>
+            <span className="text-xs text-muted-foreground">
+              API keys, tokens and passwords of the exported items (AES-256-GCM). Share the password separately from the file.
+            </span>
           </span>
         </label>
         {withSecrets && (
@@ -214,7 +231,13 @@ function ExportCard() {
               <Input type="password" aria-label="Export password" autoComplete="new-password" value={password} onChange={(e) => setPassword(e.target.value)} />
             </Field>
             <Field label="Confirm the password" hint={password ? passwordProblem : undefined}>
-              <Input type="password" aria-label="Confirm the export password" autoComplete="new-password" value={confirm} onChange={(e) => setConfirm(e.target.value)} />
+              <Input
+                type="password"
+                aria-label="Confirm the export password"
+                autoComplete="new-password"
+                value={confirm}
+                onChange={(e) => setConfirm(e.target.value)}
+              />
             </Field>
           </div>
         )}
@@ -249,9 +272,18 @@ function NeedInputs({ section, item, provided, onChange }: { section: string; it
         <label key={n.name} className="flex flex-col gap-1 text-xs">
           <span className="flex items-center gap-1.5">
             {n.label}
-            <span className={cn('text-muted-foreground', n.source === 'missing' && n.required && 'text-destructive')}>{n.source === 'missing' && !n.required ? 'optional' : sourceText[n.source]}</span>
+            <span className={cn('text-muted-foreground', n.source === 'missing' && n.required && 'text-destructive')}>
+              {n.source === 'missing' && !n.required ? 'optional' : sourceText[n.source]}
+            </span>
           </span>
-          <Input type="password" aria-label={`${n.label} of ${item.label}`} autoComplete="off" className="h-8" value={provided[id]?.[n.name] ?? ''} onChange={(e) => set(n.name, e.target.value)} />
+          <Input
+            type="password"
+            aria-label={`${n.label} of ${item.label}`}
+            autoComplete="off"
+            className="h-8"
+            value={provided[id]?.[n.name] ?? ''}
+            onChange={(e) => set(n.name, e.target.value)}
+          />
         </label>
       ))}
     </div>
@@ -359,8 +391,8 @@ function ImportCard() {
           <UploadIcon className="size-4 text-muted-foreground" /> Import
         </CardTitle>
         <CardDescription>
-          Every item is checked first: its settings, the secrets it needs, and that it works with your sign-ins (repositories readable, work tracking boards and GitHub teams visible, MCP
-          servers and brokers reachable). Only the items you select that pass are imported.
+          Every item is checked first: its settings, the secrets it needs, and that it works with your sign-ins (repositories readable, work tracking boards and
+          GitHub teams visible, MCP servers and brokers reachable). Only the items you select that pass are imported.
         </CardDescription>
       </CardHeader>
       <CardContent className="flex flex-col gap-4">
@@ -380,8 +412,18 @@ function ImportCard() {
           )}
         </div>
         {file?.bundle.secrets !== undefined && (
-          <Field label="File password" hint="The password chosen at export, to use the secrets in the file. Without it, type the secrets each item needs below.">
-            <Input type="password" aria-label="File password" autoComplete="off" className="max-w-sm" value={password} onChange={(e) => setPassword(e.target.value)} />
+          <Field
+            label="File password"
+            hint="The password chosen at export, to use the secrets in the file. Without it, type the secrets each item needs below."
+          >
+            <Input
+              type="password"
+              aria-label="File password"
+              autoComplete="off"
+              className="max-w-sm"
+              value={password}
+              onChange={(e) => setPassword(e.target.value)}
+            />
           </Field>
         )}
         {file && (
@@ -390,7 +432,9 @@ function ImportCard() {
               {busy === 'check' ? <Spinner /> : v ? <RefreshCwIcon /> : <ShieldCheckIcon />} {v ? 'Check again' : 'Check the file'}
             </Button>
             {busy === 'check' && <span className="text-xs text-muted-foreground">Checking sign-ins and connections; MCP servers can take up to a minute.</span>}
-            {stale && !busy && <span className="text-xs text-amber-600 dark:text-amber-400">You changed a password or secret: check again before importing.</span>}
+            {stale && !busy && (
+              <span className="text-xs text-amber-600 dark:text-amber-400">You changed a password or secret: check again before importing.</span>
+            )}
           </div>
         )}
         {error && (
@@ -414,7 +458,12 @@ function ImportCard() {
               return (
                 <section key={s.id} aria-label={s.label} className="rounded-lg border">
                   <header className="flex items-center gap-2.5 border-b bg-muted/30 px-3 py-2">
-                    <Checkbox aria-label={`Select all ${s.label}`} disabled={!ids.length} checked={all ? true : ids.some(selected) ? 'indeterminate' : false} onCheckedChange={(on) => toggle(ids, on === true)} />
+                    <Checkbox
+                      aria-label={`Select all ${s.label}`}
+                      disabled={!ids.length}
+                      checked={all ? true : ids.some(selected) ? 'indeterminate' : false}
+                      onCheckedChange={(on) => toggle(ids, on === true)}
+                    />
                     <span className="text-sm font-medium">{s.label}</span>
                     <span className="truncate text-xs text-muted-foreground">{s.description}</span>
                     <span className="flex-1" />
@@ -426,7 +475,13 @@ function ImportCard() {
                       return (
                         <li key={i.key} className="flex flex-col gap-2 px-3 py-2.5">
                           <div className="flex items-start gap-2.5">
-                            <Checkbox className="mt-0.5" aria-label={`Import ${i.label}`} disabled={i.status === 'error'} checked={selected(id)} onCheckedChange={(on) => toggle([id], on === true)} />
+                            <Checkbox
+                              className="mt-0.5"
+                              aria-label={`Import ${i.label}`}
+                              disabled={i.status === 'error'}
+                              checked={selected(id)}
+                              onCheckedChange={(on) => toggle([id], on === true)}
+                            />
                             <span className="flex min-w-0 flex-1 flex-col">
                               <span className="flex flex-wrap items-center gap-2 text-sm">
                                 <span className="font-medium">{i.label}</span>
@@ -439,7 +494,17 @@ function ImportCard() {
                           {i.notes.length > 0 && (
                             <ul className="ml-6.5 flex flex-col gap-1">
                               {i.notes.map((n, k) => (
-                                <li key={k} className={cn('flex items-start gap-1.5 text-xs whitespace-pre-wrap', n.level === 'error' ? 'text-destructive' : n.level === 'warning' ? 'text-amber-600 dark:text-amber-400' : 'text-muted-foreground')}>
+                                <li
+                                  key={k}
+                                  className={cn(
+                                    'flex items-start gap-1.5 text-xs whitespace-pre-wrap',
+                                    n.level === 'error'
+                                      ? 'text-destructive'
+                                      : n.level === 'warning'
+                                        ? 'text-amber-600 dark:text-amber-400'
+                                        : 'text-muted-foreground',
+                                  )}
+                                >
                                   <StatusIcon level={n.level} className="mt-px size-3.5" />
                                   {n.text}
                                 </li>
@@ -460,7 +525,9 @@ function ImportCard() {
               <Button disabled={!!busy || stale || !chosen.length} onClick={() => void importNow()}>
                 {busy === 'import' ? <Spinner /> : <UploadIcon />} Import {chosen.length} selected
               </Button>
-              <span className="text-xs text-muted-foreground">Items marked with an error cannot be selected; fix them (for example sign in, or type a secret) and check again.</span>
+              <span className="text-xs text-muted-foreground">
+                Items marked with an error cannot be selected; fix them (for example sign in, or type a secret) and check again.
+              </span>
             </div>
           </div>
         )}
@@ -470,7 +537,10 @@ function ImportCard() {
             <AlertDescription className="flex flex-col gap-1">
               <span>
                 Imported {result.applied.length} item{result.applied.length === 1 ? '' : 's'}
-                {result.applied.length ? `: ${[...new Set(result.applied.map((a) => a.section))].map((s) => `${result.labels.get(s) ?? s} (${result.applied.filter((a) => a.section === s).length})`).join(', ')}` : ''}.
+                {result.applied.length
+                  ? `: ${[...new Set(result.applied.map((a) => a.section))].map((s) => `${result.labels.get(s) ?? s} (${result.applied.filter((a) => a.section === s).length})`).join(', ')}`
+                  : ''}
+                .
               </span>
               {result.skipped.map((s) => (
                 <span key={`${s.section}/${s.key}`}>

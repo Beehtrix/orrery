@@ -25,7 +25,11 @@ export interface GithubRepo {
 }
 
 const MAX_SHOWN = 200;
-const norm = (u: string): string => u.toLowerCase().replace(/\.git$/, '').replace(/\/+$/, '');
+const norm = (u: string): string =>
+  u
+    .toLowerCase()
+    .replace(/\.git$/, '')
+    .replace(/\/+$/, '');
 
 /** Lists the repositories of the signed-in GitHub account so several can be added at once. */
 export function GithubRepoPicker({ existing, onAdd, onClose }: { existing: RepoConfig[]; onAdd: (repos: RepoConfig[]) => void; onClose: () => void }) {
@@ -52,7 +56,10 @@ export function GithubRepoPicker({ existing, onAdd, onClose }: { existing: RepoC
   const matches = useMemo(() => {
     const q = search.trim().toLowerCase();
     return (repos ?? []).filter(
-      (r) => (!owner || r.owner === owner) && (!hideArchived || !r.archived) && (!q || r.fullName.toLowerCase().includes(q) || (r.description ?? '').toLowerCase().includes(q)),
+      (r) =>
+        (!owner || r.owner === owner) &&
+        (!hideArchived || !r.archived) &&
+        (!q || r.fullName.toLowerCase().includes(q) || (r.description ?? '').toLowerCase().includes(q)),
     );
   }, [repos, search, owner, hideArchived]);
   const shown = matches.slice(0, MAX_SHOWN);
@@ -72,7 +79,8 @@ export function GithubRepoPicker({ existing, onAdd, onClose }: { existing: RepoC
     onAdd(
       picked.map((r) => {
         // Repository names must stay unique; prefix the owner when two owners share a name.
-        const name = names.has(r.name.toLowerCase()) || picked.some((o) => o !== r && o.name.toLowerCase() === r.name.toLowerCase()) ? `${r.owner}-${r.name}` : r.name;
+        const name =
+          names.has(r.name.toLowerCase()) || picked.some((o) => o !== r && o.name.toLowerCase() === r.name.toLowerCase()) ? `${r.owner}-${r.name}` : r.name;
         names.add(name.toLowerCase());
         return { name, url: r.url };
       }),
@@ -113,7 +121,11 @@ export function GithubRepoPicker({ existing, onAdd, onClose }: { existing: RepoC
             return (
               <label
                 key={r.fullName}
-                className={cn('flex cursor-pointer items-start gap-3 rounded-md px-2.5 py-2 hover:bg-accent', isOn && !isAdded && 'bg-accent/60', isAdded && 'cursor-default opacity-60')}
+                className={cn(
+                  'flex cursor-pointer items-start gap-3 rounded-md px-2.5 py-2 hover:bg-accent',
+                  isOn && !isAdded && 'bg-accent/60',
+                  isAdded && 'cursor-default opacity-60',
+                )}
               >
                 <Checkbox className="mt-0.5" checked={isOn} disabled={isAdded} onCheckedChange={() => toggle(r.fullName)} />
                 <div className="flex min-w-0 flex-1 flex-col gap-0.5">
@@ -149,7 +161,9 @@ export function GithubRepoPicker({ existing, onAdd, onClose }: { existing: RepoC
       <div className="flex flex-wrap items-center gap-2">
         <span className="text-xs text-muted-foreground">
           <FolderGitIcon className="mr-1 inline size-3.5" />
-          {repos ? `${matches.length} of ${repos.length} repositories${matches.length > MAX_SHOWN ? ` (first ${MAX_SHOWN} shown, refine the search)` : ''}` : ''}
+          {repos
+            ? `${matches.length} of ${repos.length} repositories${matches.length > MAX_SHOWN ? ` (first ${MAX_SHOWN} shown, refine the search)` : ''}`
+            : ''}
         </span>
         <div className="ml-auto flex gap-2">
           <Button variant="ghost" onClick={onClose}>

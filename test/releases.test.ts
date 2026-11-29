@@ -67,14 +67,24 @@ describe('evaluateRelease', () => {
   });
 
   it('does not blink for the environment where the tag is not released', () => {
-    const s = evaluateRelease({ prs: [pr('o/Acme.Billing.Api', 'v1.228.167')], components, states, deployTasks: [{ id: 12, title: 'Deploy to prd', state: 'New' }] });
+    const s = evaluateRelease({
+      prs: [pr('o/Acme.Billing.Api', 'v1.228.167')],
+      components,
+      states,
+      deployTasks: [{ id: 12, title: 'Deploy to prd', state: 'New' }],
+    });
     expect(s.prd).toBe(false);
     expect(s.blink).toBeUndefined();
   });
 
   it('keeps the newest tag per repository and counts PRs without a tag', () => {
     const s = evaluateRelease({
-      prs: [pr('o/Acme.Billing.Api', 'v1.228.150'), pr('o/Acme.Billing.Api', 'v1.228.167'), pr('o/Acme.Billing.Api'), pr('o/Acme.Billing.Api', 'v9.0.0', false)],
+      prs: [
+        pr('o/Acme.Billing.Api', 'v1.228.150'),
+        pr('o/Acme.Billing.Api', 'v1.228.167'),
+        pr('o/Acme.Billing.Api'),
+        pr('o/Acme.Billing.Api', 'v9.0.0', false),
+      ],
       components,
       states,
       deployTasks: [],

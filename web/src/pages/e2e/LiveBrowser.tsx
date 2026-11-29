@@ -7,7 +7,22 @@ import { post } from '../../api';
 
 const FRAME_MS = 350;
 const HIDDEN_FRAME_MS = 2000;
-const SPECIAL_KEYS = new Set(['Enter', 'Backspace', 'Tab', 'Escape', 'Delete', 'ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown', 'Home', 'End', 'PageUp', 'PageDown', 'Space']);
+const SPECIAL_KEYS = new Set([
+  'Enter',
+  'Backspace',
+  'Tab',
+  'Escape',
+  'Delete',
+  'ArrowLeft',
+  'ArrowRight',
+  'ArrowUp',
+  'ArrowDown',
+  'Home',
+  'End',
+  'PageUp',
+  'PageDown',
+  'Space',
+]);
 
 type LiveInput =
   | { type: 'click'; x: number; y: number }
@@ -191,7 +206,11 @@ export function LiveBrowser({
             wheel.current.dy = 0;
           }, 80);
         }}
-        className={cn('relative mx-auto w-full overflow-hidden rounded-md border bg-muted/30 outline-none', interactive && (picking ? 'cursor-crosshair ring-2 ring-amber-500/60' : 'cursor-pointer'), focused && !picking && 'ring-[3px] ring-primary/40')}
+        className={cn(
+          'relative mx-auto w-full overflow-hidden rounded-md border bg-muted/30 outline-none',
+          interactive && (picking ? 'cursor-crosshair ring-2 ring-amber-500/60' : 'cursor-pointer'),
+          focused && !picking && 'ring-[3px] ring-primary/40',
+        )}
         // Fits the screen height, so the buttons under it stay visible.
         style={{ maxWidth: `calc(62vh * ${page.width / page.height})` }}
       >

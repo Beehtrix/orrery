@@ -72,7 +72,10 @@ const NODE_TOOLS = new Set(['npx', 'npm', 'node', 'uvx', 'uv', 'python', 'python
 
 /** Windows-only executable paths become their portable name (npx, node, uvx, ...) when possible. */
 function portableCommand(command: string): { command: string; portable: boolean } {
-  const base = path.win32.basename(command).toLowerCase().replace(/\.(cmd|exe|bat|ps1)$/, '');
+  const base = path.win32
+    .basename(command)
+    .toLowerCase()
+    .replace(/\.(cmd|exe|bat|ps1)$/, '');
   if (NODE_TOOLS.has(base)) {
     return { command: base === 'python' ? 'python3' : base, portable: true };
   }
@@ -81,7 +84,11 @@ function portableCommand(command: string): { command: string; portable: boolean 
 }
 
 function str(rec: Record<string, unknown> | undefined): Record<string, string> {
-  return Object.fromEntries(Object.entries(rec ?? {}).filter(([, v]) => v !== null && v !== undefined).map(([k, v]) => [k, String(v)]));
+  return Object.fromEntries(
+    Object.entries(rec ?? {})
+      .filter(([, v]) => v !== null && v !== undefined)
+      .map(([k, v]) => [k, String(v)]),
+  );
 }
 
 /** ${input:x} can only be answered interactively in VS Code: blank it and ask the user to fill it in. */
@@ -175,7 +182,10 @@ function convert(rawName: string, raw: RawServer, warnings: string[]): McpServer
   }
   if (/@playwright\/mcp/.test(joined)) {
     // The image ships @playwright/mcp with a matching Chromium; npx would fetch another version.
-    const extra = args.filter((a, i) => a !== '-y' && !a.startsWith('@playwright/mcp') && !['--headless', '--isolated', '--no-sandbox', '--browser'].includes(a) && args[i - 1] !== '--browser');
+    const extra = args.filter(
+      (a, i) =>
+        a !== '-y' && !a.startsWith('@playwright/mcp') && !['--headless', '--isolated', '--no-sandbox', '--browser'].includes(a) && args[i - 1] !== '--browser',
+    );
     return {
       ...base(name, envTag),
       title: rawName,

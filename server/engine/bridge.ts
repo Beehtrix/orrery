@@ -33,8 +33,7 @@ export const BRIDGE_TOOLS = {
   submit_review: 'Reviewer only: submit the structured result of the code review. Call exactly once at the end.',
   report_status:
     'Report the final result: a short summary, the pull request URL once created, the Confluence page URL of a test, the test outcome (passed, failed, partial or blocked) and, for a test, one finding per failed case.',
-  report_progress:
-    'Tell the human what you are doing right now in one short sentence and how far you are (done of total). It does not end your turn.',
+  report_progress: 'Tell the human what you are doing right now in one short sentence and how far you are (done of total). It does not end your turn.',
 };
 
 function createServer(runId: string, h: BridgeHandlers): McpServer {
@@ -111,7 +110,10 @@ function createServer(runId: string, h: BridgeHandlers): McpServer {
     },
     (input) => {
       try {
-        const server = upstream.names().map((n) => upstream.config(n)).find((c) => c?.enabled && (c.catalogId === 'datadog' || /datadoghq/i.test(c.url ?? '')));
+        const server = upstream
+          .names()
+          .map((n) => upstream.config(n))
+          .find((c) => c?.enabled && (c.catalogId === 'datadog' || /datadoghq/i.test(c.url ?? '')));
         return text(evidenceLogsUrl(datadogAppUrl(server?.url), input));
       } catch (e) {
         return { ...text(errorMessage(e)), isError: true };
@@ -121,7 +123,8 @@ function createServer(runId: string, h: BridgeHandlers): McpServer {
   server.registerTool(
     'portal_mfa_code',
     {
-      description: 'Testers only: the current 6-digit authenticator code of a vendor portal account listed in your prompt, for its MFA prompt. Valid about 30 seconds.',
+      description:
+        'Testers only: the current 6-digit authenticator code of a vendor portal account listed in your prompt, for its MFA prompt. Valid about 30 seconds.',
       inputSchema: { portal: z.string() },
     },
     ({ portal }) => {

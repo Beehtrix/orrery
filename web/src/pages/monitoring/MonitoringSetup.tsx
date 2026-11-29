@@ -28,7 +28,7 @@ import { get, post, put, timeAgo, useLoad } from '../../api';
 import { GithubOrgSelect, type GithubRepoOption, GithubRepoSelect } from '../../components/GithubSelect';
 import { browserTimeZone, TimeZoneInput } from '../../components/TimeZoneInput';
 import type { McpStatus } from '../../types';
-import { Catalog, EnvBadge, ErrorAlert, InstructionsView, MonitoringConfig, Overview, Schedule, WEEKDAYS } from "./shared";
+import { Catalog, EnvBadge, ErrorAlert, InstructionsView, MonitoringConfig, Overview, Schedule, WEEKDAYS } from './shared';
 
 export function InstructionsEditor({ onClose }: { onClose: () => void }) {
   const view = useLoad<InstructionsView>('/api/monitoring/instructions');
@@ -78,7 +78,12 @@ export function InstructionsEditor({ onClose }: { onClose: () => void }) {
             <Button variant="outline" onClick={() => void showPreview()}>
               <ScrollTextIcon /> Preview
             </Button>
-            <Button variant="outline" disabled={builtin} onClick={() => (setText(view.data!.builtin), setPreview(undefined))} title="Replace the text with the built-in instructions (save to apply)">
+            <Button
+              variant="outline"
+              disabled={builtin}
+              onClick={() => (setText(view.data!.builtin), setPreview(undefined))}
+              title="Replace the text with the built-in instructions (save to apply)"
+            >
               <RotateCcwIcon /> Reset to built-in
             </Button>
             <Button variant="ghost" onClick={onClose}>
@@ -103,15 +108,20 @@ export function InstructionsEditor({ onClose }: { onClose: () => void }) {
             </CardAction>
           </CardHeader>
           <CardContent>
-            <Textarea className="min-h-[65vh] bg-code font-mono text-xs" value={text} onChange={(e) => (setText(e.target.value), setMessage(undefined))} spellCheck={false} />
+            <Textarea
+              className="min-h-[65vh] bg-code font-mono text-xs"
+              value={text}
+              onChange={(e) => (setText(e.target.value), setMessage(undefined))}
+              spellCheck={false}
+            />
           </CardContent>
         </Card>
         <Card>
           <CardHeader>
             <CardTitle className="text-sm">Variables</CardTitle>
             <CardDescription>
-              <code>{'{{name}}'}</code> inserts a value. <code>{'{{#if name}}...{{else}}...{{/if}}'}</code> keeps a block when the value is set; a line holding only a block tag is removed. The
-              instructions must mention <code>submit_report</code>.
+              <code>{'{{name}}'}</code> inserts a value. <code>{'{{#if name}}...{{else}}...{{/if}}'}</code> keeps a block when the value is set; a line holding
+              only a block tag is removed. The instructions must mention <code>submit_report</code>.
             </CardDescription>
           </CardHeader>
           <CardContent className="flex flex-col gap-2 text-xs">
@@ -195,7 +205,8 @@ export function Setup({
     return (catalog?.envs ?? []).filter((e) => !q || e.env.toLowerCase().includes(q));
   }, [catalog, envSearch]);
   const pairs = (catalog?.services ?? []).filter((s) => services.includes(s.name)).reduce((n, s) => n + s.envs.filter((e) => envs.includes(e.env)).length, 0);
-  const toggle = (list: string[], set: (l: string[]) => void, value: string): void => set(list.includes(value) ? list.filter((v) => v !== value) : [...list, value]);
+  const toggle = (list: string[], set: (l: string[]) => void, value: string): void =>
+    set(list.includes(value) ? list.filter((v) => v !== value) : [...list, value]);
 
   const save = async (): Promise<void> => {
     try {
@@ -340,7 +351,9 @@ export function Setup({
               <Switch id="monitoring-dependabot" checked={checkDependabot} onCheckedChange={setCheckDependabot} />
               <div className="flex flex-col gap-1">
                 <Label htmlFor="monitoring-dependabot">Dependabot pull requests</Label>
-                <span className="text-xs text-muted-foreground">Lists open PRs with their checks, conflicts and reviews, and flags the ones ready to merge.</span>
+                <span className="text-xs text-muted-foreground">
+                  Lists open PRs with their checks, conflicts and reviews, and flags the ones ready to merge.
+                </span>
                 {!hasGithub && mcp.data && <span className="text-xs text-amber-600 dark:text-amber-300">Needs the GitHub MCP server.</span>}
               </div>
             </div>
@@ -348,7 +361,9 @@ export function Setup({
               <Switch id="monitoring-snyk" checked={checkSnyk} onCheckedChange={setCheckSnyk} />
               <div className="flex flex-col gap-1">
                 <Label htmlFor="monitoring-snyk">Snyk vulnerability reports</Label>
-                <span className="text-xs text-muted-foreground">Open issues per Snyk project with severity, fix version and the Dependabot PR that fixes it.</span>
+                <span className="text-xs text-muted-foreground">
+                  Open issues per Snyk project with severity, fix version and the Dependabot PR that fixes it.
+                </span>
                 {!hasSnyk && mcp.data && (
                   <span className="text-xs text-amber-600 dark:text-amber-300">
                     Add the <b>Snyk reports</b> server on the{' '}
@@ -363,12 +378,19 @@ export function Setup({
           </div>
           {checkSnyk && (
             <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
-              <Field label="Snyk project targets" hint="Comma-separated, like the Project target filter of the Snyk Issues detail report. Empty = the targets named after each service repository.">
+              <Field
+                label="Snyk project targets"
+                hint="Comma-separated, like the Project target filter of the Snyk Issues detail report. Empty = the targets named after each service repository."
+              >
                 <Input value={snykTargets} placeholder="Acme_Billing_Api, Acme_Billing_Api_Code" onChange={(e) => setSnykTargets(e.target.value)} />
               </Field>
               <Field label="Snyk report link" hint="Linked from the monitoring report so you can open the full Snyk report.">
                 <div className="flex items-center gap-2">
-                  <Input value={snykReportUrl} placeholder="https://app.snyk.io/org/.../analytics/reports/issues-detail?..." onChange={(e) => setSnykReportUrl(e.target.value)} />
+                  <Input
+                    value={snykReportUrl}
+                    placeholder="https://app.snyk.io/org/.../analytics/reports/issues-detail?..."
+                    onChange={(e) => setSnykReportUrl(e.target.value)}
+                  />
                   {/^https:\/\//i.test(snykReportUrl.trim()) && (
                     <Button variant="outline" size="sm" asChild>
                       <a href={snykReportUrl.trim()} target="_blank" rel="noreferrer" className="no-underline hover:no-underline">
@@ -422,7 +444,13 @@ export function Setup({
               <NativeSelect
                 value={schedule.type}
                 onChange={(e) =>
-                  setSchedule(e.target.value === 'daily' ? { type: 'daily', time: '06:30', weekdays: [1, 2, 3, 4, 5] } : e.target.value === 'interval' ? { type: 'interval', hours: 6 } : { type: 'manual' })
+                  setSchedule(
+                    e.target.value === 'daily'
+                      ? { type: 'daily', time: '06:30', weekdays: [1, 2, 3, 4, 5] }
+                      : e.target.value === 'interval'
+                        ? { type: 'interval', hours: 6 }
+                        : { type: 'manual' },
+                  )
                 }
               >
                 <option value="daily">Daily</option>
@@ -453,7 +481,12 @@ export function Setup({
                     size="sm"
                     variant={schedule.weekdays.includes(i) ? 'default' : 'outline'}
                     aria-pressed={schedule.weekdays.includes(i)}
-                    onClick={() => setSchedule({ ...schedule, weekdays: schedule.weekdays.includes(i) ? schedule.weekdays.filter((w) => w !== i) : [...schedule.weekdays, i].sort() })}
+                    onClick={() =>
+                      setSchedule({
+                        ...schedule,
+                        weekdays: schedule.weekdays.includes(i) ? schedule.weekdays.filter((w) => w !== i) : [...schedule.weekdays, i].sort(),
+                      })
+                    }
                   >
                     {d}
                   </Button>
