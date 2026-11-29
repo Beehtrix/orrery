@@ -2,8 +2,9 @@ import { all, one, run as dbRun } from '../db.js';
 import { bus, type NotificationKind, notify } from '../events.js';
 import { upstream } from '../mcp/upstream.js';
 import { monitoring, parseTsv } from '../monitoring/service.js';
+import { adoptWebhook, announce, announcementChannels } from '../chat.js';
 import { secrets, settings, type TrackerArea } from '../settings.js';
-import { errorMessage, execText, newId } from '../util.js';
+import { errorMessage, newId } from '../util.js';
 import {
   BRANCHES,
   DEFAULT_DEPLOY_CONFIG,
@@ -163,25 +164,6 @@ const toDeployment = (r: Row): Deployment => ({ ...(JSON.parse(r.data) as Deploy
 
 const clean = (value: unknown, fallback: string, max: number): string => (typeof value === 'string' ? value.trim().slice(0, max) || fallback : fallback);
 
-const FLOW_RESOURCE = 'https://service.flow.microsoft.com/';
-let flowToken: { value: string; until: number } | undefined;
-
-/** Workflow URLs without a `sig` ("Any user in my tenant") need an Entra token for the flow service; your Microsoft sign-in provides it. */
-async function flowAuthHeader(url: string): Promise<string | undefined> {
-  if (/[?&]sig=/.test(url)) {
-    return undefined;
-  }
-  if (!flowToken || flowToken.until < Date.now()) {
-    const r = await execText('az', ['account', 'get-access-token', '--resource', FLOW_RESOURCE, '--query', '[accessToken,expiresOn]', '-o', 'tsv'], { timeoutMs: 30_000 });
-    const [token, expires] = r.stdout.trim().split(/\r?\n/);
-    if (r.code !== 0 || !token) {
-      throw new Error(`The Teams workflow needs your Microsoft sign-in (Settings > Accounts). ${r.stderr.trim().slice(0, 200)}`);
-    }
-    flowToken = { value: token, until: (Date.parse(expires ?? '') || Date.now() + 30 * 60_000) - 5 * 60_000 };
-  }
-  return `Bearer ${flowToken.value}`;
-}
-
 export function approvalWarning(d: Pick<Deployment, 'pr' | 'approved'>): string | undefined {
   if (!d.pr) {
     return 'The pull request was not found yet.';
@@ -198,8 +180,6 @@ export function approvalWarning(d: Pick<Deployment, 'pr' | 'approved'>): string 
   return pending.length ? `Waiting for the approval of: ${pending.join(', ')}.` : 'The pull request has no reviewers yet.';
 }
 
-/** No default announcement channel: paste a Teams workflow webhook in Settings to announce releases. */
-export const DEFAULT_TEAMS_WEBHOOK = '';
 const ANNOUNCE_DELAY_MS = 10_000;
 /** The changelog job adds the contributors shortly after the PR is created; announce without them after this. */
 const CONTRIBUTORS_WAIT_MS = 5 * 60_000;
@@ -231,7 +211,7 @@ export function announcementPeople(pr: PrInfo | undefined): Person[] {
 }
 
 /** Title (app - env - version) and editable text of the announcement; `@Name` tags the person. Production also tags the sign-off members. */
-export function teamsMessage(
+export function releaseMessage(
   d: Pick<Deployment, 'env' | 'component' | 'releaseTag' | 'previousTag' | 'workItemId' | 'workItemTitle' | 'pr' | 'signOff'>,
   people = announcementPeople(d.pr),
 ): {
@@ -250,31 +230,6 @@ export function teamsMessage(
   ].filter(Boolean);
   const tagged = [...people, ...signOff.filter((s) => !people.some((p) => p.name.toLowerCase() === s.name.toLowerCase()))];
   return { title: `${d.component} - ${ENV_LABEL[d.env]} - ${d.releaseTag}`, text: lines.join('\n'), people: tagged };
-}
-
-/** Adaptive card for a Teams workflow: `@Name` of a known person becomes a mention, URLs become links. */
-export function teamsCard(title: string, text: string, people: Person[], prUrl?: string): unknown {
-  const tagged = people.filter((p): p is Required<Person> => !!p.email && text.includes(`@${p.name}`));
-  let body = text.replace(/(?<!\]\()\bhttps?:\/\/[^\s)]+/g, (url) => `[${url}](${url})`);
-  for (const p of tagged) {
-    body = body.split(`@${p.name}`).join(`<at>${p.name}</at>`);
-  }
-  const card = {
-    $schema: 'http://adaptivecards.io/schemas/adaptive-card.json',
-    type: 'AdaptiveCard',
-    version: '1.4',
-    body: [
-      { type: 'TextBlock', weight: 'Bolder', size: 'Medium', wrap: true, text: title },
-      ...body
-        .split(/\r?\n/)
-        .filter((l) => l.trim())
-        .map((l) => ({ type: 'TextBlock', wrap: true, spacing: 'Small', text: l })),
-    ],
-    actions: prUrl ? [{ type: 'Action.OpenUrl', title: 'Open pull request', url: prUrl }] : [],
-    msteams: { width: 'Full', entities: tagged.map((p) => ({ type: 'mention', text: `<at>${p.name}</at>`, mentioned: { id: p.email, name: p.name } })) },
-  };
-  // Workflows that post the whole body need the card at the top; the Teams webhook template reads attachments.
-  return { ...card, attachments: [{ contentType: 'application/vnd.microsoft.card.adaptive', content: card }] };
 }
 
 /** Old pods that stopped logging this long ago count as gone. */
@@ -360,9 +315,12 @@ export function releaseDecision(env: DeployEnv, taskTag: string | undefined, sta
 }
 
 export function normalizeDeployConfig(rest: Partial<DeployConfig>, current: DeployConfig): DeployConfig {
+  // Saved before announcements went to team chat: the switch was called teamsAnnounce.
+  const { teamsAnnounce, ...known } = rest as Partial<DeployConfig> & { teamsAnnounce?: boolean };
   const next: DeployConfig = {
     ...current,
-    ...rest,
+    ...known,
+    announce: known.announce ?? teamsAnnounce ?? current.announce,
     datadogEnv: { ...current.datadogEnv, ...rest.datadogEnv },
     argocdUrl: { ...current.argocdUrl, ...rest.argocdUrl },
   };
@@ -377,22 +335,17 @@ export function normalizeDeployConfig(rest: Partial<DeployConfig>, current: Depl
   return next;
 }
 
-export function checkTeamsWebhook(url: string): void {
-  if (url && !/^https:\/\/[^/]+\.(logic\.azure\.com|powerplatform\.com|office\.com|webhook\.office\.com)(:\d+)?\//i.test(url)) {
-    throw new Error('The Teams webhook must be a Power Automate / Teams Workflows https URL.');
-  }
-}
-
 export class DeployService {
   private timer?: ReturnType<typeof setInterval>;
   private polling = false;
   private readonly supersededAt = new Map<string, number>();
 
   config(): DeployConfig {
-    const saved = settings.get<Partial<DeployConfig>>('deploy.config', {});
+    const saved = settings.get<Partial<DeployConfig> & { teamsAnnounce?: boolean }>('deploy.config', {});
     return {
       ...DEFAULT_DEPLOY_CONFIG,
       ...saved,
+      announce: saved.announce ?? saved.teamsAnnounce ?? DEFAULT_DEPLOY_CONFIG.announce,
       datadogEnv: { ...DEFAULT_DEPLOY_CONFIG.datadogEnv, ...saved.datadogEnv },
       argocdUrl: {
         stg: saved.argocdUrl?.stg || DEFAULT_DEPLOY_CONFIG.argocdUrl.stg,
@@ -401,30 +354,21 @@ export class DeployService {
     };
   }
 
-  configView(): DeployConfig & { argocdToken: { stg: boolean; prd: boolean }; teamsWebhook: boolean; teamsWebhookDefault: string } {
+  configView(): DeployConfig & { argocdToken: { stg: boolean; prd: boolean }; announceChannels: string[] } {
     return {
       ...this.config(),
       argocdToken: { stg: secrets.has('deploy.argocdToken.stg'), prd: secrets.has('deploy.argocdToken.prd') },
-      teamsWebhook: secrets.has('deploy.teamsWebhook'),
-      teamsWebhookDefault: DEFAULT_TEAMS_WEBHOOK,
+      announceChannels: announcementChannels().map((c) => c.name),
     };
   }
 
-  private webhook(): string {
-    return secrets.get('deploy.teamsWebhook') || DEFAULT_TEAMS_WEBHOOK;
-  }
-
-  saveConfig(body: Partial<DeployConfig> & { argocdToken?: { stg?: string; prd?: string }; teamsWebhook?: string }): ReturnType<DeployService['configView']> {
-    const { argocdToken, teamsWebhook, ...rest } = body;
+  saveConfig(body: Partial<DeployConfig> & { argocdToken?: { stg?: string; prd?: string } }): ReturnType<DeployService['configView']> {
+    const { argocdToken, ...rest } = body;
     const next = normalizeDeployConfig(rest, this.config());
     for (const env of ['stg', 'prd'] as const) {
       if (argocdToken?.[env] !== undefined) {
         secrets.set(`deploy.argocdToken.${env}`, argocdToken[env]);
       }
-    }
-    if (teamsWebhook !== undefined) {
-      checkTeamsWebhook(teamsWebhook);
-      secrets.set('deploy.teamsWebhook', teamsWebhook);
     }
     settings.set('deploy.config', next);
     return this.configView();
@@ -733,7 +677,7 @@ export class DeployService {
       events: [],
     };
     const what = p.source === 'run' ? `release pipeline run ${p.runId}` : `release pull request ${p.pr?.id}`;
-    this.log(d, `Watching ${what}: ${p.component} ${p.releaseTag} to ${envName(p.env)}, started outside Orrery. The Teams announcement is not sent automatically.`);
+    this.log(d, `Watching ${what}: ${p.component} ${p.releaseTag} to ${envName(p.env)}, started outside Orrery. The release announcement is not sent automatically.`);
     this.save(d);
     await this.advance(d);
     return { deployment: this.get(d.id) ?? d, existing: false };
@@ -797,7 +741,7 @@ export class DeployService {
     if (d.announcement) {
       return d.announcement;
     }
-    return { status: 'held', ...teamsMessage(d, await this.resolvePeople(d)) };
+    return { status: 'held', ...releaseMessage(d, await this.resolvePeople(d)) };
   }
 
   private async resolvePeople(d: Deployment): Promise<Person[]> {
@@ -821,8 +765,8 @@ export class DeployService {
     if (d.announcement?.status === 'sent') {
       throw new Error('The announcement was already sent.');
     }
-    d.announcement = { ...(d.announcement ?? { ...teamsMessage(d) }), status: 'skipped', sendAt: undefined };
-    this.log(d, 'Teams announcement not sent.');
+    d.announcement = { ...(d.announcement ?? { ...releaseMessage(d) }), status: 'skipped', sendAt: undefined };
+    this.log(d, 'Release announcement not sent.');
     return this.save(d);
   }
 
@@ -832,34 +776,24 @@ export class DeployService {
     const title = clean(edit.title, a.title, 200);
     const text = clean(edit.text, a.text, 4000);
     try {
-      const url = this.webhook();
-      if (!url) {
-        throw new Error('No Teams webhook: paste one in Settings > Deployments.');
-      }
-      const auth = await flowAuthHeader(url);
-      const res = await fetch(url, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json', ...(auth ? { Authorization: auth } : {}) },
-        body: JSON.stringify(teamsCard(title, text, a.people, d.pr?.url)),
-        signal: AbortSignal.timeout(30_000),
-      });
-      if (!res.ok) {
-        throw new Error(`Teams ${res.status}: ${(await res.text()).slice(0, 300)}`);
-      }
+      const { posted, failed } = await announce({ title, body: text, url: d.pr?.url, linkTitle: 'Open pull request', people: a.people });
       d.announcement = { ...a, title, text, status: 'sent', sendAt: undefined, sentAt: Date.now(), error: undefined };
-      this.log(d, 'Posted the announcement to Teams.');
+      this.log(d, `Posted the announcement to ${posted.join(', ')}.`);
+      for (const f of failed) {
+        this.log(d, `Could not post to ${f.channel}: ${f.error}`, 'warn');
+      }
     } catch (e) {
       d.announcement = { ...a, title, text, status: 'failed', sendAt: undefined, error: errorMessage(e) };
-      this.log(d, `Could not post to Teams: ${errorMessage(e)}`, 'error');
+      this.log(d, `Could not post the announcement: ${errorMessage(e)}`, 'error');
     }
     return this.save(d);
   }
 
   /** Drafts the announcement once the PR lists its contributors, and sends it after a short countdown. */
   private async prepareAnnouncement(d: Deployment): Promise<void> {
-    d.announcement = { status: 'pending', ...teamsMessage(d, await this.resolvePeople(d)), sendAt: Date.now() + ANNOUNCE_DELAY_MS };
-    this.log(d, 'Teams announcement ready; it is sent in 10 seconds unless you edit or cancel it.');
-    this.notify(d, 'deployment', '- release PR is open', 'The Teams announcement goes out in 10 seconds.');
+    d.announcement = { status: 'pending', ...releaseMessage(d, await this.resolvePeople(d)), sendAt: Date.now() + ANNOUNCE_DELAY_MS };
+    this.log(d, 'Release announcement ready; it is sent in 10 seconds unless you edit or cancel it.');
+    this.notify(d, 'deployment', '- release PR is open', 'The release announcement goes out in 10 seconds.');
     setTimeout(() => void this.sendDue(d.id), ANNOUNCE_DELAY_MS + 200).unref();
   }
 
@@ -916,8 +850,8 @@ export class DeployService {
             d.prFoundAt &&
             !d.watched &&
             !d.announcement &&
-            this.config().teamsAnnounce &&
-            !!this.webhook() &&
+            this.config().announce &&
+            announcementChannels().length > 0 &&
             (pr.contributors.length > 0 || Date.now() - d.prFoundAt > CONTRIBUTORS_WAIT_MS)
           ) {
             await this.prepareAnnouncement(d);
@@ -1083,7 +1017,20 @@ export class DeployService {
     setTimeout(() => void this.poll(), delayMs).unref();
   }
 
+  /**
+   * The Teams webhook of Settings > Deployments is a team chat channel now (with the other apps it can post to), so a stored
+   * URL moves there once, picking release announcements.
+   */
+  private moveWebhookToTeamChat(): void {
+    const url = secrets.get('deploy.teamsWebhook');
+    if (url) {
+      adoptWebhook('Release announcements (moved from Deployments)', url, 'release');
+      secrets.set('deploy.teamsWebhook', undefined);
+    }
+  }
+
   init(): void {
+    this.moveWebhookToTeamChat();
     this.timer = setInterval(() => void this.poll(), POLL_MS);
     this.timer.unref();
   }

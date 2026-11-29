@@ -526,24 +526,20 @@ const deployConfig: DeployConfigView = {
   datadogEnv: { stg: 'stg', prd: 'prd' },
   argocdUrl: { stg: 'https://argocd.stg.contoso.example', prd: 'https://argocd.prd.contoso.example' },
   argocdToken: { stg: true, prd: true },
-  teamsAnnounce: true,
-  teamsWebhook: false,
-  teamsWebhookDefault: 'https://contoso.webhook.office.example/workflows/kube-deploy-coordination',
+  announce: true,
+  announceChannels: ['#northwind-dev'],
 };
 
 route('GET', '/api/deploy/config', () => deployConfig);
 route('PUT', '/api/deploy/config', (req) => {
-  const b = req.body as Omit<Partial<DeployConfigView>, 'argocdToken' | 'teamsWebhook'> & { argocdToken?: { stg?: string; prd?: string }; teamsWebhook?: string };
-  const { argocdToken, teamsWebhook, teamsWebhookDefault: _d, ...rest } = b;
+  const b = req.body as Omit<Partial<DeployConfigView>, 'argocdToken'> & { argocdToken?: { stg?: string; prd?: string } };
+  const { argocdToken, announceChannels: _c, ...rest } = b;
   Object.assign(deployConfig, rest);
   if (argocdToken?.stg !== undefined) {
     deployConfig.argocdToken.stg = !!argocdToken.stg;
   }
   if (argocdToken?.prd !== undefined) {
     deployConfig.argocdToken.prd = !!argocdToken.prd;
-  }
-  if (teamsWebhook !== undefined) {
-    deployConfig.teamsWebhook = !!teamsWebhook;
   }
   return deployConfig;
 });
@@ -1033,7 +1029,7 @@ interface DemoChannel {
   events: string[];
   enabled: boolean;
 }
-let chatChannels: DemoChannel[] = [{ id: 'demo-slack', name: '#northwind-dev', kind: 'slack', events: ['prReady', 'deployment', 'flow', 'automation'], enabled: true }];
+let chatChannels: DemoChannel[] = [{ id: 'demo-slack', name: '#northwind-dev', kind: 'slack', events: ['prReady', 'deployment', 'flow', 'automation', 'release'], enabled: true }];
 const chatUrls = new Set(['demo-slack']);
 const chatOk = new Map<string, number>([['demo-slack', ago(2 * HOUR)]]);
 const chatView = () => ({
