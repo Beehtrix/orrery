@@ -6,7 +6,7 @@ import { registerApi } from './api.js';
 import { scheduler } from './automations.js';
 import { startChatNotifications } from './chat.js';
 import { config, paths } from './config.js';
-import { openDb } from './db.js';
+import { openDb, pruneOldRows } from './db.js';
 import { registerBridge } from './engine/bridge.js';
 import { configureGit } from './git.js';
 import { seedAssets } from './library.js';
@@ -22,7 +22,7 @@ import { rabbitmq } from './rabbitmq/service.js';
 import { reviews } from './reviews/service.js';
 import { upstream } from './mcp/upstream.js';
 import { updates } from './update/service.js';
-import { autoImport } from './routes.js';
+import { autoImport } from './routes/mcp.js';
 import { runs } from './runs/manager.js';
 import { installLiveTool } from './runs/live.js';
 import { settings } from './settings.js';
@@ -104,6 +104,7 @@ async function main(): Promise<void> {
       void refreshKerberosTicket();
     }
   }, 8 * 3600_000).unref();
+  setInterval(() => pruneOldRows(), 24 * 3600_000).unref();
 
   await app.listen({ port: config.port, host: config.host });
   console.log(`Orrery ${config.version} listening on ${config.publicUrl} (data: ${paths.data})`);

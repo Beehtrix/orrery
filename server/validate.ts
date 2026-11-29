@@ -1,3 +1,4 @@
+import { badRequest } from './http.js';
 import type { McpServerConfig } from './mcp/types.js';
 import { ACP_AGENTS } from './engine/agents.js';
 import { API_PRESETS } from './engine/openai.js';
@@ -5,11 +6,6 @@ import { agentEnabled, apiEnabled } from './engine/registry.js';
 import type { AcpAgentId, ApiConnection, EngineSettings, RepoConfig, TrackerArea } from './settings.js';
 import { TRACKER_PROFILES } from './trackers/profiles.js';
 import { TRACKER_KINDS } from './trackers/types.js';
-
-/** An error the routes answer with 400. */
-export function badRequest(message: string): Error & { statusCode: number } {
-  return Object.assign(new Error(message), { statusCode: 400 });
-}
 
 export function str(value: unknown, name: string, max = 10_000): string {
   if (typeof value !== 'string' || !value.trim()) {

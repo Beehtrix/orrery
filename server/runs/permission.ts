@@ -20,8 +20,7 @@ export interface PolicyContext {
 }
 
 const DANGEROUS =
-  /\brm\s+-[a-z]*r[a-z]*f|\brm\s+-[a-z]*f[a-z]*r|Remove-Item\b.*-Recurse|\bgit\s+reset\s+--hard|\bgit\s+clean\b|\bgit\s+branch\s+-D\b|\bgit\s+worktree\s+remove|\bnpm\s+publish|\bdel\s+\/[sq]|\brmdir\s+\/s|\bmkfs\b|\bdd\s+if=|\bshutdown\b|\breboot\b|\bkubectl\s+(delete|apply|scale)|\baz\s+\S+\s+(delete|create|update|set)\b/i;
-const FORCE_PUSH = /--force|--force-with-lease|\s-f(\s|$)|--delete|\s:[^\s]+/i;
+  /\brm\b(?=[^|;&\n]*(?:\s-[a-z]*r|\s--recursive))(?=[^|;&\n]*(?:\s-[a-z]*f|\s--force))|\bfind\b[^|;&\n]*\s-delete\b|Remove-Item\b.*-Recurse|\bgit\s+reset\s+--hard|\bgit\s+clean\b|\bgit\s+branch\s+-D\b|\bgit\s+worktree\s+remove|\bnpm\s+publish|\bdel\s+\/[sq]|\brmdir\s+\/s|\bmkfs\b|\bdd\s+if=|\bshutdown\b|\breboot\b|\bkubectl\s+(delete|apply|scale)|\baz\s+\S+\s+(delete|create|update|set)\b/i;
 
 export function commandOf(call: PermissionCall): string {
   const raw = call.rawInput;
@@ -93,6 +92,36 @@ function critical(level: PermissionLevel, reason: string): { decision: Decision;
   return level === 'autonomous' ? { decision: 'deny', reason: `${reason}; denied in autonomous mode` } : { decision: 'ask', reason };
 }
 
+/** Flags that leave a push on the branch it names. */
+const SAFE_PUSH_FLAGS = new Set(['-u', '--set-upstream', '-q', '--quiet']);
+
+/** True for "git push [-u] [remote] <branch>": no other refspec (branch:main, +branch), no force or delete flags, no git options. */
+function pushesOnly(segment: string, branch: string): boolean {
+  const words = tokens(segment.trim());
+  if (words[0] !== 'git' || words[1] !== 'push') {
+    return false;
+  }
+  const args = words.slice(2);
+  const refs = args.filter((a) => !a.startsWith('-'));
+  return args.filter((a) => a.startsWith('-')).every((f) => SAFE_PUSH_FLAGS.has(f)) && refs.length === 2 && refs[1] === branch;
+}
+
+/** Decision for the git push parts of a command; undefined when it has none. */
+function decidePush(ctx: PolicyContext, command: string, level: PermissionLevel): { decision: Decision; reason: string } | undefined {
+  const pushes = command.split(/&&|\|\||;|\||\n/).filter((s) => /\bgit\b.*\bpush\b/i.test(s));
+  if (!pushes.length) {
+    return undefined;
+  }
+  if (ctx.noPush) {
+    return { decision: 'deny', reason: 'this session never pushes code' };
+  }
+  if (!ctx.branch) {
+    return critical(level, 'git push');
+  }
+  const branch = ctx.branch;
+  return pushes.every((s) => pushesOnly(s, branch)) ? { decision: 'allow', reason: 'push of the work item branch' } : critical(level, 'git push outside the work item branch or forced');
+}
+
 export function decide(ctx: PolicyContext, call: PermissionCall): { decision: Decision; reason: string } {
   const level = ctx.level ?? 'balanced';
   const kind = call.kind ?? 'other';
@@ -108,16 +137,9 @@ export function decide(ctx: PolicyContext, call: PermissionCall): { decision: De
   }
   if (kind === 'execute') {
     const command = commandOf(call);
-    if (/\bgit\s+push\b/i.test(command)) {
-      if (ctx.noPush) {
-        return { decision: 'deny', reason: 'this session never pushes code' };
-      }
-      if (!ctx.branch) {
-        return critical(level, 'git push');
-      }
-      return FORCE_PUSH.test(command) || !command.includes(ctx.branch)
-        ? critical(level, 'git push outside the work item branch or forced')
-        : { decision: 'allow', reason: 'push of the work item branch' };
+    const push = decidePush(ctx, command, level);
+    if (push && push.decision !== 'allow') {
+      return push;
     }
     if (DANGEROUS.test(command)) {
       if (level !== 'strict' && isScratchCleanup(command, ctx.workdir, ctx.scratch)) {
@@ -126,7 +148,7 @@ export function decide(ctx: PolicyContext, call: PermissionCall): { decision: De
 
       return critical(level, 'potentially destructive command');
     }
-    return { decision: 'allow', reason: 'command allowed by policy' };
+    return push ?? { decision: 'allow', reason: 'command allowed by policy' };
   }
   // MCP tool calls: the gateway enforces each server's own policy.
   return { decision: 'allow', reason: 'tool call' };

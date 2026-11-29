@@ -38,6 +38,38 @@ CREATE TABLE IF NOT EXISTS tracker_refs (
   id INTEGER PRIMARY KEY AUTOINCREMENT, board TEXT NOT NULL, remote TEXT NOT NULL, UNIQUE(board, remote));
 `;
 
+/**
+ * Schema changes made after SCHEMA above was frozen (ALTER TABLE, new indexes...), in order. Each runs once; the database
+ * keeps how many ran in PRAGMA user_version. Never edit or reorder an entry that was released: add a new one at the end.
+ */
+const MIGRATIONS: string[] = [];
+
+function migrate(database: DatabaseSync): void {
+  const { user_version: done } = database.prepare('PRAGMA user_version').get() as { user_version: number };
+  MIGRATIONS.forEach((sql, index) => {
+    if (index < done) {
+      return;
+    }
+    database.exec('BEGIN IMMEDIATE');
+    try {
+      database.exec(sql);
+      database.exec(`PRAGMA user_version = ${index + 1}`);
+      database.exec('COMMIT');
+    } catch (e) {
+      database.exec('ROLLBACK');
+      throw e;
+    }
+  });
+}
+
+const KEEP_AUDIT_DAYS = 90;
+
+/** Drops what only grows: sessions that expired and audit rows older than three months. */
+export function pruneOldRows(now = Date.now()): void {
+  run('DELETE FROM sessions WHERE expires_at < ?', now);
+  run('DELETE FROM tool_calls WHERE ts < ?', now - KEEP_AUDIT_DAYS * 86_400_000);
+}
+
 let db: DatabaseSync | undefined;
 
 export function openDb(file: string): DatabaseSync {
@@ -45,6 +77,8 @@ export function openDb(file: string): DatabaseSync {
   db = new DatabaseSync(file);
   db.exec('PRAGMA journal_mode = WAL; PRAGMA busy_timeout = 5000;');
   db.exec(SCHEMA);
+  migrate(db);
+  pruneOldRows();
   return db;
 }
 
@@ -53,6 +87,20 @@ export function getDb(): DatabaseSync {
     throw new Error('Database not opened');
   }
   return db;
+}
+
+/** Runs the work in one transaction: everything it writes is kept, or nothing when it throws. */
+export function transaction<T>(work: () => T): T {
+  const database = getDb();
+  database.exec('BEGIN IMMEDIATE');
+  try {
+    const result = work();
+    database.exec('COMMIT');
+    return result;
+  } catch (e) {
+    database.exec('ROLLBACK');
+    throw e;
+  }
 }
 
 export function all<T>(sql: string, ...params: SQLInputValue[]): T[] {

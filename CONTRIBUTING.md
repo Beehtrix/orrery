@@ -15,6 +15,7 @@ Node.js 24 or newer is required.
 ```bash
 npm ci
 npm run typecheck
+npm run lint
 npm test
 npm run build
 ```
@@ -24,6 +25,6 @@ npm run build
 ## Pull requests
 
 - Keep each pull request to one change, with tests for what it does.
-- `npm run typecheck` and `npm test` must pass.
+- `npm run typecheck`, `npm run lint` and `npm test` must pass (CI runs them).
 - When you add an endpoint the UI calls, add its simulated counterpart in `web/src/demo/fixtures` too.
 - By contributing you agree that your work is released under the [MIT License](LICENSE).

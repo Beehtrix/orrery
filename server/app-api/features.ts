@@ -227,7 +227,25 @@ const BLOCKED: Record<string, string> = {
   'GET /api/events': 'it is the live event stream of the UI',
   'POST /api/runs/:id/permission': 'only the user answers permission requests',
 };
-const BLOCKED_PREFIXES: [string, string][] = [['/api/auth/', 'sign-in to the app belongs to the user']];
+const BLOCKED_PREFIXES: [string, string][] = [
+  ['/api/auth/', 'sign-in to the app belongs to the user'],
+];
+
+/**
+ * Prefixes the chat may read but not change. They run commands, hold credentials or set the rules every run follows,
+ * so a prompt injected through a tool result must not be able to reach them, whatever the permission level.
+ */
+const BLOCKED_CHANGES: [string, string][] = [
+  ['/api/signins', 'sign-ins and their credentials belong to the user'],
+  ['/api/update', 'updating the app belongs to the user'],
+  ['/api/mcp', 'MCP servers run commands, hold credentials and carry the read-only rules'],
+  ['/api/settings', 'settings hold the permission level, engines, repositories and tokens'],
+  ['/api/library', 'agents and skills are the instructions every run follows'],
+  ['/api/portals', 'portals hold credentials'],
+  ['/api/team-chat', 'channels hold webhook URLs'],
+  ['/api/config/', 'configuration import and export carry secrets'],
+  ['/api/automations', 'automations run agents on a schedule with their own write policy'],
+];
 
 /** POST endpoints that only compute something. */
 const READ_LIKE = new Set(['POST /api/e2e/parse-curl', 'POST /api/monitoring/instructions/preview', 'POST /api/pr-labels', 'POST /api/config/validate']);
@@ -235,7 +253,10 @@ const READ_LIKE = new Set(['POST /api/e2e/parse-curl', 'POST /api/monitoring/ins
 export const routeKey = (r: ApiRoute): string => `${r.method} ${r.url}`;
 
 export function blockedReason(r: ApiRoute): string | undefined {
-  return BLOCKED[routeKey(r)] ?? BLOCKED_PREFIXES.find(([p]) => r.url.startsWith(p))?.[1];
+  const key = routeKey(r);
+  const changes = r.method !== 'GET' && !READ_LIKE.has(key) && !/^POST \/api\/automations\/:id\/run$/.test(key);
+
+  return BLOCKED[key] ?? BLOCKED_PREFIXES.find(([p]) => r.url.startsWith(p))?.[1] ?? (changes ? BLOCKED_CHANGES.find(([p]) => r.url.startsWith(p))?.[1] : undefined);
 }
 
 export function kindOf(r: ApiRoute): ApiKind {

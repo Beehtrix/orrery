@@ -29,7 +29,7 @@ import { cn, itemRef } from '@/lib/utils';
 import { del, download, get, post, timeAgo, useEvents, useLoad } from '../api';
 import { Designer } from './e2e/Designer';
 import { EnvironmentsPanel } from './e2e/Environments';
-import { type E2eEnvironment, type E2eRun, type E2eTest, EMPTY_HTTP, newId, RUN_STATUS, type RunSummary, type Step, type TestSummary, TYPE_STYLE, type WorkItemHandoff, type WorkItemRef, duration, PALETTE } from './e2e/model';
+import { type E2eEnvironment, type E2eRun, type E2eTest, EMPTY_HTTP, newId, RUN_STATUS, type RunSummary, type Step, type TestSummary, TYPE_STYLE, type WorkItemHandoff, duration, PALETTE } from './e2e/model';
 import { RunView } from './e2e/RunView';
 
 const ENV_KEY = 'e2e.environment';

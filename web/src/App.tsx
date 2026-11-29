@@ -3,7 +3,6 @@ import {
   BotIcon,
   CalendarClockIcon,
   ClipboardListIcon,
-  CloudIcon,
   FlaskConicalIcon,
   GitPullRequestIcon,
   LockIcon,
@@ -60,7 +59,9 @@ import { McpServersPage } from "./pages/McpServers";
 import { MonitoringPage } from "./pages/Monitoring";
 import { ServicesPage } from "./pages/monitoring/Services";
 import { RabbitMqPage } from "./pages/RabbitMq";
-import { AuditPage, LibraryPage, SettingsPage } from "./pages/Settings";
+import { AuditPage } from "./pages/Audit";
+import { LibraryPage } from "./pages/Library";
+import { SettingsPage } from "./pages/Settings";
 import { LoginPage, SetupPage } from "./pages/Setup";
 import { WorkItemsPage } from "./pages/WorkItems";
 import type { McpStatus, RunSnapshot } from "./types";
@@ -68,6 +69,8 @@ import type { McpStatus, RunSnapshot } from "./types";
 export interface AuthState {
   passphraseSet: boolean;
   authenticated: boolean;
+  /** No passphrase yet: the server serves nothing else until one is set. */
+  setupRequired: boolean;
   setupCompleted: boolean;
 }
 
@@ -634,7 +637,7 @@ export function App() {
   if (auth.passphraseSet && !auth.authenticated) {
     return <LoginPage onLoggedIn={load} />;
   }
-  if (!auth.setupCompleted) {
+  if (!auth.setupCompleted || auth.setupRequired) {
     return (
       <div className="h-full overflow-auto">
         <SetupPage passphraseSet={auth.passphraseSet} onFinished={load} />

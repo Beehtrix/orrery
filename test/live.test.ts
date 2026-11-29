@@ -2,7 +2,7 @@ import { execFileSync } from 'node:child_process';
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
-import { beforeAll, describe, expect, it, vi } from 'vitest';
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 
 let live: typeof import('../server/runs/live');
 let clipOutput: typeof import('../server/runs/toolActivity').clipOutput;
@@ -154,6 +154,17 @@ describe('recordBrowserAction', () => {
 });
 
 describe('syncBranch', () => {
+  // syncBranch runs git itself, so the identity a merge commit needs must be in the environment (CI runners have none).
+  const IDENTITY = { GIT_AUTHOR_NAME: 't', GIT_AUTHOR_EMAIL: 't@t', GIT_COMMITTER_NAME: 't', GIT_COMMITTER_EMAIL: 't@t' };
+  const before = Object.fromEntries(Object.keys(IDENTITY).map((k) => [k, process.env[k]]));
+  beforeAll(() => Object.assign(process.env, IDENTITY));
+  afterAll(() => {
+    for (const [k, v] of Object.entries(before)) {
+      if (v === undefined) delete process.env[k];
+      else process.env[k] = v;
+    }
+  });
+
   const git = (cwd: string, ...args: string[]) => execFileSync('git', args, { cwd, encoding: 'utf8', env: { ...process.env, GIT_AUTHOR_NAME: 't', GIT_AUTHOR_EMAIL: 't@t', GIT_COMMITTER_NAME: 't', GIT_COMMITTER_EMAIL: 't@t' } }).trim();
 
   /** A clone on `feature` with its own commit, while origin/main moved on. */

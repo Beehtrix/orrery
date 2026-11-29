@@ -1,12 +1,12 @@
+import { githubApi } from '../githubApi.js';
 import { Cron } from 'croner';
-import { escapeHtml, isOpenState, refOf } from '../trackers/common.js';
+import { isOpenState, refOf } from '../trackers/common.js';
 import { trackerFor } from '../trackers/index.js';
 import type { FieldUpdate, WorkItem } from '../trackers/types.js';
 import { bus, notify } from '../events.js';
 import { runs } from '../runs/manager.js';
 import { type TrackerArea, type RepoConfig, defaults, settings } from '../settings.js';
-import { githubToken } from '../signin/signin.js';
-import { errorMessage } from '../util.js';
+import { errorMessage, escapeHtml } from '../util.js';
 
 export interface DependabotConfig {
   enabled: boolean;
@@ -100,31 +100,12 @@ function resolveArea(name?: string): TrackerArea {
   return chosen;
 }
 
-async function openPulls(owner: string, repo: string): Promise<Parameters<typeof dependabotPrs>[1]> {
-  const token = githubToken();
-  if (!token) {
-    throw new Error('Sign in to GitHub in Settings > Accounts first.');
-  }
-  const res = await fetch(`https://api.github.com/repos/${encodeURIComponent(owner)}/${encodeURIComponent(repo)}/pulls?state=open&per_page=100`, {
-    headers: { Authorization: `Bearer ${token}`, Accept: 'application/vnd.github+json', 'X-GitHub-Api-Version': '2022-11-28', 'User-Agent': 'orrery' },
-    signal: AbortSignal.timeout(30_000),
-  });
-  if (!res.ok) {
-    throw new Error(`GitHub ${res.status} on ${owner}/${repo}: ${(await res.text()).slice(0, 200)}`);
-  }
-  return (await res.json()) as Parameters<typeof dependabotPrs>[1];
+function openPulls(owner: string, repo: string): Promise<Parameters<typeof dependabotPrs>[1]> {
+  return githubApi(`/repos/${encodeURIComponent(owner)}/${encodeURIComponent(repo)}/pulls?state=open&per_page=100`, { context: `on ${owner}/${repo}` });
 }
 
 async function renamePull(repo: string, number: number, title: string): Promise<void> {
-  const res = await fetch(`https://api.github.com/repos/${repo.split('/').map(encodeURIComponent).join('/')}/pulls/${number}`, {
-    method: 'PATCH',
-    headers: { Authorization: `Bearer ${githubToken()}`, Accept: 'application/vnd.github+json', 'X-GitHub-Api-Version': '2022-11-28', 'User-Agent': 'orrery', 'Content-Type': 'application/json' },
-    body: JSON.stringify({ title }),
-    signal: AbortSignal.timeout(30_000),
-  });
-  if (!res.ok) {
-    throw new Error(`GitHub ${res.status} renaming ${repo}#${number}: ${(await res.text()).slice(0, 200)}`);
-  }
+  await githubApi(`/repos/${repo.split('/').map(encodeURIComponent).join('/')}/pulls/${number}`, { method: 'PATCH', body: { title }, context: `renaming ${repo}#${number}` });
 }
 
 /** Once a day: creates one task per open Dependabot pull request of the selected repositories, under the Monitoring item of the active sprint. */

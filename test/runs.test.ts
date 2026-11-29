@@ -19,6 +19,26 @@ describe('permission policy', () => {
     expect(decide({ ...ctx, branch: undefined, level: 'autonomous' }, { kind: 'execute', rawInput: { command: 'git push origin main' }, paths: [] }).decision).toBe('deny');
   });
 
+  it.each([
+    'git push origin AB#1:main',
+    'git push origin HEAD:main # AB#1',
+    'git push +AB#1:AB#1',
+    'git push origin +AB#1',
+    'git push --delete origin AB#1',
+    'git -C /data/repos/other push origin AB#1',
+    'git push origin AB#1 && rm -rf /',
+  ])('does not accept "%s" as the push of the work item branch', (command) => {
+    expect(decide(ctx, { kind: 'execute', rawInput: { command }, paths: [] }).decision).toBe('ask');
+  });
+
+  it('accepts a plain push of the work item branch, with an upstream flag', () => {
+    expect(decide(ctx, { kind: 'execute', rawInput: { command: 'git push -u origin AB#1' }, paths: [] }).decision).toBe('allow');
+  });
+
+  it.each(['rm --recursive --force /', 'rm -r -f /', 'rm -fr /', 'find . -delete'])('asks before "%s"', (command) => {
+    expect(decide(ctx, { kind: 'execute', rawInput: { command }, paths: [] }).decision).toBe('ask');
+  });
+
   it('asks before destructive commands', () => {
     expect(decide(ctx, { kind: 'execute', rawInput: { command: 'rm -rf /' }, paths: [] }).decision).toBe('ask');
     expect(decide(ctx, { kind: 'execute', rawInput: { command: 'npm test' }, paths: [] }).decision).toBe('allow');

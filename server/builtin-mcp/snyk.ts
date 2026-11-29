@@ -145,7 +145,7 @@ const norm = (s: string): string => s.toLowerCase().replace(/[^a-z0-9]/g, '');
 async function repoTargets(repo: string): Promise<{ orgId: string; ids: string[]; names: string[] }[]> {
   const base = repo.split('/').pop() ?? repo;
   const wanted = new Set([norm(base), `${norm(base)}code`]);
-  const underscored = base.replace(/[.\-]/g, '_');
+  const underscored = base.replace(/[.-]/g, '_');
   const out: { orgId: string; ids: string[]; names: string[] }[] = [];
   for (const o of await orgs()) {
     const found = new Map<string, string>();

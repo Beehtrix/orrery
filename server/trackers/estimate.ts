@@ -1,5 +1,6 @@
 import type { WorkItem } from './types.js';
-import { escapeHtml, isOpenState, refOf } from './common.js';
+import { isOpenState, refOf } from './common.js';
+import { escapeHtml } from '../util.js';
 
 /** Tasks the process template creates on every story; they never count as implementation work. */
 const PROCESS_TASK = /^(tasking|non-functional requirements|(fa\/)?technical test|fa test|deploy\b.*|done)$/i;

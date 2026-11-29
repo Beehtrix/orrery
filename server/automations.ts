@@ -233,7 +233,15 @@ export class AutomationScheduler {
       return;
     }
     const text = `**${a.name}**: ${run.status}${run.meta.summary ? `\n\n${run.meta.summary}` : ''}\n\n${clip(lastAnswer, 3000)}`;
-    await fetch(a.webhookUrl, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ text }) });
+    // A webhook that is down must not keep the queued next run from starting.
+    try {
+      const res = await fetch(a.webhookUrl, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ text }), signal: AbortSignal.timeout(30_000) });
+      if (!res.ok) {
+        console.warn(`[automation ${a.name}] webhook answered ${res.status}`);
+      }
+    } catch (e) {
+      console.warn(`[automation ${a.name}] webhook failed: ${errorMessage(e)}`);
+    }
   }
 
   shutdown(): void {

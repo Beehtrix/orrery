@@ -1,5 +1,5 @@
+import { githubApi } from '../githubApi.js';
 import { authHeader } from '../trackers/azure-devops/rest.js';
-import { githubToken } from '../signin/signin.js';
 
 export interface DeployConfig {
   organization: string;
@@ -52,20 +52,7 @@ async function ado<T>(url: string, init: { method?: string; body?: unknown; cont
   return (init.text ? await res.text() : await res.json()) as T;
 }
 
-async function github<T>(path: string, raw = false): Promise<T> {
-  const token = githubToken();
-  if (!token) {
-    throw new Error('Sign in to GitHub in Settings > Accounts first.');
-  }
-  const res = await fetch(`https://api.github.com${path}`, {
-    headers: { Authorization: `Bearer ${token}`, Accept: raw ? 'application/vnd.github.raw' : 'application/vnd.github+json', 'X-GitHub-Api-Version': '2022-11-28', 'User-Agent': 'orrery' },
-    signal: AbortSignal.timeout(30_000),
-  });
-  if (!res.ok) {
-    throw new Error(`GitHub ${res.status}: ${(await res.text()).slice(0, 300)}`);
-  }
-  return (raw ? await res.text() : await res.json()) as T;
-}
+const github = <T>(path: string, raw = false): Promise<T> => githubApi<T>(path, { raw });
 
 export interface TimelineRecord {
   id: string;

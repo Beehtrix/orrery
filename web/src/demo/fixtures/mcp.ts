@@ -3,7 +3,7 @@
  * and friends, with connect/reconnect/OAuth transitions, a tool tester and the gateway audit log.
  */
 import type { CatalogEntry, EnvTag, McpServerConfig, McpState, McpStatus, McpTool } from '../../types';
-import type { AuditRow } from '../../pages/Settings';
+import type { AuditRow } from '../../pages/Audit';
 import { DemoHttpError, route } from '../router';
 import { ago, clone, DAY, emit, HOUR, MINUTE, sleep } from '../util';
 import { GITHUB_ORG, ME, ORG, PEOPLE, PROJECT, REPOS, STORIES, TASKS, TEAM } from '../world';

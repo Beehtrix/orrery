@@ -113,7 +113,8 @@ Open http://localhost:8090 and follow the setup wizard: passphrase, sign-ins, MC
 | `PORT`                | `8080`                  | HTTP port inside the container.                                                    |
 | `PUBLIC_URL`          | `http://localhost:8080` | URL your browser uses; OAuth redirects come back to `<PUBLIC_URL>/oauth/callback`. |
 | `ORRERY_MASTER_KEY`   | generated               | Key of the encrypted secrets; by default a random key in `/data/master.key`.       |
-| `ORRERY_AUTH`         |                         | `none` disables the passphrase (trusted single-user machine only).                 |
+| `ORRERY_AUTH`         |                         | `none` skips the passphrase, which is otherwise required (trusted single-user machine only). |
+| `ORRERY_ALLOWED_HOSTS` |                       | Comma separated host names besides `localhost` and the one of `PUBLIC_URL` the app answers to (a guard against DNS rebinding). |
 | `HOST_WORKSPACE_PATH` | `~/src`                 | Host folder mounted at `/host`.                                                    |
 | `COPILOT_PATH`        | `copilot`               | Copilot CLI command.                                                               |
 | `TZ`                  | `UTC`                   | Fallback time zone of schedules.                                                   |

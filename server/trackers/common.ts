@@ -101,10 +101,6 @@ export function htmlToText(html: string): string {
     .trim();
 }
 
-export function escapeHtml(s: string): string {
-  return s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
-}
-
 /** Hours from a provider value that may be seconds (Jira) or points. */
 export function hoursFromSeconds(seconds: unknown): number | undefined {
   return typeof seconds === 'number' ? Math.round((seconds / 3600) * 100) / 100 : undefined;

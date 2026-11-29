@@ -199,6 +199,6 @@ describe('boards on any tracker', () => {
 
   it('lists an Azure DevOps backlog without an area path or a type filter', () => {
     expect(buildBacklogWiql('', [])).not.toMatch(/AreaPath|WorkItemType/);
-    expect(buildBacklogWiql('Shop\Payments', ['Bug'])).toContain("[System.AreaPath] UNDER 'Shop\Payments' AND [System.WorkItemType] IN ('Bug')");
+    expect(buildBacklogWiql('ShopPayments', ['Bug'])).toContain("[System.AreaPath] UNDER 'ShopPayments' AND [System.WorkItemType] IN ('Bug')");
   });
 });
