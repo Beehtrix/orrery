@@ -26,6 +26,18 @@ import { Spinner } from "@/components/ui/spinner";
 import { Switch } from "@/components/ui/switch";
 import { SaveStatus, useAutoSave, useSaveStatusSlot } from "@/lib/autosave";
 import { NOTIFICATION_KINDS, type NotificationKind } from "@/lib/notifications";
+
+/** What a channel can pick: the app's notifications and the release announcements you edit before they go out. */
+type ChatEvent = NotificationKind | "release";
+
+const CHAT_EVENTS: { kind: ChatEvent; label: string; hint: string }[] = [
+  ...NOTIFICATION_KINDS,
+  {
+    kind: "release",
+    label: "Release announcements",
+    hint: "The message of a release PR (Deployments), after you had the chance to edit it. Teams tags the people it names.",
+  },
+];
 import { post, put, timeAgo, useLoad } from "../api";
 
 type ChatKind = "slack" | "teams" | "discord" | "webhook";
@@ -34,7 +46,7 @@ interface ChatChannel {
   id: string;
   name: string;
   kind: ChatKind;
-  events: NotificationKind[];
+  events: ChatEvent[];
   enabled: boolean;
 }
 
@@ -83,7 +95,7 @@ const APPS: Record<
 };
 
 /** Notifications a new channel starts with. */
-const DEFAULT_EVENTS: NotificationKind[] = [
+const DEFAULT_EVENTS: ChatEvent[] = [
   "prReady",
   "deployment",
   "flow",
@@ -306,7 +318,7 @@ export function ChatChannelSettings() {
               </Field>
               <Field label="Notifications posted">
                 <div className="grid gap-2 pt-1 sm:grid-cols-2 lg:grid-cols-3">
-                  {NOTIFICATION_KINDS.map((k) => (
+                  {CHAT_EVENTS.map((k) => (
                     <Label
                       key={k.kind}
                       className="cursor-pointer items-start font-normal"

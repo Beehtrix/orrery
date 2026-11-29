@@ -179,7 +179,7 @@ function need(id: string): DemoDeployment {
 function sendAnnouncement(d: DemoDeployment, edit: { title?: string; text?: string } = {}): void {
   const a = view(d).draft;
   d.announcement = { ...a, title: edit.title?.trim() || a.title, text: edit.text?.trim() || a.text, status: 'sent', sendAt: undefined, sentAt: Date.now(), error: undefined };
-  log(d, 'Posted the announcement to Teams.');
+  log(d, 'Posted the announcement to #northwind-dev.');
 }
 
 /** Approves one contributor (and their reviewer vote); moves to ready-to-merge once everyone approved. */
@@ -218,8 +218,8 @@ function simulate(d: DemoDeployment, announce = true): void {
     log(d, `Found pull request ${d.pr.id}.`);
     if (announce) {
       d.announcement = { status: 'pending', ...teamsMessage(d), sendAt: Date.now() + 10_000 };
-      log(d, 'Teams announcement ready; it is sent in 10 seconds unless you edit or cancel it.');
-      tell(d, 'deployment', '- release PR is open', 'The Teams announcement goes out in 10 seconds.');
+      log(d, 'Release announcement ready; it is sent in 10 seconds unless you edit or cancel it.');
+      tell(d, 'deployment', '- release PR is open', 'The release announcement goes out in 10 seconds.');
     }
     save(d);
   });
@@ -307,8 +307,8 @@ function seedAll(): void {
       [t1, 'Queued the dev-to-stg release pipeline for payments-api v2.14.0 (run 30866).'],
       [t1 + 4 * MINUTE, 'The release pipeline succeeded.'],
       [t1 + 5 * MINUTE, `Found pull request ${refundsPr.id}.`],
-      [t1 + 5 * MINUTE, 'Teams announcement ready; it is sent in 10 seconds unless you edit or cancel it.'],
-      [t1 + 5 * MINUTE + 10_000, 'Posted the announcement to Teams.'],
+      [t1 + 5 * MINUTE, 'Release announcement ready; it is sent in 10 seconds unless you edit or cancel it.'],
+      [t1 + 5 * MINUTE + 10_000, 'Posted the announcement to #northwind-dev.'],
       [t1 + 18 * MINUTE, `${MARCUS.name} approved the pull request.`],
       [t1 + 31 * MINUTE, `${DIEGO.name} approved the pull request.`],
       [t1 + 31 * MINUTE, 'Every reviewer approved. Ready to merge.'],
@@ -338,8 +338,8 @@ function seedAll(): void {
       [t2, 'Queued the stg-to-prd release pipeline for invoice-worker v1.9.0 (run 30859).'],
       [t2 + 5 * MINUTE, 'The release pipeline succeeded.'],
       [t2 + 6 * MINUTE, `Found pull request ${invoicePr.id}.`],
-      [t2 + 6 * MINUTE, 'Teams announcement ready; it is sent in 10 seconds unless you edit or cancel it.'],
-      [t2 + 6 * MINUTE + 10_000, 'Posted the announcement to Teams.'],
+      [t2 + 6 * MINUTE, 'Release announcement ready; it is sent in 10 seconds unless you edit or cancel it.'],
+      [t2 + 6 * MINUTE + 10_000, 'Posted the announcement to #northwind-dev.'],
       [t2 + 22 * MINUTE, `${PRIYA.name} approved the pull request.`],
     ],
   );
@@ -369,7 +369,7 @@ function seedAll(): void {
       [t3, 'Queued the dev-to-stg release pipeline for billing-bff v3.2.0 (run 30848).'],
       [t3 + 4 * MINUTE, 'The release pipeline succeeded.'],
       [t3 + 5 * MINUTE, `Found pull request ${bffPr.id}.`],
-      [t3 + 5 * MINUTE + 10_000, 'Posted the announcement to Teams.'],
+      [t3 + 5 * MINUTE + 10_000, 'Posted the announcement to #northwind-dev.'],
       [t3 + 29 * MINUTE, 'Every reviewer approved. Ready to merge.'],
       [t3 + 34 * MINUTE, 'Merged the pull request.'],
       [t3 + 41 * MINUTE, 'Rolled out: Synced and Healthy: billing-bff runs v3.2.0'],
@@ -411,7 +411,7 @@ function seedAll(): void {
       [t4, 'Queued the stg-to-prd release pipeline for customer-portal v5.6.1 (run 30811).'],
       [t4 + 6 * MINUTE, 'The release pipeline succeeded.'],
       [t4 + 7 * MINUTE, `Found pull request ${portalPr.id}.`],
-      [t4 + 7 * MINUTE + 10_000, 'Posted the announcement to Teams.'],
+      [t4 + 7 * MINUTE + 10_000, 'Posted the announcement to #northwind-dev.'],
       [t4 + 85 * MINUTE, 'Every reviewer approved. Ready to merge.'],
       [t4 + 2 * HOUR, 'Merged the pull request.'],
       [t4 + 2 * HOUR + 6 * MINUTE, 'Rolled out: Synced and Healthy: customer-portal, customer-portal-ssr run v5.6.1'],
@@ -665,7 +665,7 @@ route('POST', '/api/deploy/watch', (req) => {
     events: [],
   };
   const what = p.source === 'run' ? `release pipeline run ${p.runId}` : `release pull request ${p.pr?.id}`;
-  log(d, `Watching ${what}: ${p.component} ${p.releaseTag} to ${ENV_LONG[p.env]}, started outside Orrery. The Teams announcement is not sent automatically.`);
+  log(d, `Watching ${what}: ${p.component} ${p.releaseTag} to ${ENV_LONG[p.env]}, started outside Orrery. The release announcement is not sent automatically.`);
   deployments.set(d.id, d);
   if (p.source === 'run') {
     simulate(d, false);
@@ -741,7 +741,7 @@ route('POST', '/api/deploy/:id/announcement/skip', (req) => {
     throw new DemoHttpError(400, 'The announcement was already sent.');
   }
   d.announcement = { ...view(d).draft, status: 'skipped', sendAt: undefined };
-  log(d, 'Teams announcement not sent.');
+  log(d, 'Release announcement not sent.');
   return save(d);
 });
 

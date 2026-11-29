@@ -2180,29 +2180,19 @@ export interface DeployConfigView {
   datadogEnv: { stg: string; prd: string };
   argocdUrl: { stg: string; prd: string };
   argocdToken: { stg: boolean; prd: boolean };
-  teamsAnnounce: boolean;
-  teamsWebhook: boolean;
-  teamsWebhookDefault: string;
+  announce: boolean;
+  /** Names of the team chat channels that receive release announcements. */
+  announceChannels: string[];
 }
 
 function DeploySettings() {
   const loaded = useLoad<DeployConfigView>("/api/deploy/config");
   const [c, setC] = useState<DeployConfigView>();
   const [tokens, setTokens] = useState({ stg: "", prd: "" });
-  const [webhook, setWebhook] = useState("");
-  const [webhookError, setWebhookError] = useState<string>();
   useEffect(() => setC(loaded.data), [loaded.data]);
-  const send = async (
-    v: DeployConfigView,
-    resetWebhook = false,
-  ): Promise<void> => {
-    const sent = { tokens, webhook };
-    const {
-      argocdToken: _t,
-      teamsWebhook: _w,
-      teamsWebhookDefault: _d,
-      ...rest
-    } = v;
+  const send = async (v: DeployConfigView): Promise<void> => {
+    const sent = { tokens };
+    const { argocdToken: _t, announceChannels: _a, ...rest } = v;
     const next = await put<DeployConfigView>("/api/deploy/config", {
       ...rest,
       ...(sent.tokens.stg || sent.tokens.prd
@@ -2213,28 +2203,22 @@ function DeploySettings() {
             },
           }
         : {}),
-      ...(resetWebhook
-        ? { teamsWebhook: "" }
-        : sent.webhook
-          ? { teamsWebhook: sent.webhook }
-          : {}),
     });
     setC(
       (cur) =>
         cur && {
           ...cur,
           argocdToken: next.argocdToken,
-          teamsWebhook: next.teamsWebhook,
+          announceChannels: next.announceChannels,
         },
     );
     setTokens((cur) => ({
       stg: cur.stg === sent.tokens.stg ? "" : cur.stg,
       prd: cur.prd === sent.tokens.prd ? "" : cur.prd,
     }));
-    setWebhook((cur) => (cur === sent.webhook ? "" : cur));
   };
   const autosave = useAutoSave(
-    c && { ...c, argocdToken: undefined, teamsWebhook: undefined },
+    c && { ...c, argocdToken: undefined, announceChannels: undefined },
     () => (c ? send(c) : Promise.resolve()),
   );
   useSaveStatusSlot(autosave.state, autosave.message);
@@ -2311,51 +2295,19 @@ function DeploySettings() {
         </div>
         <label className="flex items-center gap-2 text-sm">
           <Checkbox
-            checked={c.teamsAnnounce}
-            onCheckedChange={(v) => setC({ ...c, teamsAnnounce: v === true })}
+            checked={c.announce}
+            onCheckedChange={(v) => setC({ ...c, announce: v === true })}
           />
-          Announce in Teams when the release PR is ready (you see the message
-          first; it is sent after 10 seconds unless you edit or cancel it)
+          Announce the release when its PR is ready (you see the message first;
+          it is sent after 10 seconds unless you edit or cancel it)
         </label>
-        <Field
-          label="Teams Workflows webhook"
-          hint={
-            c.teamsWebhook
-              ? "Using your webhook."
-              : "No webhook: releases are not announced. Paste a Teams workflow webhook URL to announce them."
-          }
-        >
-          <div className="flex gap-2">
-            <Input
-              type="password"
-              value={webhook}
-              placeholder={
-                c.teamsWebhook
-                  ? "Custom webhook stored; type to replace"
-                  : "Default webhook"
-              }
-              onChange={(e) => setWebhook(e.target.value)}
-              onBlur={() => flushSecret(webhook)}
-            />
-            {c.teamsWebhook && (
-              <Button
-                variant="outline"
-                onClick={() =>
-                  void send(c, true).catch((e: Error) =>
-                    setWebhookError(e.message),
-                  )
-                }
-              >
-                Use default
-              </Button>
-            )}
-          </div>
-        </Field>
-        {webhookError && (
-          <Alert variant="destructive">
-            <AlertDescription>{webhookError}</AlertDescription>
-          </Alert>
-        )}
+        <p className="text-sm text-muted-foreground">
+          {c.announceChannels.length
+            ? `Posted to: ${c.announceChannels.join(", ")}.`
+            : "No channel receives release announcements yet."}{" "}
+          Pick <em>Release announcements</em> on a Slack, Teams, Discord or
+          webhook channel in Settings &gt; Team chat.
+        </p>
       </CardContent>
     </Card>
   );

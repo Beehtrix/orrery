@@ -2,7 +2,7 @@ import { mkdtempSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
-import { absoluteLink, adoptWebhook, chatChannels, chatKindForUrl, discordPayload, genericPayload, payloadFor, saveChatChannels, sendToChannel, slackEscape, slackPayload, teamsPayload } from '../server/chat';
+import { absoluteLink, adoptWebhook, announce, announcementChannels, chatChannels, chatKindForUrl, discordPayload, genericPayload, payloadFor, saveChatChannels, sendToChannel, slackEscape, slackPayload, teamsPayload } from '../server/chat';
 import { openDb, run as dbRun } from '../server/db';
 import { secrets, settings } from '../server/settings';
 import { retryAfterMs, typeFromLabels, urlsIn } from '../server/trackers/common';
@@ -444,6 +444,65 @@ describe('webhooks that belonged to automations', () => {
 
     expect(chatChannels()).toHaveLength(1);
     expect(chatChannels()[0].events).toEqual(['flow', 'automation']);
+  });
+});
+
+describe('release announcements', () => {
+  const message = { title: 'orders-hub - stg - v1', body: 'Contributors: @Ann, @Bob', url: 'https://pr/7', linkTitle: 'Open pull request', people: [{ name: 'Ann', email: 'ann@x' }, { name: 'Bob' }] };
+
+  it('tags the people with an e-mail in Teams and names them in plain text elsewhere', () => {
+    const teams = JSON.stringify(payloadFor('teams', { ...message, kind: 'release' }));
+    expect(teams).toContain('<at>Ann</at>');
+    expect(teams).toContain('"mentioned":{"id":"ann@x","name":"Ann"}');
+    expect(teams).toContain('Open pull request');
+    expect(teams).toContain('@Bob');
+
+    const slack = JSON.stringify(payloadFor('slack', { ...message, kind: 'release' }));
+    expect(slack).toContain('@Ann');
+    expect(slack).toContain('Open pull request');
+    expect(payloadFor('webhook', { ...message, kind: 'release' })).toMatchObject({ event: 'release' });
+  });
+
+  it('goes to the enabled channels that picked it, and says which took it', async () => {
+    // Given a Teams and a Slack channel that picked release announcements, and a Discord one that did not
+    settings.set('chat.channels', []);
+    saveChatChannels(
+      [
+        { id: 'r-teams', name: 'releases', kind: 'teams', events: ['release'], enabled: true },
+        { id: 'r-slack', name: 'dev', kind: 'slack', events: ['release', 'flow'], enabled: true },
+        { id: 'r-discord', name: 'noise', kind: 'discord', events: ['flow'], enabled: true },
+      ],
+      { 'r-teams': 'https://prod.logic.azure.com/x?sig=1', 'r-slack': 'https://hooks.slack.com/services/R/1/a', 'r-discord': 'https://discord.com/api/webhooks/1/z' },
+    );
+    const calls = fakeFetch((c) => (c.url.includes('slack') ? new Response('invalid_token', { status: 403 }) : new Response('ok', { status: 200 })));
+
+    // When it is announced
+    const result = await announce(message);
+
+    // Then only the two channels were called; Teams took it and Slack's refusal is reported
+    expect(announcementChannels().map((c) => c.id)).toEqual(['r-teams', 'r-slack']);
+    expect(calls.map((c) => c.url).sort()).toEqual(['https://hooks.slack.com/services/R/1/a', 'https://prod.logic.azure.com/x?sig=1']);
+    expect(result.posted).toEqual(['releases']);
+    expect(result.failed).toEqual([{ channel: 'dev', error: 'Slack 403: invalid_token' }]);
+  });
+
+  it('fails clearly when no channel picked it, or none took it', async () => {
+    settings.set('chat.channels', []);
+    await expect(announce(message)).rejects.toThrow(/pick "Release announcements"/);
+
+    saveChatChannels([{ id: 'only', name: 'dev', kind: 'slack', events: ['release'], enabled: true }], { only: 'https://hooks.slack.com/services/R/1/a' });
+    fakeFetch(() => new Response('no_service', { status: 404 }));
+    await expect(announce(message)).rejects.toThrow('dev: Slack 404: no_service');
+  });
+});
+
+describe('the Teams webhook of Settings > Deployments', () => {
+  it('moves to Team chat as a channel for release announcements', () => {
+    settings.set('chat.channels', []);
+
+    expect(adoptWebhook('Release announcements (moved from Deployments)', 'https://prod.logic.azure.com/y?sig=2', 'release')).toBe(true);
+
+    expect(chatChannels()).toMatchObject([{ kind: 'teams', events: ['release'], enabled: true }]);
   });
 });
 

@@ -5,7 +5,7 @@ import { type Automation, scheduler, validateAutomation } from './automations.js
 import { config } from './config.js';
 import { dependabot, type DependabotConfig } from './dependabot/service.js';
 import type { DeployConfig } from './deploy/ado.js';
-import { checkTeamsWebhook, deployments, normalizeDeployConfig } from './deploy/service.js';
+import { deployments, normalizeDeployConfig } from './deploy/service.js';
 import { flows, normalizeTemplate } from './flows/service.js';
 import type { FlowTemplate, TemplateStep } from './flows/types.js';
 import { repoReadError } from './git.js';
@@ -583,13 +583,13 @@ interface DeployData {
 const deploySection: Section<DeployData> = {
   id: 'deployments',
   label: 'Deployments',
-  description: 'Release pipelines, Argo CD and Datadog of each environment, the Teams announcement and the component of each repository.',
+  description: 'Release pipelines, Argo CD and Datadog of each environment, the release announcement switch and the component of each repository.',
   single: true,
   exportItems: () => [
     {
       key: 'deployments',
       data: { config: deployments.config(), repoComponents: deployments.repoComponents() } satisfies DeployData,
-      secrets: nonEmpty({ argocdTokenStg: secrets.get('deploy.argocdToken.stg'), argocdTokenPrd: secrets.get('deploy.argocdToken.prd'), teamsWebhook: secrets.get('deploy.teamsWebhook') }),
+      secrets: nonEmpty({ argocdTokenStg: secrets.get('deploy.argocdToken.stg'), argocdTokenPrd: secrets.get('deploy.argocdToken.prd') }),
     },
   ],
   parse(data) {
@@ -603,22 +603,15 @@ const deploySection: Section<DeployData> = {
   needs: () => [
     { name: 'argocdTokenStg', label: 'Argo CD token (staging)' },
     { name: 'argocdTokenPrd', label: 'Argo CD token (production)' },
-    { name: 'teamsWebhook', label: 'Teams webhook URL' },
   ],
-  stored: (_d, _key, name) => secrets.has({ argocdTokenStg: 'deploy.argocdToken.stg', argocdTokenPrd: 'deploy.argocdToken.prd', teamsWebhook: 'deploy.teamsWebhook' }[name] ?? ''),
-  check(_d, s) {
-    try {
-      checkTeamsWebhook(s.teamsWebhook ?? '');
-    } catch (e) {
-      return [error(errorMessage(e))];
-    }
+  stored: (_d, _key, name) => secrets.has({ argocdTokenStg: 'deploy.argocdToken.stg', argocdTokenPrd: 'deploy.argocdToken.prd' }[name] ?? ''),
+  check() {
     return [info('Replaces your deployment settings; repository components are merged.')];
   },
   apply(d, s) {
     deployments.saveConfig({
       ...d.config,
       argocdToken: { stg: s.argocdTokenStg || undefined, prd: s.argocdTokenPrd || undefined },
-      teamsWebhook: s.teamsWebhook || undefined,
     });
     settings.set('deploy.repoComponents', { ...deployments.repoComponents(), ...d.repoComponents });
   },

@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { compareVersions, guessComponents, isApproved, matchContributors, parseComponentValues, parseContributors, parseReleaseLink, type PrInfo, releaseBranch, releaseNumberInTitle, releaseTagOf, sameVersion } from '../server/deploy/ado.js';
-import { approvalWarning, prStep, rolloutFromLogs, rolloutStart, teamsCard, teamsMessage, type Deployment } from '../server/deploy/service.js';
+import { teamsCard } from '../server/chat.js';
+import { approvalWarning, prStep, releaseMessage, rolloutFromLogs, rolloutStart, type Deployment } from '../server/deploy/service.js';
 
 const YAML = `parameters:
 - name: component
@@ -144,7 +145,7 @@ describe('deploy helpers', () => {
         ],
       },
     } as Deployment;
-    const { title, text, people } = teamsMessage(d, [
+    const { title, text, people } = releaseMessage(d, [
       { name: 'Ann', email: 'ann@x' },
       { name: 'Bob', email: 'bob@x' },
       { name: 'Cy' },
@@ -153,7 +154,7 @@ describe('deploy helpers', () => {
     expect(text).toContain('Release PR: https://pr/7');
     expect(text).toContain('Contributors: @Ann, @Bob, @Cy');
     expect(text).toContain('Work item: #42');
-    expect(teamsMessage(d).people).toEqual([{ name: 'Ann', email: 'ann@x' }, { name: 'Bob', email: undefined }]);
+    expect(releaseMessage(d).people).toEqual([{ name: 'Ann', email: 'ann@x' }, { name: 'Bob', email: undefined }]);
 
     const payload = teamsCard(title, text.replace('@Bob, ', ''), people, 'https://pr/7') as { type: string; attachments: { content: { type: string } }[] };
     // The card is the top-level body (workflows that post the whole body) and in attachments (webhook template).
@@ -171,14 +172,14 @@ describe('deploy helpers', () => {
 
   it('tags the sign-off members on production only', () => {
     const d = { env: 'prd', component: 'pi-hub', releaseTag: 'v1', signOff: [{ name: 'Po', email: 'po@x' }, { name: 'Ann', email: 'ann@x' }] } as Deployment;
-    const { text, people } = teamsMessage(d, [{ name: 'Ann', email: 'ann@x' }]);
+    const { text, people } = releaseMessage(d, [{ name: 'Ann', email: 'ann@x' }]);
     expect(text).toContain('Sign-off: @Po, @Ann');
     expect(text).toContain('Please review and approve the PR.');
     expect(people).toEqual([
       { name: 'Ann', email: 'ann@x' },
       { name: 'Po', email: 'po@x' },
     ]);
-    expect(teamsMessage({ ...d, env: 'stg' }, []).text).not.toContain('Sign-off');
+    expect(releaseMessage({ ...d, env: 'stg' }, []).text).not.toContain('Sign-off');
   });
 });
 
