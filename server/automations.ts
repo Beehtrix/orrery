@@ -1,4 +1,5 @@
 import { Cron } from 'croner';
+import { adoptWebhook } from './chat.js';
 import { all, one, run as dbRun } from './db.js';
 import { bus, notify as notifyApp } from './events.js';
 import { type AutomationSpec, runs } from './runs/manager.js';
@@ -19,7 +20,6 @@ export interface Automation {
   writePolicy: 'deny' | 'ask' | 'allow';
   timeoutMinutes: number;
   concurrency: 'skip' | 'queue';
-  webhookUrl?: string;
 }
 
 export interface AutomationView extends Automation {
@@ -104,7 +104,6 @@ export function validateAutomation(input: Partial<Automation>): Automation {
     writePolicy: input.writePolicy ?? 'deny',
     timeoutMinutes: Math.max(1, Math.min(600, input.timeoutMinutes ?? 30)),
     concurrency: input.concurrency ?? 'skip',
-    webhookUrl: input.webhookUrl?.trim() || undefined,
   };
 }
 
@@ -114,7 +113,25 @@ export class AutomationScheduler {
   private readonly queued = new Set<string>();
   private stopped = false;
 
+  /**
+   * Automations used to carry a webhook URL of their own. It is a team chat channel now (Slack, Teams, Discord or any JSON
+   * webhook), so a stored URL moves there once and leaves the automation.
+   */
+  private moveWebhooksToTeamChat(): void {
+    for (const row of all<Row>('SELECT * FROM automations')) {
+      const { webhookUrl, ...rest } = JSON.parse(row.config) as Automation & { webhookUrl?: string };
+      if (webhookUrl === undefined) {
+        continue;
+      }
+      if (webhookUrl.trim().toLowerCase().startsWith('https://')) {
+        adoptWebhook(`${rest.name} (moved from its webhook)`, webhookUrl.trim());
+      }
+      dbRun('UPDATE automations SET config = ? WHERE id = ?', JSON.stringify(rest), row.id);
+    }
+  }
+
   init(): void {
+    this.moveWebhooksToTeamChat();
     for (const a of this.listRaw()) {
       this.schedule(a);
     }
@@ -211,10 +228,9 @@ export class AutomationScheduler {
       servers: a.servers,
       writePolicy: a.writePolicy,
       timeoutMinutes: a.timeoutMinutes,
-      webhookUrl: a.webhookUrl,
     };
     const run = runs.startAutomation(spec, row.last_run_at ?? undefined, async (finished) => {
-      await this.notify(a, finished);
+      this.notify(a, finished);
       if (this.queued.delete(a.id) && !this.stopped) {
         this.trigger(a.id, 'schedule');
       }
@@ -224,24 +240,10 @@ export class AutomationScheduler {
     return run;
   }
 
-  /** Posts the result to an incoming webhook (Teams, Slack or any endpoint accepting {"text": ...}). */
-  private async notify(a: Automation, run: Run): Promise<void> {
+  /** Tells the app a run ended; the team chat channels that picked automations post it. */
+  private notify(a: Automation, run: Run): void {
     const lastAnswer = [...run.transcript].reverse().find((m) => m.role === 'agent')?.text ?? '';
-    // Team chat channels that picked automations get it through the app notification.
     notifyApp({ kind: 'automation', title: `${a.name}: ${run.status}`, body: clip(run.meta.summary || lastAnswer, 3000), link: `/runs/${run.id}`, tag: `automation-${run.id}` });
-    if (!a.webhookUrl || !/^https:\/\//i.test(a.webhookUrl)) {
-      return;
-    }
-    const text = `**${a.name}**: ${run.status}${run.meta.summary ? `\n\n${run.meta.summary}` : ''}\n\n${clip(lastAnswer, 3000)}`;
-    // A webhook that is down must not keep the queued next run from starting.
-    try {
-      const res = await fetch(a.webhookUrl, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ text }), signal: AbortSignal.timeout(30_000) });
-      if (!res.ok) {
-        console.warn(`[automation ${a.name}] webhook answered ${res.status}`);
-      }
-    } catch (e) {
-      console.warn(`[automation ${a.name}] webhook failed: ${errorMessage(e)}`);
-    }
   }
 
   shutdown(): void {

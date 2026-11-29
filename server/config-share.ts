@@ -697,7 +697,7 @@ const dependabotSection: Section<DependabotConfig> = {
   apply: (d) => void dependabot.saveConfig(d),
 };
 
-type AutomationInput = Omit<Automation, 'id' | 'webhookUrl'>;
+type AutomationInput = Omit<Automation, 'id'>;
 const automationByName = (name: string): Automation | undefined => scheduler.list().find((a) => a.name === name);
 
 const automations: Section<AutomationInput> = {
@@ -705,16 +705,14 @@ const automations: Section<AutomationInput> = {
   label: 'Automations',
   description: 'Scheduled agents: instructions, servers, schedule and write policy. Imported paused.',
   exportItems: () =>
-    scheduler.list().map(({ id: _id, webhookUrl, lastRunAt: _a, lastRunId: _b, lastStatus: _c, nextRunAt: _d, ...a }) => ({ key: a.name, data: a, secrets: nonEmpty({ webhookUrl }) })),
+    scheduler.list().map(({ id: _id, lastRunAt: _a, lastRunId: _b, lastStatus: _c, nextRunAt: _d, ...a }) => ({ key: a.name, data: a })),
   parse(data, key) {
-    const { id: _id, webhookUrl: _w, ...a } = validateAutomation({ ...(obj(data, 'Automation') as Partial<Automation>), name: key });
+    const { id: _id, ...a } = validateAutomation({ ...(obj(data, 'Automation') as Partial<Automation>), name: key });
     return a;
   },
   labelOf: (a) => a.name,
   detailOf: (a) => `${a.trigger.type === 'cron' ? a.trigger.expr : a.trigger.type === 'interval' ? `every ${a.trigger.minutes} min` : 'manual'} · writes ${a.writePolicy}`,
   exists: (a) => !!automationByName(a.name),
-  needs: () => [{ name: 'webhookUrl', label: 'Teams/Slack webhook URL' }],
-  stored: (a) => !!automationByName(a.name)?.webhookUrl,
   check(a, _s, ctx) {
     const notes: Note[] = [];
     const missing = a.servers.filter((n) => !mcpKnown(n, ctx));
@@ -732,9 +730,9 @@ const automations: Section<AutomationInput> = {
     }
     return notes;
   },
-  apply(a, s) {
+  apply(a) {
     const existing = automationByName(a.name);
-    scheduler.save({ ...a, id: existing?.id, enabled: existing?.enabled ?? false, webhookUrl: s.webhookUrl || existing?.webhookUrl });
+    scheduler.save({ ...a, id: existing?.id, enabled: existing?.enabled ?? false });
   },
 };
 

@@ -1,6 +1,6 @@
 /**
  * Scheduled agent automations: a handful of saved automations with run history, and "Run now" streaming a
- * scripted run that queries the MCP servers and posts its result to the team webhook.
+ * scripted run that queries the MCP servers; its result goes to the team chat channels.
  */
 import type { Automation, ChatMessage } from '../../types';
 import { DemoHttpError, route } from '../router';
@@ -11,7 +11,6 @@ import { AREA_PATH, ME, PEOPLE, PO, prUrl, SERVICES, SPRINT, STORIES, TASKS, TEA
 type Saved = Omit<Automation, 'lastStatus' | 'nextRunAt'>;
 type Transcript = Omit<ChatMessage, 'ts'>[];
 
-const TEAMS_WEBHOOK = 'https://contoso.webhook.office.example/webhookb2/payments-squad/IncomingWebhook/demo';
 const TZ = Intl.DateTimeFormat().resolvedOptions().timeZone;
 const [, PRIYA, MARCUS, SOFIA, DIEGO, HANNAH] = PEOPLE;
 
@@ -126,7 +125,6 @@ function validate(input: Partial<Automation>, id: string): Saved {
     writePolicy: input.writePolicy ?? 'deny',
     timeoutMinutes: Math.max(1, Math.min(600, input.timeoutMinutes ?? 30)),
     concurrency: input.concurrency ?? 'skip',
-    webhookUrl: input.webhookUrl?.trim() || undefined,
     lastRunAt: previous?.lastRunAt,
     lastRunId: previous?.lastRunId,
   };
@@ -184,7 +182,7 @@ function standupNotes(): string {
 - [AB#${STORIES.refunds.id}](${wiUrl(STORIES.refunds.id)}) needs its technical test before the FA test (${PO.name} asked for Thursday).`;
 }
 
-function errorScript(from: number, webhook?: string): Step[] {
+function errorScript(from: number): Step[] {
   return [
     { think: `Yesterday is ${day(from - DAY)}. I will query Datadog for env:prd errors in that window, group them by service and message, then look at a sample of each group for the cause.` },
     { progress: 'Querying Datadog', done: 0, total: 3 },
@@ -197,7 +195,6 @@ function errorScript(from: number, webhook?: string): Step[] {
     { progress: 'Writing the summary', done: 2, total: 3 },
     { say: errorSummary(from) },
     { meta: { summary: `${ERROR_GROUPS.reduce((n, g) => n + g.count, 0)} prd errors in ${ERROR_GROUPS.length} groups; payments-api capture timeouts trending up.` } },
-    ...(webhook ? [{ tool: 'Post to Teams webhook', category: 'http', detail: `POST ${webhook}`, output: '200 OK', ms: 700 } satisfies Step] : []),
     { progress: 'Done', done: 3, total: 3 },
   ];
 }
@@ -238,7 +235,7 @@ function releaseNotesScript(): Step[] {
 
 function scriptFor(a: Saved, at = Date.now()): Step[] {
   if (/error summary/i.test(a.name)) {
-    return errorScript(at, a.webhookUrl);
+    return errorScript(at);
   }
   if (/standup/i.test(a.name)) {
     return standupScript();
@@ -315,10 +312,10 @@ function seedAll(): void {
     automations.set(id, saved);
     return saved;
   };
-  const errors = add({ ...TEMPLATES[0], enabled: true, trigger: { type: 'cron', expr: '0 8 * * 1-5', timezone: TZ }, servers: ['datadog'], webhookUrl: TEAMS_WEBHOOK }, 'auto-prd-errors');
+  const errors = add({ ...TEMPLATES[0], enabled: true, trigger: { type: 'cron', expr: '0 8 * * 1-5', timezone: TZ }, servers: ['datadog'] }, 'auto-prd-errors');
   seedHistory(errors, [lastWeekday(8, 0, 2), lastWeekday(8, 0, 1), lastWeekday(8, 0)]);
 
-  const standup = add({ ...TEMPLATES[1], enabled: true, trigger: { type: 'cron', expr: '30 8 * * 1-5', timezone: TZ }, servers: ['ado', 'github'], webhookUrl: TEAMS_WEBHOOK }, 'auto-standup');
+  const standup = add({ ...TEMPLATES[1], enabled: true, trigger: { type: 'cron', expr: '30 8 * * 1-5', timezone: TZ }, servers: ['ado', 'github'] }, 'auto-standup');
   seedHistory(standup, [lastWeekday(8, 30, 1), lastWeekday(8, 30)]);
 
   const connectivity = add({ ...TEMPLATES[2], enabled: true, trigger: { type: 'interval', minutes: 240 } }, 'auto-mcp-check');

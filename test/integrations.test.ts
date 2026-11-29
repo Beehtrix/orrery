@@ -2,7 +2,7 @@ import { mkdtempSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
-import { absoluteLink, discordPayload, saveChatChannels, sendToChannel, slackEscape, slackPayload, teamsPayload } from '../server/chat';
+import { absoluteLink, adoptWebhook, chatChannels, chatKindForUrl, discordPayload, genericPayload, payloadFor, saveChatChannels, sendToChannel, slackEscape, slackPayload, teamsPayload } from '../server/chat';
 import { openDb } from '../server/db';
 import { secrets, settings } from '../server/settings';
 import { retryAfterMs, typeFromLabels, urlsIn } from '../server/trackers/common';
@@ -390,9 +390,60 @@ describe('team chat messages', () => {
     expect(p.embeds[0].timestamp).toBe('2026-01-01T00:00:00.000Z');
   });
 
+  it('posts any other service a plain JSON body with the text chat apps show and fields tools can route on', () => {
+    const p = genericPayload({ ...m, body: 'details' }, new Date('2026-01-01T00:00:00Z'));
+
+    expect(p).toEqual({
+      text: 'PR ready\n\ndetails\n\nhttps://app.example/#/runs/1',
+      title: 'PR ready',
+      body: 'details',
+      url: 'https://app.example/#/runs/1',
+      event: 'prReady',
+      source: 'orrery',
+      timestamp: '2026-01-01T00:00:00.000Z',
+    });
+    expect(payloadFor('webhook', m)).toMatchObject({ event: 'prReady', source: 'orrery' });
+    expect((genericPayload({ ...m, body: 'x'.repeat(10_000) }).text as string).length).toBe(4000);
+  });
+
   it('links app paths on the public URL and keeps https links', () => {
     expect(absoluteLink('/runs/1', 'https://orrery.example')).toBe('https://orrery.example/#/runs/1');
     expect(absoluteLink('https://github.com/a/b/pull/1', 'https://orrery.example')).toBe('https://github.com/a/b/pull/1');
+  });
+});
+
+describe('webhooks that belonged to automations', () => {
+  it.each([
+    ['https://hooks.slack.com/services/T/B/X', 'slack'],
+    ['https://discord.com/api/webhooks/1/x', 'discord'],
+    ['https://prod-12.westeurope.logic.azure.com:443/workflows/abc', 'teams'],
+    ['https://contoso.webhook.office.com/webhookb2/abc', 'teams'],
+    ['https://chat.example.com/hooks/abc', 'webhook'],
+    ['not a url', 'webhook'],
+  ])('reads %s as %s', (url, kind) => {
+    expect(chatKindForUrl(url)).toBe(kind);
+  });
+
+  it('turns a stored webhook URL into a channel for automations, once', () => {
+    settings.set('chat.channels', []);
+
+    expect(adoptWebhook('Nightly (moved from its webhook)', 'https://hooks.slack.com/services/N/1/a')).toBe(true);
+    expect(adoptWebhook('Nightly again', 'https://hooks.slack.com/services/N/1/a')).toBe(false);
+
+    const [channel] = chatChannels();
+    expect(chatChannels()).toHaveLength(1);
+    expect(channel).toMatchObject({ kind: 'slack', events: ['automation'], enabled: true });
+    expect(secrets.get(`chat.channel.${channel.id}.url`)).toBe('https://hooks.slack.com/services/N/1/a');
+  });
+
+  it('switches an existing channel with the same URL to automations instead of adding a second one', () => {
+    settings.set('chat.channels', []);
+    saveChatChannels([{ id: 'same', name: 'dev', kind: 'discord', events: ['flow'], enabled: true }], { same: 'https://discord.com/api/webhooks/9/y' });
+
+    expect(adoptWebhook('Report', 'https://discord.com/api/webhooks/9/y')).toBe(true);
+
+    expect(chatChannels()).toHaveLength(1);
+    expect(chatChannels()[0].events).toEqual(['flow', 'automation']);
   });
 });
 

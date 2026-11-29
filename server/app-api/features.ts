@@ -91,7 +91,7 @@ export const FEATURES: Feature[] = [
     pages: ['/automations'],
     prefixes: ['/api/automations', '/api/automation-templates'],
     notes:
-      'Automation body: { name, description?, enabled, trigger: { type: "cron", expr, timezone? } | { type: "interval", minutes } | { type: "manual" }, prompt, agent?, engine?, servers: string[], writePolicy: "deny"|"ask"|"allow", timeoutMinutes, concurrency: "skip"|"queue", webhookUrl? }. GET /api/automation-templates shows complete examples.',
+      'Automation body: { name, description?, enabled, trigger: { type: "cron", expr, timezone? } | { type: "interval", minutes } | { type: "manual" }, prompt, agent?, engine?, servers: string[], writePolicy: "deny"|"ask"|"allow", timeoutMinutes, concurrency: "skip"|"queue" }. GET /api/automation-templates shows complete examples.',
   },
   {
     id: 'rabbitmq',
@@ -216,7 +216,7 @@ export const HINTS: Record<string, string> = {
   'DELETE /api/library/file': 'Query path.',
   'GET /api/audit': 'Query server? ("app" for the app actions of chats), limit?.',
   'PUT /api/settings': 'Body with any of { engine, areas, activeArea, repos, git: { userName, userEmail }, branchPrefix, maxReviewCycles, permissionLevel: "strict"|"balanced"|"autonomous" }.',
-  'PUT /api/team-chat/channels': 'Replaces the Slack/Teams/Discord channels. Body { channels: [{ id, name, kind: "slack"|"teams"|"discord", events: notification kinds, enabled }], urls?: { [id]: webhook URL } }; a stored URL is kept unless sent.',
+  'PUT /api/team-chat/channels': 'Replaces the team chat channels. Body { channels: [{ id, name, kind: "slack"|"teams"|"discord"|"webhook" (any JSON webhook), events: notification kinds, enabled }], urls?: { [id]: webhook URL } }; a stored URL is kept unless sent.',
   'POST /api/team-chat/channels/:id/test': 'Posts a test message to a saved channel; returns { ok, message }.',
   'POST /api/engines/:id/check': 'Validates the connection of a saved engine (signed in or key accepted) and returns its models and default model.',
   'POST /api/config/export': 'Body { sections?, includeSecrets?, password? (required with secrets) }.',

@@ -435,7 +435,6 @@ export interface Automation {
   writePolicy: 'deny' | 'ask' | 'allow';
   timeoutMinutes: number;
   concurrency: 'skip' | 'queue';
-  webhookUrl?: string;
   lastRunAt?: number;
   lastRunId?: string;
   lastStatus?: string;

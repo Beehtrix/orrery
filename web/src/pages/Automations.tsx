@@ -225,13 +225,6 @@ function Editor({
               <option value="queue">Run once after it finishes</option>
             </NativeSelect>
           </Field>
-          <Field label="Notify webhook (Teams/Slack, optional)">
-            <Input
-              value={a.webhookUrl ?? ""}
-              placeholder="https://..."
-              onChange={(e) => set({ webhookUrl: e.target.value })}
-            />
-          </Field>
         </div>
         <Field label="MCP servers (none checked = all enabled servers)">
           <div className="flex flex-wrap gap-2">
@@ -304,7 +297,7 @@ export function AutomationsPage({
     <div className="page">
       <PageHeader
         title="Automations"
-        description="An automation runs an agent with your instructions on a schedule, using your MCP servers. Results land in Runs (and an optional webhook)."
+        description="An automation runs an agent with your instructions on a schedule, using your MCP servers. Results land in Runs, and in the team chat channels that picked automations (Settings > Team chat)."
         actions={
           <>
             <NativeSelect
