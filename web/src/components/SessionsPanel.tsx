@@ -11,6 +11,7 @@ import {
   CodeIcon,
   ExternalLinkIcon,
   FlaskConicalIcon,
+  GitCompareArrowsIcon,
   FolderIcon,
   GitForkIcon,
   GitPullRequestIcon,
@@ -112,6 +113,7 @@ const KIND_ICONS: Record<SessionLeaf['kind'], ReactNode> = {
   fix: <WrenchIcon />,
   autopilot: <WandSparklesIcon />,
   publish: <GitPullRequestIcon />,
+  compare: <GitCompareArrowsIcon />,
 };
 
 function shortAgo(ts: number): string {

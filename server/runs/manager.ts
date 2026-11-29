@@ -10,7 +10,7 @@ import { config, paths } from '../config.js';
 import { all, one, run as dbRun } from '../db.js';
 import { registerBridgeHandlers } from '../engine/bridge.js';
 import { engineFor, isAcpEngine } from '../engine/registry.js';
-import type { EngineSession, PermissionCall, PromptImage } from '../engine/types.js';
+import type { EngineSession, PermissionCall, PromptImage, SessionEvent, UsageReport } from '../engine/types.js';
 import { bus, notify } from '../events.js';
 import { setMcpWriteGuard } from '../mcp/gateway.js';
 import { issueToken, revokeRunTokens } from '../mcp/tokens.js';
@@ -51,6 +51,16 @@ export const PR_WATCH_DAYS = 30;
 /** How often the sessions tree may ask Azure DevOps about the work items of older runs. */
 export const DESCRIBE_EVERY_MS = 5 * 60_000;
 export const TREE_LIMIT = 2000;
+
+/** Observes an engine session without changing it: what a model comparison records about each candidate. */
+export interface SessionTap {
+  onEvent?(e: SessionEvent): void;
+  onPermission?(call: PermissionCall, allowed: boolean): void;
+  onLog?(line: string): void;
+  onUsage?(usage: UsageReport): void;
+  /** The engine session started (its model and engine session id are known). */
+  onStarted?(session: EngineSession): void;
+}
 
 /** An image pasted in the UI, base64 encoded. */
 export type ImageInput = Omit<PromptImage, 'path'>;
@@ -324,7 +334,17 @@ export class RunManager {
     return server ? { [server]: 'tracker' } : {};
   }
 
-  async openSession(run: Run, opts: { agent?: string; readOnly?: boolean; instructions?: string } = {}): Promise<EngineSession> {
+  async openSession(
+    run: Run,
+    opts: {
+      agent?: string;
+      readOnly?: boolean;
+      instructions?: string;
+      tap?: SessionTap;
+      env?: Record<string, string | undefined>;
+      askPermission?: boolean;
+    } = {},
+  ): Promise<EngineSession> {
     const app = run.kind === 'chat' ? this.appHost(run) : undefined;
     if (!this.unregister.has(run.id)) {
       this.unregister.set(
@@ -367,16 +387,28 @@ export class RunManager {
         reportProgress: (p) => run.noteProgress(p.summary, p.done, p.total),
         app,
       },
-      onEvent: (e) => run.onSessionEvent(e),
-      onPermission: (call) => this.onPermission(run, call, opts.readOnly ?? false),
+      onEvent: (e) => {
+        opts.tap?.onEvent?.(e);
+        run.onSessionEvent(e);
+      },
+      onPermission: async (call) => {
+        const allowed = await this.onPermission(run, call, opts.readOnly ?? false);
+        opts.tap?.onPermission?.(call, allowed);
+        return allowed;
+      },
       onLog: (line) => {
+        opts.tap?.onLog?.(line);
         if (/error|fail|denied|unauthori/i.test(line)) {
           console.warn(`[run ${run.id}] ${line}`);
         }
       },
+      onUsage: opts.tap?.onUsage,
+      env: opts.env,
+      askPermission: opts.askPermission,
     });
     run.sessions.add(session);
     await session.start();
+    opts.tap?.onStarted?.(session);
     // Shown in the message box: what the engine runs with when no choice was made.
     if ((session.model && !run.meta.model) || (session.effort && !run.meta.effort)) {
       run.meta.model ??= session.model;

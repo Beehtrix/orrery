@@ -155,8 +155,8 @@ export function lastModels(): Partial<Record<ModelPurpose, string>> {
   return settings.get<Partial<Record<ModelPurpose, string>>>(LAST_KEY, {});
 }
 
-/** Validates a model chosen in the UI against the engine's list (when known) and remembers it for next time. */
-export function chooseModel(purpose: ModelPurpose, model: unknown, engine = 'copilot'): string | undefined {
+/** Validates a model against the engine's list (when known), without remembering it. */
+export function checkModel(model: unknown, engine = 'copilot'): string | undefined {
   if (model === undefined || model === null || model === '') {
     return undefined;
   }
@@ -164,8 +164,16 @@ export function chooseModel(purpose: ModelPurpose, model: unknown, engine = 'cop
   if (typeof model !== 'string' || !MODEL_ID.test(model) || (known?.length && !known.some((m) => m.id === model))) {
     throw new Error(`Unknown model "${String(model).slice(0, 100)}". Pick one from the list.`);
   }
-  settings.set(LAST_KEY, { ...lastModels(), [purpose]: model });
   return model;
+}
+
+/** Validates a model chosen in the UI against the engine's list (when known) and remembers it for next time. */
+export function chooseModel(purpose: ModelPurpose, model: unknown, engine = 'copilot'): string | undefined {
+  const checked = checkModel(model, engine);
+  if (checked) {
+    settings.set(LAST_KEY, { ...lastModels(), [purpose]: checked });
+  }
+  return checked;
 }
 
 /** A model of the engine's cached list; the engine default when none is given. */

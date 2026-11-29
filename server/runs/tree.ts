@@ -74,6 +74,7 @@ const KIND_LABELS: Record<RunKind, string> = {
   fix: 'Fix',
   autopilot: 'Auto-pilot',
   publish: 'Pull request',
+  compare: 'Model comparison',
 };
 
 /** Tasks have no node of their own: their runs sit under the story. Stories, bugs and spikes are top-level. */

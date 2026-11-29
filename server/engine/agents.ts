@@ -160,7 +160,7 @@ export function acpEngine(def: AcpAgentDef): Engine {
         command: base.command,
         args,
         cwd: o.cwd,
-        env,
+        env: { ...env, ...o.env },
         extraEnv: nugetEnv,
         mcpServers,
         authWithApiKey: acpHasApiKey(def),
@@ -170,6 +170,8 @@ export function acpEngine(def: AcpAgentDef): Engine {
         onEvent: o.onEvent,
         onPermission: o.onPermission,
         onLog: o.onLog,
+        onUsage: o.onUsage,
+        askPermission: o.askPermission,
       });
     },
   };

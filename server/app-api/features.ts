@@ -61,6 +61,16 @@ export const FEATURES: Feature[] = [
     notes: E2E_TEST_FORMAT,
   },
   {
+    id: 'compare',
+    title: 'Model comparison',
+    summary:
+      'Runs one task (a work item, a question, a prompt) with several engines and models, in parallel or one after another within what the machine can take, and compares cost, tokens, time, code quality and accuracy side by side.',
+    pages: ['/compare', '/compare/:id'],
+    prefixes: ['/api/compare'],
+    notes:
+      'Check POST /api/compare/capacity first: it says whether the machine can run the candidates at once (ok, warn, block) and what is advised. A warn needs force: true to start.',
+  },
+  {
     id: 'deployments',
     title: 'Deployments',
     summary: 'Releases of components to stg or prd: analyze what a work item needs, start, track, merge, cancel, and the release announcement.',
@@ -190,6 +200,14 @@ export const HINTS: Record<string, string> = {
   'GET /api/workitems/:id/deploy-task': 'Query env ("stg"|"prd"), area?.',
   'GET /api/people': 'Query q (at least 2 characters), area? or organization?.',
   'PUT /api/areas/:name/sign-off': 'Body { signOff: list of sign-off people }.',
+  'POST /api/compare':
+    'Starts a comparison. Body { task: { kind: "implement"|"investigate"|"custom", title, prompt, repo? (required unless investigate), workItem?: { id, area? } (the text is read from the tracker), servers?: read-only MCP servers (investigate), setupCommand? (npm ci...), verifyCommand? (tests run in a clean copy of each result), acceptance?: { path, content, command } (hidden test) }, candidates: [{ engine, model?, effort?, workflow?: "none"|"speckit"|"openspec", label?, price?: { inputPerM, outputPerM } }] (2 to 12; API engines only for investigate), strategy?: "auto"|"parallel"|"sequential", concurrency?, force?, judge?: { engine, model?, passes? }, timeoutMinutes? }.',
+  'POST /api/compare/capacity':
+    'Body { taskKind, candidates: [{ engine }], strategy?, concurrency? }: whether the machine can run them at once, with the reasons.',
+  'POST /api/compare/:id/candidates/:cid/rating': 'Body { stars: 0 to 5 (0 clears), note? }.',
+  'POST /api/compare/:id/winner': 'Body { candidateId } (empty to clear).',
+  'POST /api/compare/:id/judge': 'Re-scores the results. Body { judge?: { engine, model? } }.',
+  'GET /api/compare/:id/candidates/:cid/files/:name': 'name: patch, answer, verify or events (plain text).',
   'POST /api/flows':
     'Starts a flow. Body { area, story: { id, title, url? }, tasks: [{ id, title, repo }], templateId? (GET /api/flows/templates) or steps?: [{ kind, scope }], model?, autopilot?, autoMerge?, prMode?: "single"|"per-task" }. GET /api/flows/stories lists stories with their tasks.',
   'POST /api/flows/pull-request': 'Adopts an existing pull request into a flow. Body { url, autopilot? (default true), autoMerge?, model? }.',
@@ -281,7 +299,13 @@ const BLOCKED_CHANGES: [string, string][] = [
 ];
 
 /** POST endpoints that only compute something. */
-const READ_LIKE = new Set(['POST /api/e2e/parse-curl', 'POST /api/monitoring/instructions/preview', 'POST /api/pr-labels', 'POST /api/config/validate']);
+const READ_LIKE = new Set([
+  'POST /api/compare/capacity',
+  'POST /api/e2e/parse-curl',
+  'POST /api/monitoring/instructions/preview',
+  'POST /api/pr-labels',
+  'POST /api/config/validate',
+]);
 
 export const routeKey = (r: ApiRoute): string => `${r.method} ${r.url}`;
 
@@ -325,6 +349,7 @@ export const PAGE_SECTIONS = [
   'workitems',
   'flows',
   'e2e',
+  'compare',
   'deployments',
   'monitoring',
   'dependabot',

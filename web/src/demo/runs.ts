@@ -303,6 +303,7 @@ const KIND_LABELS: Record<RunKind, string> = {
   fix: 'Fix',
   autopilot: 'Auto-pilot',
   publish: 'Pull request',
+  compare: 'Model comparison',
 };
 
 function node(key: string, label: string, type: SessionNode['type'], extra: Partial<SessionNode> = {}): SessionNode {

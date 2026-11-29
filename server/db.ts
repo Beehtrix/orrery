@@ -42,7 +42,15 @@ CREATE TABLE IF NOT EXISTS tracker_refs (
  * Schema changes made after SCHEMA above was frozen (ALTER TABLE, new indexes...), in order. Each runs once; the database
  * keeps how many ran in PRAGMA user_version. Never edit or reorder an entry that was released: add a new one at the end.
  */
-const MIGRATIONS: string[] = [];
+const MIGRATIONS: string[] = [
+  // Model comparisons: one row per comparison and one per candidate, so each candidate saves its own metrics while the others run.
+  `CREATE TABLE IF NOT EXISTS comparisons (
+    id TEXT PRIMARY KEY, created_at INTEGER NOT NULL, updated_at INTEGER NOT NULL, status TEXT NOT NULL, data TEXT NOT NULL);
+  CREATE INDEX IF NOT EXISTS comparisons_created ON comparisons(created_at DESC);
+  CREATE TABLE IF NOT EXISTS comparison_candidates (
+    id TEXT PRIMARY KEY, comparison_id TEXT NOT NULL, position INTEGER NOT NULL, updated_at INTEGER NOT NULL, status TEXT NOT NULL, data TEXT NOT NULL);
+  CREATE INDEX IF NOT EXISTS comparison_candidates_comparison ON comparison_candidates(comparison_id, position);`,
+];
 
 function migrate(database: DatabaseSync): void {
   const { user_version: done } = database.prepare('PRAGMA user_version').get() as { user_version: number };

@@ -1,5 +1,5 @@
 import { ChevronDownIcon, ChevronRightIcon, ListTreeIcon, RouteIcon } from 'lucide-react';
-import { useState } from 'react';
+import { useMemo, useState } from 'react';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { cn, itemRef } from '@/lib/utils';
@@ -10,6 +10,7 @@ import type { RunSnapshot } from '../../types';
 import { ALL_TASK_ACTIONS, FLOW_LABEL, Node, RowContext, countTasks, isDone, isNotStarted, typeStyle } from './shared';
 import { AssigneeSelect, CopyMenu, StateSelect } from './Selects';
 import { StoryTestMenu, SubtaskDialog, TaskActionBar } from './Actions';
+import { NewComparison } from '../compare/NewComparison';
 
 export function TreeRow({ node, depth, ctx }: { node: Node; depth: number; ctx: RowContext }) {
   const { item } = node;
@@ -21,6 +22,11 @@ export function TreeRow({ node, depth, ctx }: { node: Node; depth: number; ctx: 
   const progress = hasChildren ? countTasks(node) : undefined;
   const itemRuns = ctx.runsFor(item.id);
   const [subtasking, setSubtasking] = useState(false);
+  const [comparing, setComparing] = useState(false);
+  const comparePrefill = useMemo(
+    () => ({ kind: 'implement' as const, workItem: { id: item.id, title: item.title, key: item.key, area: ctx.area }, repo: ctx.repo }),
+    [item.id, item.title, item.key, ctx.area, ctx.repo],
+  );
   const act = async (url: string, body: unknown): Promise<void> => {
     try {
       const run = await post<RunSnapshot>(url, body);
@@ -145,8 +151,9 @@ export function TreeRow({ node, depth, ctx }: { node: Node; depth: number; ctx: 
           )}
           {isTask && <TaskActionBar item={item} ctx={ctx} actions={actions} runs={itemRuns} act={act} />}
         </div>
-        <CopyMenu item={item} onCopied={ctx.onInfo} />
+        <CopyMenu item={item} onCopied={ctx.onInfo} onCompare={item.context || isDone(item) ? undefined : () => setComparing(true)} />
       </div>
+      {comparing && <NewComparison open onClose={() => setComparing(false)} prefill={comparePrefill} onStarted={(id) => ctx.navigate(`/compare/${id}`)} />}
       {subtasking && (
         <SubtaskDialog
           item={item}

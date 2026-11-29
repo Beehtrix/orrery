@@ -1,4 +1,5 @@
 import { createReadStream, existsSync, readdirSync, statSync } from 'node:fs';
+import os from 'node:os';
 import path from 'node:path';
 import { createInterface } from 'node:readline';
 import { config } from './config.js';
@@ -101,6 +102,78 @@ function add(t: UsageTotals, r: UsageRecord): void {
   t.reasoningTokens += r.reasoning;
   t.premiumRequests += r.premium;
   t.aiCredits += r.nanoAiu / 1e9;
+}
+
+export interface SessionUsage {
+  calls: number;
+  inputTokens: number;
+  outputTokens: number;
+  cacheReadTokens: number;
+  cacheWriteTokens: number;
+  reasoningTokens: number;
+  aiCredits: number;
+  costUsd: number;
+  models: string[];
+}
+
+/**
+ * What one Copilot CLI session consumed, read from its own records (`session-state/<id>/events.jsonl`).
+ * Undefined when the session left none (another engine, or the CLI keeps its state elsewhere).
+ */
+export async function copilotSessionUsage(sessionId: string): Promise<SessionUsage | undefined> {
+  if (!/^[\w-]{1,100}$/.test(sessionId)) {
+    return undefined;
+  }
+  const file = path.join(config.copilotHome, 'session-state', sessionId, 'events.jsonl');
+  if (!existsSync(file)) {
+    return undefined;
+  }
+  const records = await readRecords(file);
+  if (!records.length) {
+    return undefined;
+  }
+  const totals = empty();
+  for (const r of records) {
+    add(totals, r);
+  }
+  return {
+    calls: totals.calls,
+    inputTokens: totals.inputTokens,
+    outputTokens: totals.outputTokens,
+    cacheReadTokens: totals.cacheReadTokens,
+    cacheWriteTokens: totals.cacheWriteTokens,
+    reasoningTokens: totals.reasoningTokens,
+    aiCredits: totals.aiCredits,
+    costUsd: totals.aiCredits * USD_PER_AI_CREDIT,
+    models: [...new Set(records.map((r) => r.name))],
+  };
+}
+
+/** Models and tokens of one Claude Code session, from its own log; undefined when there is none. */
+export async function claudeSessionUsage(sessionId: string): Promise<{ models: string[]; total: number } | undefined> {
+  if (!/^[\w-]{1,100}$/.test(sessionId)) {
+    return undefined;
+  }
+  const root = path.join(process.env.CLAUDE_CONFIG_DIR ?? path.join(os.homedir(), '.claude'), 'projects');
+  const dir = existsSync(root) ? readdirSync(root).find((d) => existsSync(path.join(root, d, `${sessionId}.jsonl`))) : undefined;
+  if (!dir) {
+    return undefined;
+  }
+  const answers = new Map<string, { model: string; total: number }>();
+  for await (const line of createInterface({ input: createReadStream(path.join(root, dir, `${sessionId}.jsonl`), 'utf8'), crlfDelay: Infinity })) {
+    try {
+      const m = (JSON.parse(line) as { message?: { id?: string; model?: string; usage?: Record<string, unknown> } }).message;
+      if (m?.id && m.usage && m.model && m.model !== '<synthetic>') {
+        const n = (k: string): number => Number(m.usage?.[k] ?? 0) || 0;
+        // One answer is logged several times as it streams; the last entry is the complete one.
+        answers.set(m.id, { model: m.model, total: n('input_tokens') + n('output_tokens') + n('cache_read_input_tokens') + n('cache_creation_input_tokens') });
+      }
+    } catch {
+      // Partial line while the CLI is writing.
+    }
+  }
+  const all = [...answers.values()];
+  return { models: [...new Set(all.map((a) => a.model))], total: all.reduce((s, a) => s + a.total, 0) };
 }
 
 /** Copilot CLI consumption (all sessions of this account on this host) since the start of the UTC month. */

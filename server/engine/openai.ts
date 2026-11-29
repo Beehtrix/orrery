@@ -4,7 +4,7 @@ import { upstream } from '../mcp/upstream.js';
 import { type ApiConnection, type ApiPreset, secrets } from '../settings.js';
 import { errorMessage } from '../util.js';
 import { BRIDGE_TOOLS } from './bridge.js';
-import type { Engine, EngineSession, EngineSessionOptions, PromptImage } from './types.js';
+import type { Engine, EngineSession, EngineSessionOptions, PromptImage, UsageReport } from './types.js';
 
 type ContentPart = { type: 'text'; text: string } | { type: 'image_url'; image_url: { url: string } };
 
@@ -42,6 +42,33 @@ const BRIDGE_SCHEMAS: Record<string, Record<string, unknown>> = {
   },
 };
 
+/** The `usage` object of a chat completion (OpenAI, Azure, Ollama, LM Studio, OpenRouter...); fields differ a little between them. */
+export interface ChatUsage {
+  prompt_tokens?: number;
+  completion_tokens?: number;
+  input_tokens?: number;
+  output_tokens?: number;
+  cost?: number;
+  prompt_tokens_details?: { cached_tokens?: number; cache_write_tokens?: number } | null;
+  completion_tokens_details?: { reasoning_tokens?: number } | null;
+}
+
+export function parseChatUsage(u: ChatUsage): UsageReport {
+  const n = (v: unknown): number | undefined => (typeof v === 'number' && Number.isFinite(v) ? v : undefined);
+  const input = n(u.prompt_tokens) ?? n(u.input_tokens);
+  const cached = n(u.prompt_tokens_details?.cached_tokens);
+  return {
+    // prompt_tokens includes the cached ones; they are counted apart.
+    inputTokens: input !== undefined ? Math.max(0, input - (cached ?? 0)) : undefined,
+    outputTokens: n(u.completion_tokens) ?? n(u.output_tokens),
+    cacheReadTokens: n(u.prompt_tokens_details?.cached_tokens),
+    cacheWriteTokens: n(u.prompt_tokens_details?.cache_write_tokens),
+    reasoningTokens: n(u.completion_tokens_details?.reasoning_tokens),
+    // OpenRouter reports what the call cost in US dollars.
+    costDelta: n(u.cost) !== undefined ? { amount: u.cost as number, currency: 'USD' } : undefined,
+  };
+}
+
 function toolName(server: string, tool: string): string {
   return `${server}__${tool}`.replace(/[^a-zA-Z0-9_-]/g, '_').slice(0, 64);
 }
@@ -55,6 +82,8 @@ class OpenAiSession implements EngineSession {
   private abort?: AbortController;
   private readonly toolMap = new Map<string, { server: string; tool: string } | { bridge: string } | { app: AppToolName }>();
   private tools: ToolDef[] = [];
+  private lastUsage?: UsageReport;
+  private usageSupported = true;
 
   constructor(
     private readonly o: EngineSessionOptions,
@@ -115,6 +144,10 @@ class OpenAiSession implements EngineSession {
     for (let step = 0; step < MAX_STEPS; step++) {
       const reply = await this.complete(cfg.endpoint, this.o.model || cfg.model, cfg.authHeader, apiKey);
       this.messages.push(reply);
+      if (this.lastUsage) {
+        this.o.onUsage?.({ ...this.lastUsage, model: this.o.model || cfg.model });
+        this.lastUsage = undefined;
+      }
       if (!reply.tool_calls?.length) {
         return 'end_turn';
       }
@@ -183,12 +216,29 @@ class OpenAiSession implements EngineSession {
   }
 
   private async complete(endpoint: string, model: string, authHeader: ApiConnection['authHeader'], apiKey?: string): Promise<ChatMessage> {
-    const res = await fetch(endpoint, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json', ...apiHeaders(endpoint, authHeader, apiKey) },
-      signal: this.abort?.signal,
-      body: JSON.stringify({ model, messages: this.messages, tools: this.tools.length ? this.tools : undefined, stream: true }),
-    });
+    const request = (withUsage: boolean): Promise<Response> =>
+      fetch(endpoint, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', ...apiHeaders(endpoint, authHeader, apiKey) },
+        signal: this.abort?.signal,
+        body: JSON.stringify({
+          model,
+          messages: this.messages,
+          tools: this.tools.length ? this.tools : undefined,
+          stream: true,
+          stream_options: withUsage ? { include_usage: true } : undefined,
+        }),
+      });
+    // `stream_options` is how OpenAI-compatible endpoints report token usage; the few that reject it are asked again without.
+    let res = await request(this.usageSupported);
+    if (res.status === 400 && this.usageSupported) {
+      const text = await res.text();
+      if (!/stream_options|include_usage/i.test(text)) {
+        throw new Error(`Model endpoint returned ${res.status}: ${text.slice(0, 500)}`);
+      }
+      this.usageSupported = false;
+      res = await request(false);
+    }
     if (!res.ok || !res.body) {
       throw new Error(`Model endpoint returned ${res.status}: ${(await res.text()).slice(0, 500)}`);
     }
@@ -211,7 +261,11 @@ class OpenAiSession implements EngineSession {
         }
         const json = JSON.parse(data) as {
           choices?: { delta?: { content?: string; tool_calls?: { index: number; id?: string; function?: { name?: string; arguments?: string } }[] } }[];
+          usage?: ChatUsage | null;
         };
+        if (json.usage) {
+          this.lastUsage = parseChatUsage(json.usage);
+        }
         const delta = json.choices?.[0]?.delta;
         if (delta?.content) {
           content += delta.content;

@@ -1,5 +1,6 @@
 import type { FastifyInstance } from 'fastify';
 import { installAppApi } from './app-api/catalog.js';
+import { registerCompareRoutes } from './compare/routes.js';
 import { registerConfigShareRoutes } from './config-share.js';
 import { registerDependabotRoutes } from './dependabot/routes.js';
 import { registerDeployRoutes } from './deploy/routes.js';
@@ -45,6 +46,7 @@ export function registerApi(app: FastifyInstance): void {
   registerReviewRoutes(app);
   registerRabbitRoutes(app);
   registerE2eRoutes(app);
+  registerCompareRoutes(app);
   registerUpdateRoutes(app);
   registerConfigShareRoutes(app);
 }
