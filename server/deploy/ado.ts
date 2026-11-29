@@ -10,8 +10,8 @@ export interface DeployConfig {
   /** Datadog `env` tag of each environment, for the rollout check. */
   datadogEnv: { stg: string; prd: string };
   argocdUrl: { stg: string; prd: string };
-  /** Post the announcement to Teams when the release PR is ready. */
-  teamsAnnounce: boolean;
+  /** Announce the release in the team chat channels that picked release announcements, when its PR is ready. */
+  announce: boolean;
 }
 
 /** Empty until the user describes their GitOps repository and release pipelines in Settings > Deployments. */
@@ -23,7 +23,7 @@ export const DEFAULT_DEPLOY_CONFIG: DeployConfig = {
   prdPipelineId: 0,
   datadogEnv: { stg: 'stg', prd: 'prd' },
   argocdUrl: { stg: '', prd: '' },
-  teamsAnnounce: false,
+  announce: false,
 };
 
 export type DeployEnv = 'stg' | 'prd';

@@ -3,6 +3,7 @@ import { config } from './config.js';
 import { type AppEvent, bus, type NotificationKind } from './events.js';
 import { secrets, settings } from './settings.js';
 import { retryAfterMs } from './trackers/common.js';
+import { flowAuthHeader } from './flowAuth.js';
 import { errorMessage } from './util.js';
 
 /**
@@ -23,14 +24,17 @@ export const CHAT_KINDS: ChatKind[] = ['slack', 'teams', 'discord', 'webhook'];
 /** How each kind is named in messages. */
 const APP_NAMES: Record<ChatKind, string> = { slack: 'Slack', teams: 'Teams', discord: 'Discord', webhook: 'The webhook' };
 
-export const NOTIFICATION_KINDS: NotificationKind[] = ['agentInput', 'prReady', 'deployment', 'flow', 'dependabot', 'review', 'update', 'e2e', 'automation'];
+/** What a channel can pick: the app's notifications, and the release announcements people edit before they go out. */
+export type ChatEvent = NotificationKind | 'release';
+
+export const NOTIFICATION_KINDS: ChatEvent[] = ['agentInput', 'prReady', 'deployment', 'flow', 'dependabot', 'review', 'update', 'e2e', 'automation', 'release'];
 
 export interface ChatChannel {
   id: string;
   name: string;
   kind: ChatKind;
   /** Notifications posted to it. */
-  events: NotificationKind[];
+  events: ChatEvent[];
   enabled: boolean;
 }
 
@@ -41,17 +45,21 @@ export interface ChatStatus {
 }
 
 export interface ChatMessage {
-  kind: NotificationKind | 'test';
+  kind: ChatEvent | 'test';
   title: string;
   body: string;
   /** Absolute link to open, or none. */
   url?: string;
+  /** Name of the link's button; "Open in Orrery" when none. */
+  linkTitle?: string;
+  /** People named as @Name in the body: Teams turns the ones with an e-mail into mentions. */
+  people?: { name: string; email?: string }[];
 }
 
 const KEY = 'chat.channels';
 const urlKey = (id: string): string => `chat.channel.${id}.url`;
 
-const LABELS: Record<NotificationKind | 'test', string> = {
+const LABELS: Record<ChatEvent | 'test', string> = {
   agentInput: 'An agent needs you',
   prReady: 'Pull request ready to merge',
   deployment: 'Deployment',
@@ -61,11 +69,12 @@ const LABELS: Record<NotificationKind | 'test', string> = {
   update: 'Orrery update',
   e2e: 'End-to-end test',
   automation: 'Automation',
+  release: 'Release announcement',
   test: 'Test message',
 };
 
 /** Same hues as the browser notifications. */
-const COLORS: Record<NotificationKind | 'test', number> = {
+const COLORS: Record<ChatEvent | 'test', number> = {
   agentInput: 0xf59e0b,
   prReady: 0x10b981,
   deployment: 0x0ea5e9,
@@ -75,6 +84,7 @@ const COLORS: Record<NotificationKind | 'test', number> = {
   update: 0x14b8a6,
   e2e: 0xa855f7,
   automation: 0x64748b,
+  release: 0x0ea5e9,
   test: 0x6366f1,
 };
 
@@ -102,7 +112,7 @@ export function slackEscape(s: string): string {
  */
 export function slackPayload(m: ChatMessage): Record<string, unknown> {
   const label = LABELS[m.kind];
-  const link = m.url ? ` · <${m.url.replace(/[|>]/g, encodeURIComponent)}|Open in Orrery>` : '';
+  const link = m.url ? ` · <${m.url.replace(/[|>]/g, encodeURIComponent)}|${slackEscape(m.linkTitle ?? 'Open in Orrery')}>` : '';
   return {
     text: clip(`${m.title}${m.body ? `: ${m.body}` : ''}`, 4000),
     blocks: [
@@ -119,6 +129,9 @@ export function slackPayload(m: ChatMessage): Record<string, unknown> {
  * limited to 28 KB.
  */
 export function teamsPayload(m: ChatMessage): Record<string, unknown> {
+  if (m.people) {
+    return teamsCard(m.title || LABELS[m.kind], m.body, m.people, m.url, m.linkTitle);
+  }
   const card = {
     $schema: 'http://adaptivecards.io/schemas/adaptive-card.json',
     type: 'AdaptiveCard',
@@ -128,9 +141,36 @@ export function teamsPayload(m: ChatMessage): Record<string, unknown> {
       ...(m.body.trim() ? [{ type: 'TextBlock', text: clip(m.body, 20_000), wrap: true }] : []),
       { type: 'TextBlock', text: LABELS[m.kind], isSubtle: true, size: 'Small', spacing: 'Small', wrap: true },
     ],
-    actions: m.url ? [{ type: 'Action.OpenUrl', title: 'Open in Orrery', url: m.url }] : [],
+    actions: m.url ? [{ type: 'Action.OpenUrl', title: m.linkTitle ?? 'Open in Orrery', url: m.url }] : [],
   };
   return { type: 'message', attachments: [{ contentType: 'application/vnd.microsoft.card.adaptive', contentUrl: null, content: card }] };
+}
+
+/**
+ * Adaptive card of a message that tags people: `@Name` of a known person (one with an e-mail) becomes a mention, URLs become
+ * links. Workflows that post the whole body need the card at the top, the Teams webhook template reads attachments: both are sent.
+ */
+export function teamsCard(title: string, text: string, people: { name: string; email?: string }[], url?: string, linkTitle = 'Open in Orrery'): Record<string, unknown> {
+  const tagged = people.filter((p): p is { name: string; email: string } => !!p.email && text.includes(`@${p.name}`));
+  let body = text.replace(/(?<!\]\()\bhttps?:\/\/[^\s)]+/g, (link) => `[${link}](${link})`);
+  for (const p of tagged) {
+    body = body.split(`@${p.name}`).join(`<at>${p.name}</at>`);
+  }
+  const card = {
+    $schema: 'http://adaptivecards.io/schemas/adaptive-card.json',
+    type: 'AdaptiveCard',
+    version: '1.4',
+    body: [
+      { type: 'TextBlock', weight: 'Bolder', size: 'Medium', wrap: true, text: title },
+      ...body
+        .split(/\r?\n/)
+        .filter((l) => l.trim())
+        .map((l) => ({ type: 'TextBlock', wrap: true, spacing: 'Small', text: l })),
+    ],
+    actions: url ? [{ type: 'Action.OpenUrl', title: linkTitle, url }] : [],
+    msteams: { width: 'Full', entities: tagged.map((p) => ({ type: 'mention', text: `<at>${p.name}</at>`, mentioned: { id: p.email, name: p.name } })) },
+  };
+  return { ...card, attachments: [{ contentType: 'application/vnd.microsoft.card.adaptive', content: card }] };
 }
 
 /**
@@ -222,23 +262,49 @@ export function chatKindForUrl(url: string): ChatKind {
  * Makes sure a webhook URL kept elsewhere (the old per-automation webhook) is a channel that receives automation
  * notifications: an existing channel with the same URL is switched to them, otherwise one is added. True when something changed.
  */
-export function adoptWebhook(name: string, url: string): boolean {
+export function adoptWebhook(name: string, url: string, event: ChatEvent = 'automation'): boolean {
   const channels = chatChannels();
   const existing = channels.find((c) => secrets.get(urlKey(c.id)) === url);
   if (existing) {
-    if (existing.events.includes('automation')) {
+    if (existing.events.includes(event)) {
       return false;
     }
     settings.set(
       KEY,
-      channels.map((c) => (c === existing ? { ...c, events: [...c.events, 'automation' as const] } : c)),
+      channels.map((c) => (c === existing ? { ...c, events: [...c.events, event] } : c)),
     );
     return true;
   }
   const id = randomUUID();
   secrets.set(urlKey(id), url);
-  settings.set(KEY, [...channels, { id, name: name.slice(0, 100), kind: chatKindForUrl(url), events: ['automation'], enabled: true } satisfies ChatChannel]);
+  settings.set(KEY, [...channels, { id, name: name.slice(0, 100), kind: chatKindForUrl(url), events: [event], enabled: true } satisfies ChatChannel]);
   return true;
+}
+
+/** The enabled channels that picked release announcements. */
+export function announcementChannels(): ChatChannel[] {
+  return chatChannels().filter((c) => c.enabled && c.events.includes('release'));
+}
+
+/**
+ * Posts a release announcement to every channel that picked it. Resolves when at least one took it (the ones that did not
+ * are returned), and throws when none did or no channel picked it.
+ */
+export async function announce(m: Omit<ChatMessage, 'kind'>): Promise<{ posted: string[]; failed: { channel: string; error: string }[] }> {
+  const channels = announcementChannels();
+  if (!channels.length) {
+    throw new Error('No team chat channel receives release announcements: pick "Release announcements" on a channel in Settings > Team chat.');
+  }
+  const results = await Promise.allSettled(channels.map((c) => sendToChannel(c, { ...m, kind: 'release' })));
+  const posted = channels.filter((_, i) => results[i].status === 'fulfilled').map((c) => c.name);
+  const failed = channels.flatMap((c, i) => {
+    const r = results[i];
+    return r.status === 'rejected' ? [{ channel: c.name, error: errorMessage(r.reason) }] : [];
+  });
+  if (!posted.length) {
+    throw new Error(failed.map((f) => `${f.channel}: ${f.error}`).join('; '));
+  }
+  return { posted, failed };
 }
 
 /** Validates and saves the channels; `urls` holds new webhook URLs by channel id ('' removes one, the mask keeps it). */
@@ -261,7 +327,7 @@ export function saveChatChannels(input: unknown, urls: Record<string, string> = 
     if (!CHAT_KINDS.includes(c.kind as ChatKind)) {
       throw new Error(`unknown chat app ${String(c.kind).slice(0, 20)}`);
     }
-    const events = (Array.isArray(c.events) ? c.events : []).filter((e): e is NotificationKind => NOTIFICATION_KINDS.includes(e as NotificationKind));
+    const events = (Array.isArray(c.events) ? c.events : []).filter((e): e is ChatEvent => NOTIFICATION_KINDS.includes(e as ChatEvent));
     return { id, name, kind: c.kind as ChatKind, events: [...new Set(events)], enabled: c.enabled !== false };
   });
   for (const [id, url] of Object.entries(urls)) {
@@ -295,9 +361,15 @@ interface Delivery {
 
 /** One POST of the payload, read the way each service documents its answer. */
 async function post(kind: ChatKind, url: string, payload: unknown): Promise<Delivery> {
+  // A Teams workflow set to "any user in my tenant" wants a Microsoft token instead of a signature in the URL.
+  const auth = kind === 'teams' ? await flowAuthHeader(url) : undefined;
   const res = await fetch(url, {
     method: 'POST',
-    headers: { 'Content-Type': 'application/json', ...(kind === 'discord' ? { 'User-Agent': `DiscordBot (${config.publicUrl}, ${config.version})` } : {}) },
+    headers: {
+      'Content-Type': 'application/json',
+      ...(auth ? { Authorization: auth } : {}),
+      ...(kind === 'discord' ? { 'User-Agent': `DiscordBot (${config.publicUrl}, ${config.version})` } : {}),
+    },
     body: JSON.stringify(payload),
     signal: AbortSignal.timeout(30_000),
   });

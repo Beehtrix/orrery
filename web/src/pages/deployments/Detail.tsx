@@ -300,7 +300,7 @@ export function DeploymentDetail({
           </Step>
         </ol>
         <section className="flex flex-col gap-2">
-          <h3 className="text-sm font-medium">Teams announcement</h3>
+          <h3 className="text-sm font-medium">Release announcement</h3>
           {d.watched && !d.announcement && (
             <p className="text-xs text-muted-foreground">
               Not sent automatically: whoever started this release may have

@@ -23,7 +23,7 @@ import { Textarea } from "@/components/ui/textarea";
 import { post, put, timeAgo } from "../../api";
 import { Deployment, ENV_NAME, useNow } from "./shared";
 
-/** Full Teams message: editable title and text, who gets tagged, and the auto-send countdown. */
+/** Full release announcement: editable title and text, who gets tagged, and the auto-send countdown. */
 export function AnnouncementEditor({
   d,
   onChanged,
@@ -81,7 +81,7 @@ export function AnnouncementEditor({
       setDirty(false);
       onChanged(next);
       if (next.draft.status === "failed") {
-        setError(next.draft.error ?? "Could not post to Teams.");
+        setError(next.draft.error ?? "Could not post the announcement.");
       } else {
         onDone?.();
       }
@@ -102,7 +102,7 @@ export function AnnouncementEditor({
         <Alert variant="info">
           <TimerIcon />
           <AlertDescription>
-            Sending to Teams in {seconds} s. Edit the message to pause, or
+            Sending to the team chat in {seconds} s. Edit the message to pause, or
             choose an action below.
           </AlertDescription>
         </Alert>
@@ -114,7 +114,7 @@ export function AnnouncementEditor({
       )}
       {a.status === "sent" && (
         <p className="flex items-center gap-1.5 text-xs text-emerald-600 dark:text-emerald-300">
-          <CheckCircle2Icon className="size-3.5" /> Posted to Teams{" "}
+          <CheckCircle2Icon className="size-3.5" /> Posted to the team chat{" "}
           {timeAgo(a.sentAt)}.
         </p>
       )}
@@ -246,12 +246,12 @@ export function AnnouncementDialog({
           <DialogHeader>
             <DialogTitle className="flex items-center gap-2">
               <GitPullRequestIcon className="size-5 text-primary" /> Release PR
-              ready: announce in Teams
+              ready: announce it
             </DialogTitle>
             <DialogDescription>
               {current.component} {current.releaseTag} to{" "}
               {ENV_NAME[current.env].toLowerCase()}. This message goes to the
-              Teams webhook set in Settings.{" "}
+              team chat channels that picked release announcements.{" "}
               <Button
                 variant="link"
                 className="h-auto p-0"
