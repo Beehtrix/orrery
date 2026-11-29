@@ -49,7 +49,7 @@ import {
 } from "@/components/ui/tooltip";
 import { cn } from "@/lib/utils";
 import { del, post, useEvents, useLoad } from "../api";
-import { typeStyle } from "../pages/WorkItems";
+import { typeStyle } from "../pages/workitems/shared";
 import type { RunSnapshot, SessionLeaf, SessionNode } from "../types";
 
 const PREFS_KEY = "orrery:sessions";
