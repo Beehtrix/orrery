@@ -17,6 +17,12 @@ const fake = vi.hoisted(() => ({ reminders: 0, stubborn: false, envs: [] as Reco
 /** The "origin" repository the candidates work from, created by the test. */
 const origin = vi.hoisted(() => ({ dir: '' }));
 
+// The plan must not depend on the machine the tests run on: a small, busy CI runner rightly asks for a confirmation.
+vi.mock('../server/compare/capacity', async (original) => ({
+  ...(await original<object>()),
+  sampleHost: async () => ({ cpuCores: 16, cpuBusy: 0, memTotalMb: 32_768, memAvailableMb: 24_000, limitedBy: 'host', platform: 'linux', sampledAt: 0 }),
+}));
+
 /** What the fake agents do in their checkout: one commits its work, one leaves it uncommitted, one does nothing. */
 vi.mock('../server/engine/registry', async (original) => {
   const real = await original<typeof import('../server/engine/registry')>();
