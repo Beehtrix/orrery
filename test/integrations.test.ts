@@ -3,7 +3,7 @@ import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 import { absoluteLink, adoptWebhook, chatChannels, chatKindForUrl, discordPayload, genericPayload, payloadFor, saveChatChannels, sendToChannel, slackEscape, slackPayload, teamsPayload } from '../server/chat';
-import { openDb } from '../server/db';
+import { openDb, run as dbRun } from '../server/db';
 import { secrets, settings } from '../server/settings';
 import { retryAfterMs, typeFromLabels, urlsIn } from '../server/trackers/common';
 import { trackerAccountKey, trackerTokenKey } from '../server/trackers/credentials';
@@ -483,5 +483,23 @@ describe('team chat delivery', () => {
     expect(secrets.get('chat.channel.k1.url')).toBe('https://prod.logic.azure.com/x');
     expect(() => saveChatChannels([{ id: 'k1', name: 'keep', kind: 'teams', events: [], enabled: true }], { k1: 'http://insecure' })).toThrow(/https/);
     expect(() => saveChatChannels([{ id: 'x', name: 'x', kind: 'irc', events: [], enabled: true }])).toThrow(/unknown chat app/);
+  });
+});
+
+describe('secrets that cannot be read', () => {
+  it('say so once in the log instead of looking unset', () => {
+    // Given a stored value that does not decrypt (the master key changed, or the row is damaged)
+    dbRun('INSERT INTO secrets(key, value) VALUES(?, ?)', 'broken.secret', 'v1:AAAA');
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+
+    // When it is read twice
+    const first = secrets.get('broken.secret');
+    const second = secrets.get('broken.secret');
+
+    // Then it reads as unset, and the log names the key once
+    expect([first, second]).toEqual([undefined, undefined]);
+    expect(warn).toHaveBeenCalledTimes(1);
+    expect(warn.mock.calls[0][0]).toContain('broken.secret');
+    warn.mockRestore();
   });
 });

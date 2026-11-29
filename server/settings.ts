@@ -23,6 +23,16 @@ export const settings = {
   },
 };
 
+const undecryptable = new Set<string>();
+
+/** Logs once per key: the value is there but not readable, which looks like "not set" to every caller. */
+export function warnUndecryptable(key: string): void {
+  if (!undecryptable.has(key)) {
+    undecryptable.add(key);
+    console.warn(`Cannot decrypt "${key}": the master key changed or the value is damaged. Enter it again in Settings.`);
+  }
+}
+
 export const secrets = {
   get(key: string): string | undefined {
     const row = one<{ value: string }>('SELECT value FROM secrets WHERE key = ?', key);
@@ -32,6 +42,7 @@ export const secrets = {
     try {
       return decrypt(row.value);
     } catch {
+      warnUndecryptable(key);
       return undefined;
     }
   },

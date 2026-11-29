@@ -68,7 +68,12 @@ export async function searchWorkItems(area: TrackerArea, text: string, limit = 2
   const q = text.trim().toLowerCase();
   const words = q.split(/\s+/).filter(Boolean);
   const id = /^#?(\d+)$/.exec(q)?.[1];
-  const [sprint, backlog] = await Promise.all([tracker.load('sprint').catch(() => undefined), tracker.load('backlog').catch(() => undefined)]);
+  const loads = await Promise.allSettled([tracker.load('sprint'), tracker.load('backlog')]);
+  const failed = loads.find((l): l is PromiseRejectedResult => l.status === 'rejected');
+  if (failed && loads.every((l) => l.status === 'rejected')) {
+    throw failed.reason;
+  }
+  const [sprint, backlog] = loads.map((l) => (l.status === 'fulfilled' ? l.value : undefined));
   const seen = new Set<number>();
   return [...(sprint?.items ?? []), ...(backlog?.items ?? [])]
     .filter((w) => !w.context && !seen.has(w.id) && seen.add(w.id))
