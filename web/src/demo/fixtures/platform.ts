@@ -8,7 +8,8 @@ import type { ModelsView } from '../../components/ModelSelect';
 import type { ReviewWatchView } from '../../components/ReviewRequests';
 import type { UpdateView } from '../../components/UpdateBanner';
 import type { Totals, UsageSummary } from '../../components/UsageWidget';
-import type { DeployConfigView, LibraryFile } from '../../pages/Settings';
+import type { DeployConfigView } from '../../pages/Settings';
+import type { LibraryFile } from '../../pages/Library';
 import type { ConsoleState, PersonRef, SettingsView, SignInStatus, TrackerArea, TrackerKind, TrackerProfile, VendorPortal } from '../../types';
 import { DemoHttpError, route } from '../router';
 import { ago, clone, DAY, emit, HOUR, MINUTE, newId, notify, sleep } from '../util';
@@ -21,7 +22,7 @@ const ME_LOGIN = `${login(ME)}-contoso`;
 
 // ---------- auth and setup ----------
 
-route('GET', '/api/auth/state', (): AuthState & { authDisabled: boolean } => ({ passphraseSet: true, authenticated: true, authDisabled: false, setupCompleted: true }));
+route('GET', '/api/auth/state', (): AuthState & { authDisabled: boolean } => ({ passphraseSet: true, authenticated: true, authDisabled: false, setupRequired: false, setupCompleted: true }));
 route('POST', '/api/auth/setup', () => ({ ok: true }));
 route('POST', '/api/auth/login', () => ({ ok: true }));
 // Locking would leave the demo on a passphrase prompt nobody knows, so logout is a no-op.

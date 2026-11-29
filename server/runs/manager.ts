@@ -17,7 +17,7 @@ import {
   selectForEstimate,
   taskingMarker,
 } from '../trackers/estimate.js';
-import { isOpenState, refOf, branchRef } from '../trackers/common.js';
+import { isOpenState, branchRef } from '../trackers/common.js';
 import { TRACKER_MCP, normalizeArea, trackerContext, trackerFor } from '../trackers/index.js';
 import { boardLabel } from '../trackers/profiles.js';
 import type { FieldUpdate, TeamMember, Tracker, WorkItem, WorkItemSnapshot, WorkItemState, WorkItemViewKind } from '../trackers/types.js';
@@ -38,7 +38,7 @@ import { fixCoderPrompt, fixPublisherPrompt, fixReviewerPrompt } from '../monito
 import { testPortalsFor } from '../portals.js';
 import type { Finding } from '../monitoring/types.js';
 import { type TrackerArea, type RepoConfig, defaults, settings } from '../settings.js';
-import { errorMessage, newId } from '../util.js';
+import { errorMessage, escapeHtml, newId } from '../util.js';
 import { internalHeaders, notifySupervisor, ownedByOther, selfOwner, supervised } from '../worker.js';
 import { decide, PERMISSION_LEVELS, type PermissionLevel } from './permission.js';
 import {
@@ -65,7 +65,7 @@ import {
   writeHandoffPrompt,
 } from './prompts.js';
 import { copyRunImages, deleteLive, saveRunImage } from './live.js';
-import { escapeHtml, testPageComment } from './testPage.js';
+import { testPageComment } from './testPage.js';
 import { ACTIVE, type ChatMessage, type ImplementMode, Run, type RunKind, type RunMeta, type RunSnapshot, type RunStatus, StoppedError } from './run.js';
 import { type SessionNode, type TreeFlow, type TreeRun, buildTree, needsDescription, nestsUnderParent, workItemMeta } from './tree.js';
 
@@ -543,7 +543,6 @@ export class RunManager {
 
   /** Wraps a job: status handling, errors, cleanup of sessions and tokens. */
   private async execute(run: Run, job: () => Promise<void>, onEnd?: () => Promise<void>): Promise<void> {
-    const startedAt = Date.now();
     run.stopped = false;
     run.meta.error = undefined;
     run.meta.owner = selfOwner(config.port);

@@ -49,6 +49,13 @@ export function mask(text: string): string {
   return SECRET_PATTERNS.reduce((acc, [re, to]) => acc.replace(re, to), text);
 }
 
+const HTML_ESCAPES: Record<string, string> = { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' };
+
+/** Text safe to put in HTML, attribute values included. */
+export function escapeHtml(s: string): string {
+  return s.replace(/[&<>"']/g, (c) => HTML_ESCAPES[c]);
+}
+
 export function clip(text: string, max: number): string {
   return text.length > max ? `${text.slice(0, max)}...` : text;
 }

@@ -1,7 +1,8 @@
+import { githubApi } from '../githubApi.js';
 import { bus, notify } from '../events.js';
 import { type GqlContext, checksState, latestChecks } from '../flows/github.js';
 import { settings } from '../settings.js';
-import { checkGithub, githubToken } from '../signin/signin.js';
+import { checkGithub } from '../signin/signin.js';
 import { errorMessage } from '../util.js';
 
 export interface ReviewWatchConfig {
@@ -184,22 +185,7 @@ function cleanList(values: unknown, pattern: RegExp, what: string): string[] {
   return [...new Set(list)];
 }
 
-async function gh<T>(path: string, body?: unknown): Promise<T> {
-  const token = githubToken();
-  if (!token) {
-    throw new Error('Sign in to GitHub in Settings > Accounts first.');
-  }
-  const res = await fetch(`https://api.github.com${path}`, {
-    method: body === undefined ? 'GET' : 'POST',
-    headers: { Authorization: `Bearer ${token}`, Accept: 'application/vnd.github+json', 'X-GitHub-Api-Version': '2022-11-28', 'User-Agent': 'orrery' },
-    body: body === undefined ? undefined : JSON.stringify(body),
-    signal: AbortSignal.timeout(30_000),
-  });
-  if (!res.ok) {
-    throw new Error(`GitHub ${res.status}: ${(await res.text()).slice(0, 200)}`);
-  }
-  return (await res.json()) as T;
-}
+const gh = <T>(path: string, body?: unknown): Promise<T> => githubApi<T>(path, { body });
 
 async function searchPrs(q: string): Promise<SearchItem[]> {
   const items: SearchItem[] = [];

@@ -1,3 +1,4 @@
+import { githubApi, githubResponse } from './githubApi.js';
 import { githubToken } from './signin/signin.js';
 
 export interface GithubRepo {
@@ -40,15 +41,9 @@ export async function listGithubRepos(refresh = false): Promise<GithubRepo[]> {
   if (!refresh && cache?.token === token && Date.now() - cache.at < CACHE_MS) {
     return cache.repos;
   }
-  const base = 'https://api.github.com/user/repos?per_page=100&sort=pushed&affiliation=owner,collaborator,organization_member';
+  const base = '/user/repos?per_page=100&sort=pushed&affiliation=owner,collaborator,organization_member';
   const fetchPage = async (page: number): Promise<{ items: ApiRepo[]; last: number }> => {
-    const res = await fetch(`${base}&page=${page}`, {
-      headers: { Authorization: `Bearer ${token}`, Accept: 'application/vnd.github+json', 'X-GitHub-Api-Version': '2022-11-28', 'User-Agent': 'orrery' },
-      signal: AbortSignal.timeout(30_000),
-    });
-    if (!res.ok) {
-      throw new Error(`GitHub API ${res.status}: ${(await res.text()).slice(0, 300)}`);
-    }
+    const res = await githubResponse(`${base}&page=${page}`);
     const last = Number(/[?&]page=(\d+)>;\s*rel="last"/.exec(res.headers.get('link') ?? '')?.[1] ?? page);
     return { items: (await res.json()) as ApiRepo[], last };
   };
@@ -81,11 +76,8 @@ export async function listGithubOrgs(refresh = false): Promise<string[]> {
   }
   const [repos, member] = await Promise.all([
     listGithubRepos(refresh),
-    fetch('https://api.github.com/user/orgs?per_page=100', {
-      headers: { Authorization: `Bearer ${token}`, Accept: 'application/vnd.github+json', 'X-GitHub-Api-Version': '2022-11-28', 'User-Agent': 'orrery' },
-      signal: AbortSignal.timeout(30_000),
-    })
-      .then(async (res) => (res.ok ? ((await res.json()) as { login: string }[]).map((o) => o.login) : []))
+    githubApi<{ login: string }[]>('/user/orgs?per_page=100')
+      .then((orgs) => orgs.map((o) => o.login))
       .catch(() => [] as string[]),
   ]);
 

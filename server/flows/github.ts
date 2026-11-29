@@ -1,4 +1,4 @@
-import { githubToken } from '../signin/signin.js';
+import { githubApi } from '../githubApi.js';
 import type { StepProgress, StepProgressItem } from './types.js';
 
 /** Signature every auto-pilot reply ends with; a thread whose last comment has it is waiting for the reviewer. */
@@ -83,28 +83,7 @@ export function parsePrUrl(url: string): PrRef | undefined {
   return m ? { owner: m[1], repo: m[2], number: Number(m[3]) } : undefined;
 }
 
-async function gh<T>(path: string, init: { method?: string; body?: unknown } = {}): Promise<T> {
-  const token = githubToken();
-  if (!token) {
-    throw new Error('Sign in to GitHub in Settings > Accounts first.');
-  }
-  const res = await fetch(`https://api.github.com${path}`, {
-    method: init.method ?? 'GET',
-    headers: {
-      Authorization: `Bearer ${token}`,
-      Accept: 'application/vnd.github+json',
-      'X-GitHub-Api-Version': '2022-11-28',
-      'User-Agent': 'orrery',
-      ...(init.body !== undefined ? { 'Content-Type': 'application/json' } : {}),
-    },
-    body: init.body !== undefined ? JSON.stringify(init.body) : undefined,
-    signal: AbortSignal.timeout(30_000),
-  });
-  if (!res.ok) {
-    throw new Error(`GitHub ${res.status}: ${(await res.text()).slice(0, 300)}`);
-  }
-  return (await res.json()) as T;
-}
+const gh = <T>(path: string, init: { method?: string; body?: unknown } = {}): Promise<T> => githubApi<T>(path, init);
 
 const CONTEXTS = `contexts(first:60){nodes{__typename
   ... on CheckRun{databaseId name status conclusion detailsUrl checkSuite{app{slug} workflowRun{workflow{name}}}}

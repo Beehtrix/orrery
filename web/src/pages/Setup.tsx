@@ -49,7 +49,7 @@ export function SetupPage({
   const [pass2, setPass2] = useState("");
   const [error, setError] = useState<string>();
   const [testRun, setTestRun] = useState<string>();
-  const mcp = useLoad<McpStatus[]>("/api/mcp");
+  const mcp = useLoad<McpStatus[]>(step > 0 ? "/api/mcp" : undefined);
   useEvents("mcp", () => mcp.reload());
 
   const savePassphrase = async (): Promise<void> => {

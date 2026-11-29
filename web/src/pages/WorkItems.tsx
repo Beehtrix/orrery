@@ -156,14 +156,14 @@ const IMPLEMENT_MODES: {
     label: "Agent, in my local folder",
     icon: <FolderGit2Icon />,
     hint: (root) =>
-      `Same agent flow in a checkout under ${root}\_orrery you can watch and open in VS Code.`,
+      `Same agent flow in a checkout under ${root}_orrery you can watch and open in VS Code.`,
   },
   {
     mode: "vscode",
     label: "Hand off to VS Code",
     icon: <SquareArrowOutUpRightIcon />,
     hint: (root) =>
-      `Prepares the branch under ${root}\_orrery with a /wi-<id> prompt; you run Copilot agent mode yourself.`,
+      `Prepares the branch under ${root}_orrery with a /wi-<id> prompt; you run Copilot agent mode yourself.`,
   },
 ];
 

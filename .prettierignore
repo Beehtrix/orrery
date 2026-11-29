@@ -1,0 +1,8 @@
+dist
+node_modules
+.data
+package-lock.json
+web/src/demo/fixtures
+mcp-runtimes
+assets
+*.md

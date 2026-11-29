@@ -31,7 +31,8 @@ import { ACP_AGENTS, acpApiKeySecret } from './engine/agents.js';
 import { apiKeySecret } from './engine/openai.js';
 import { TRACKER_LABELS, trackerFor } from './trackers/index.js';
 import { errorMessage } from './util.js';
-import { badRequest, normalizeRepo, validateArea, validateServer, validEngineSettings } from './validate.js';
+import { badRequest } from './http.js';
+import { normalizeRepo, validateArea, validateServer, validEngineSettings } from './validate.js';
 
 export const CONFIG_FORMAT = 'orrery/config';
 const MAX_ITEMS = 500;

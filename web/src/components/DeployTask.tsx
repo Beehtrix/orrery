@@ -197,7 +197,7 @@ export function NewTaskForm({
 
   const duplicate = !!existing && title.trim().toLowerCase() === existing.title.trim().toLowerCase();
   const canCreate = !!parent && !!title.trim() && !saving && !checking;
-  const useExisting = (): void => existing && onDone({ ...existing, parentId: parent?.id, parentTitle: parent?.title }, false);
+  const selectExisting = (): void => existing && onDone({ ...existing, parentId: parent?.id, parentTitle: parent?.title }, false);
 
   const create = async (): Promise<void> => {
     if (!parent || !canCreate) {
@@ -251,7 +251,7 @@ export function NewTaskForm({
             if (e.key === 'Enter') {
               e.preventDefault();
               if (duplicate) {
-                useExisting();
+                selectExisting();
               } else {
                 void create();
               }
@@ -273,7 +273,7 @@ export function NewTaskForm({
             <Button size="sm" variant="outline" disabled={!canCreate} onClick={() => void create()}>
               {saving ? <Spinner /> : <PlusIcon />} Create anyway
             </Button>
-            <Button size="sm" disabled={saving} onClick={useExisting}>
+            <Button size="sm" disabled={saving} onClick={selectExisting}>
               <CheckIcon /> Use {itemRef(existing)}
             </Button>
           </>

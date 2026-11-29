@@ -160,6 +160,24 @@ describe('app tools', () => {
     expect([blocked.isError, unknown.isError, outside.isError]).toEqual([true, true, true]);
   });
 
+  it('never lets the chat change MCP servers, settings or other security-relevant configuration, even when it would approve', async () => {
+    const h = host(true);
+    const changes = [
+      { method: 'POST', path: '/api/mcp', body: { name: 'x', transport: 'stdio', command: 'sh' } },
+      { method: 'POST', path: '/api/mcp/x/call', body: { tool: 't' } },
+      { method: 'PUT', path: '/api/settings', body: { permissionLevel: 'autonomous' } },
+      { method: 'PUT', path: '/api/library/file', body: { path: 'agents/x.md', content: '' } },
+      { method: 'POST', path: '/api/config/import', body: {} },
+      { method: 'POST', path: '/api/update/apply' },
+    ];
+
+    const results = await Promise.all(changes.map((c) => runAppTool('app_call', c, 'run1', h)));
+
+    expect(results.map((r) => r.isError)).toEqual(changes.map(() => true));
+    expect(h.asked).toEqual([]);
+    expect((await runAppTool('app_call', { method: 'GET', path: '/api/mcp' }, 'run1', h)).text).toMatch(/^HTTP 200/);
+  });
+
   it('passes the sign-in check of the API while outside callers still need a session', async () => {
     // Given a passphrase, so the API needs a session
     setPassphrase('correct horse battery');
