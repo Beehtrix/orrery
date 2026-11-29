@@ -8,7 +8,7 @@ import type { ModelsView } from '../../components/ModelSelect';
 import type { ReviewWatchView } from '../../components/ReviewRequests';
 import type { UpdateView } from '../../components/UpdateBanner';
 import type { Totals, UsageSummary } from '../../components/UsageWidget';
-import type { DeployConfigView } from '../../pages/Settings';
+import type { DeployConfigView } from '../../pages/settings/Deploy';
 import type { LibraryFile } from '../../pages/Library';
 import type { ConsoleState, PersonRef, SettingsView, SignInStatus, TrackerArea, TrackerKind, TrackerProfile, VendorPortal } from '../../types';
 import { DemoHttpError, route } from '../router';
