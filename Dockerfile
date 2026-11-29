@@ -1,5 +1,9 @@
 # syntax=docker/dockerfile:1.7
 
+# Versions of the tools the agents use are pinned, so a rebuild gives the image you tested; raise them here to update.
+ARG UV_VERSION=0.13.10
+FROM ghcr.io/astral-sh/uv:${UV_VERSION} AS uv
+
 # ---------- build ----------
 FROM node:24-bookworm-slim AS build
 WORKDIR /src
@@ -44,7 +48,7 @@ COPY mcp-runtimes/mssql/server.py /opt/mcp/mssql/server.py
 RUN python3 -m venv /opt/mcp/mssql \
  && /opt/mcp/mssql/bin/pip install --no-cache-dir pyodbc "mcp<2"
 
-COPY --from=ghcr.io/astral-sh/uv:latest /uv /uvx /usr/local/bin/
+COPY --from=uv /uv /uvx /usr/local/bin/
 
 # AWS CLI v2 (AWS sign-in and the awslabs MCP servers) and the GitLab CLI.
 ARG GLAB_VERSION=1.66.0
@@ -83,10 +87,16 @@ RUN apt-get update \
 
 # Coding agents driven over ACP (GitHub Copilot CLI, Claude Code, Codex, Gemini CLI), the Snyk CLI (official Snyk MCP:
 # `snyk mcp -t stdio`) and the Playwright MCP server with its matching Chromium.
+ARG COPILOT_VERSION=1.0.117
+ARG CLAUDE_ACP_VERSION=0.113.0
+ARG CODEX_ACP_VERSION=2.12.1
+ARG GEMINI_CLI_VERSION=0.71.1
+ARG SNYK_VERSION=1.1309.0
+ARG PLAYWRIGHT_MCP_VERSION=0.0.86
 ENV PLAYWRIGHT_BROWSERS_PATH=/ms-playwright
-RUN npm install -g --no-audit --no-fund @github/copilot @agentclientprotocol/claude-agent-acp @agentclientprotocol/codex-acp @google/gemini-cli snyk \
+RUN npm install -g --no-audit --no-fund "@github/copilot@${COPILOT_VERSION}" "@agentclientprotocol/claude-agent-acp@${CLAUDE_ACP_VERSION}" "@agentclientprotocol/codex-acp@${CODEX_ACP_VERSION}" "@google/gemini-cli@${GEMINI_CLI_VERSION}" "snyk@${SNYK_VERSION}" \
  && if [ "$INSTALL_PLAYWRIGHT" = "true" ]; then \
-      npm install -g --no-audit --no-fund @playwright/mcp \
+      npm install -g --no-audit --no-fund "@playwright/mcp@${PLAYWRIGHT_MCP_VERSION}" \
       && PW_CLI="$(find /usr/local/lib/node_modules/@playwright/mcp -path '*/node_modules/playwright/cli.js' | head -n1)" \
       && node "${PW_CLI:-/usr/local/lib/node_modules/@playwright/mcp/node_modules/playwright/cli.js}" install --with-deps chromium \
       && chmod -R a+rx /ms-playwright; \
