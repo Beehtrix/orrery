@@ -28,7 +28,7 @@ import { SaveStatus, useAutoSave, useSaveStatusSlot } from "@/lib/autosave";
 import { NOTIFICATION_KINDS, type NotificationKind } from "@/lib/notifications";
 import { post, put, timeAgo, useLoad } from "../api";
 
-type ChatKind = "slack" | "teams" | "discord";
+type ChatKind = "slack" | "teams" | "discord" | "webhook";
 
 interface ChatChannel {
   id: string;
@@ -74,6 +74,12 @@ const APPS: Record<
     setup:
       "Create a webhook for the Discord channel and copy its URL. Mentions in the messages are turned off, so nothing pings anyone.",
   },
+  webhook: {
+    label: "Other webhook",
+    placeholder: "https://...",
+    setup:
+      'For any other service that takes a JSON POST (Mattermost, Rocket.Chat, Google Chat, n8n, Zapier...). The body is { "text", "title", "body", "url", "event", "source": "orrery", "timestamp" }: chat apps show "text", automation tools can route on "event".',
+  },
 };
 
 /** Notifications a new channel starts with. */
@@ -97,7 +103,7 @@ function newChannel(kind: ChatKind): ChatChannel {
   };
 }
 
-/** Slack, Teams and Discord channels that receive the app's notifications through an incoming webhook. */
+/** Slack, Teams, Discord and other webhook channels that receive the app's notifications. */
 export function ChatChannelSettings() {
   const view = useLoad<ChatView>("/api/team-chat/channels");
   const [channels, setChannels] = useState<ChatChannel[]>();
@@ -202,9 +208,10 @@ export function ChatChannelSettings() {
           chat
         </CardTitle>
         <CardDescription>
-          Post notifications to Slack, Microsoft Teams or Discord channels
-          through their incoming webhooks. Messages are only sent: nothing has
-          to reach this server from the outside.
+          Post notifications (agents that need you, pull requests, deployments,
+          flows, automations...) to Slack, Microsoft Teams, Discord or any
+          service with a webhook. Messages are only sent: nothing has to reach
+          this server from the outside.
         </CardDescription>
         <CardAction className="flex flex-wrap gap-2">
           {(Object.keys(APPS) as ChatKind[]).map((kind) => (

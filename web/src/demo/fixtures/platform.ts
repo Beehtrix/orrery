@@ -1029,7 +1029,7 @@ const EXTRA_PEOPLE: PersonRef[] = [
 interface DemoChannel {
   id: string;
   name: string;
-  kind: 'slack' | 'teams' | 'discord';
+  kind: 'slack' | 'teams' | 'discord' | 'webhook';
   events: string[];
   enabled: boolean;
 }

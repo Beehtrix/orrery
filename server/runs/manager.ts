@@ -101,7 +101,6 @@ export interface AutomationSpec {
   servers: string[];
   writePolicy: 'deny' | 'ask' | 'allow';
   timeoutMinutes: number;
-  webhookUrl?: string;
 }
 
 export function permissionLevel(): PermissionLevel {
