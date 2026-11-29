@@ -1,6 +1,7 @@
 import { hoursFromSeconds, htmlToText, requestJson, sameUrl } from './common.js';
 import { requireToken } from './credentials.js';
 import { keepTypes } from './github.js';
+import { errorMessage } from '../util.js';
 import type { ArtifactLink, FieldUpdate, Iteration, TeamMember, Tracker, TrackerArea, WorkItem, BoardLoad, WorkItemSource, WorkItemState, WorkItemViewKind } from './types.js';
 
 const PER_PAGE = 100;
@@ -229,10 +230,14 @@ export class GitLabTracker implements Tracker {
         throw new Error(r.workItemUpdate.errors.join('; '));
       }
     } catch {
-      await this.request(`${this.api}/issues/${created.iid}/links`, 'POST', { target_project_id: this.projectPath, target_issue_iid: parentIssue.iid }).catch(() => undefined);
+      await this.request(`${this.api}/issues/${created.iid}/links`, 'POST', { target_project_id: this.projectPath, target_issue_iid: parentIssue.iid }).catch((e: unknown) =>
+        console.warn(`GitLab issue #${created.iid} was created but not linked to #${parentIssue.iid}: ${errorMessage(e)}`),
+      );
     }
     if (fields.originalEstimate) {
-      await this.update(created.iid, { originalEstimate: fields.originalEstimate }).catch(() => undefined);
+      await this.update(created.iid, { originalEstimate: fields.originalEstimate }).catch((e: unknown) =>
+        console.warn(`GitLab issue #${created.iid} was created without its estimate: ${errorMessage(e)}`),
+      );
     }
 
     return created.iid;

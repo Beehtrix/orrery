@@ -2,7 +2,7 @@ import { existsSync, mkdirSync, rmSync } from 'node:fs';
 import path from 'node:path';
 import { config, paths } from './config.js';
 import type { RepoConfig } from './settings.js';
-import { execText, slug } from './util.js';
+import { errorMessage, execText, slug } from './util.js';
 
 const branchDir = (branch: string): string => branch.replace(/[^A-Za-z0-9._-]+/g, '-');
 
@@ -124,23 +124,28 @@ export async function configureGit(identity: { name?: string; email?: string }):
     return;
   }
   const helper = `!node ${paths.gitCredentialHelper}`;
+  const configure = (...args: string[]): Promise<void> =>
+    git(['config', '--global', ...args]).then(
+      () => undefined,
+      (e: unknown) => console.warn(`git config ${args.join(' ')} failed: ${errorMessage(e)}`),
+    );
   // The empty entry drops helpers from lower-priority config for these hosts, such as the one VS Code Dev Containers
   // adds to /etc/gitconfig: it forwards to the host's Git Credential Manager, which asks to pick an account when several are stored.
   for (const url of CREDENTIAL_URLS) {
-    await git(['config', '--global', '--replace-all', `credential.${url}.helper`, '']).catch(() => undefined);
-    await git(['config', '--global', '--add', `credential.${url}.helper`, helper]).catch(() => undefined);
+    await configure('--replace-all', `credential.${url}.helper`, '');
+    await configure('--add', `credential.${url}.helper`, helper);
   }
   // Earlier versions set the helper for every host, after the Dev Containers one.
   await git(['config', '--global', '--fixed-value', '--unset-all', 'credential.helper', helper]).catch(() => undefined);
-  await git(['config', '--global', 'credential.useHttpPath', 'true']).catch(() => undefined);
-  await git(['config', '--global', 'init.defaultBranch', 'main']).catch(() => undefined);
+  await configure('credential.useHttpPath', 'true');
+  await configure('init.defaultBranch', 'main');
   // Folders mounted from Windows belong to another uid; git would refuse them as "dubious ownership".
-  await git(['config', '--global', '--replace-all', 'safe.directory', '*']).catch(() => undefined);
+  await configure('--replace-all', 'safe.directory', '*');
   if (identity.name) {
-    await git(['config', '--global', 'user.name', identity.name]).catch(() => undefined);
+    await configure('user.name', identity.name);
   }
   if (identity.email) {
-    await git(['config', '--global', 'user.email', identity.email]).catch(() => undefined);
+    await configure('user.email', identity.email);
   }
 }
 

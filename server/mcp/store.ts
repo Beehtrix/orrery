@@ -1,5 +1,6 @@
 import { all, one, run } from '../db.js';
 import { decrypt, encrypt } from '../vault.js';
+import { warnUndecryptable } from '../settings.js';
 import type { McpServerConfig } from './types.js';
 
 interface Row {
@@ -16,6 +17,7 @@ function fromRow(row: Row): McpServerConfig {
     try {
       secret = JSON.parse(decrypt(row.secret));
     } catch {
+      warnUndecryptable(`mcp.${row.name}`);
       secret = {};
     }
   }
