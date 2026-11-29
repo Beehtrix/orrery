@@ -7,7 +7,7 @@ import { Input } from '@/components/ui/input';
 import { Spinner } from '@/components/ui/spinner';
 import { itemRef } from '@/lib/utils';
 import { get, post, useLoad } from '../api';
-import type { DeployEnv } from '../pages/Deployments';
+import type { DeployEnv } from '../pages/deployments/shared';
 import type { WorkItemSnapshot } from '../types';
 import { type WorkItemHit, WorkItemPicker } from './WorkItemPicker';
 

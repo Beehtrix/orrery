@@ -11,7 +11,7 @@ import {
 } from "lucide-react";
 import { type ReactNode } from "react";
 import { type BadgeVariant } from "@/components/ui/badge";
-import { type DeployEnv } from "../Deployments";
+import { type DeployEnv } from "../deployments/shared";
 import { type E2eSummary } from "../e2e/access";
 import type {
   Iteration,
