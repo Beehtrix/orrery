@@ -14,10 +14,14 @@ import { errorMessage } from './util.js';
  * - Microsoft Teams: the Workflows "When a Teams webhook request is received" trigger (Office 365 connectors were
  *   retired in May 2026): https://learn.microsoft.com/en-us/connectors/teams/
  * - Discord: https://docs.discord.com/developers/resources/webhook#execute-webhook
+ * - Anything else (Mattermost, Rocket.Chat, Google Chat, n8n, Zapier...): a plain JSON POST, see genericPayload.
  */
-export type ChatKind = 'slack' | 'teams' | 'discord';
+export type ChatKind = 'slack' | 'teams' | 'discord' | 'webhook';
 
-export const CHAT_KINDS: ChatKind[] = ['slack', 'teams', 'discord'];
+export const CHAT_KINDS: ChatKind[] = ['slack', 'teams', 'discord', 'webhook'];
+
+/** How each kind is named in messages. */
+const APP_NAMES: Record<ChatKind, string> = { slack: 'Slack', teams: 'Teams', discord: 'Discord', webhook: 'The webhook' };
 
 export const NOTIFICATION_KINDS: NotificationKind[] = ['agentInput', 'prReady', 'deployment', 'flow', 'dependabot', 'review', 'update', 'e2e', 'automation'];
 
@@ -78,7 +82,7 @@ const COLORS: Record<NotificationKind | 'test', number> = {
  * Least time between two posts to one channel: Slack allows about one message a second per channel; Teams throttles
  * a webhook above four requests a second; Discord answers 429 with how long to wait.
  */
-const SPACING_MS: Record<ChatKind, number> = { slack: 1000, teams: 250, discord: 0 };
+const SPACING_MS: Record<ChatKind, number> = { slack: 1000, teams: 250, discord: 0, webhook: 250 };
 /** Longest wait a 429 may ask for before the message is dropped. */
 const MAX_RETRY_WAIT_MS = 60_000;
 
@@ -149,8 +153,28 @@ export function discordPayload(m: ChatMessage, now = new Date()): Record<string,
   };
 }
 
+/**
+ * Any other service that takes a JSON POST. `text` is what chat apps with an incoming webhook show (Mattermost, Rocket.Chat,
+ * Google Chat and the old Teams connectors read it); the other fields let automation tools (n8n, Zapier, Power Automate)
+ * route on the notification.
+ */
+export function genericPayload(m: ChatMessage, now = new Date()): Record<string, unknown> {
+  const label = LABELS[m.kind];
+  const text = `${m.title || label}${m.body.trim() ? `\n\n${m.body}` : ''}${m.url ? `\n\n${m.url}` : ''}`;
+  return { text: clip(text, 4000), title: m.title || label, body: m.body, url: m.url, event: m.kind, source: 'orrery', timestamp: now.toISOString() };
+}
+
 export function payloadFor(kind: ChatKind, m: ChatMessage): Record<string, unknown> {
-  return kind === 'slack' ? slackPayload(m) : kind === 'teams' ? teamsPayload(m) : discordPayload(m);
+  switch (kind) {
+    case 'slack':
+      return slackPayload(m);
+    case 'teams':
+      return teamsPayload(m);
+    case 'discord':
+      return discordPayload(m);
+    default:
+      return genericPayload(m);
+  }
 }
 
 /** Absolute link of a notification: an https URL as is, an app path on the public URL. */
@@ -175,6 +199,46 @@ const status = new Map<string, ChatStatus>();
 
 export function chatStatus(id: string): ChatStatus {
   return status.get(id) ?? {};
+}
+
+/** The chat app a webhook URL belongs to, by its host; any other URL is a plain JSON webhook. */
+export function chatKindForUrl(url: string): ChatKind {
+  let host = '';
+  try {
+    host = new URL(url).hostname.toLowerCase();
+  } catch {
+    return 'webhook';
+  }
+  if (host === 'hooks.slack.com') {
+    return 'slack';
+  }
+  if (/(^|\.)discord(app)?\.com$/.test(host)) {
+    return 'discord';
+  }
+  return /(^|\.)(logic\.azure\.com|powerplatform\.com|office\.com)$/.test(host) ? 'teams' : 'webhook';
+}
+
+/**
+ * Makes sure a webhook URL kept elsewhere (the old per-automation webhook) is a channel that receives automation
+ * notifications: an existing channel with the same URL is switched to them, otherwise one is added. True when something changed.
+ */
+export function adoptWebhook(name: string, url: string): boolean {
+  const channels = chatChannels();
+  const existing = channels.find((c) => secrets.get(urlKey(c.id)) === url);
+  if (existing) {
+    if (existing.events.includes('automation')) {
+      return false;
+    }
+    settings.set(
+      KEY,
+      channels.map((c) => (c === existing ? { ...c, events: [...c.events, 'automation' as const] } : c)),
+    );
+    return true;
+  }
+  const id = randomUUID();
+  secrets.set(urlKey(id), url);
+  settings.set(KEY, [...channels, { id, name: name.slice(0, 100), kind: chatKindForUrl(url), events: ['automation'], enabled: true } satisfies ChatChannel]);
+  return true;
 }
 
 /** Validates and saves the channels; `urls` holds new webhook URLs by channel id ('' removes one, the mask keeps it). */
@@ -266,7 +330,7 @@ function describe(kind: ChatKind, d: Delivery): string {
   if (d.status === 413 || /entity too large/i.test(d.detail)) {
     return 'Teams refused the message: it is larger than 28 KB.';
   }
-  return `${kind === 'teams' ? 'Teams' : kind === 'slack' ? 'Slack' : 'Discord'} ${d.status}${d.detail ? `: ${d.detail}` : ''}`;
+  return `${APP_NAMES[kind]} ${d.status}${d.detail ? `: ${d.detail}` : ''}`;
 }
 
 const queues = new Map<string, Promise<unknown>>();
