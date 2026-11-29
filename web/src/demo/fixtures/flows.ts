@@ -2,7 +2,7 @@
  * Flows: a story's tasks taken from implementation to staging step by step. The engine below advances each flow
  * on timers and starts the same scripted agent runs as the Work items page, so step previews show live output.
  */
-import type { Flow } from '../../pages/Flows';
+import type { Flow } from '../../pages/flows/shared';
 import type { RunSnapshot } from '../../types';
 import { dispatch, DemoHttpError, route } from '../router';
 import { getRun, seedRun, setTreeSources, startRun, type Step } from '../runs';

@@ -74,7 +74,8 @@ import {
   useCodingModelChoice,
 } from "../components/ModelSelect";
 import { DeployDialog, type DeployEnv } from "./Deployments";
-import { StartFlowDialog, type StoryForFlow } from "./Flows";
+import { StartFlowDialog } from "./flows/Dialogs";
+import type { StoryForFlow } from "./flows/shared";
 import { WORK_ITEM_HANDOFF } from "./E2e";
 import { e2eAccess, type E2eSummary } from "./e2e/access";
 import type {

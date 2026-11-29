@@ -53,7 +53,8 @@ import {
 } from "./pages/Deployments";
 import { DependabotPage, type DependabotView } from "./pages/Dependabot";
 import { E2ePage } from "./pages/E2e";
-import { type Flow, FlowsPage } from "./pages/Flows";
+import { FlowsPage } from "./pages/Flows";
+import type { Flow } from "./pages/flows/shared";
 import { InvestigatePage, RunsPage } from "./pages/Investigate";
 import { McpServersPage } from "./pages/McpServers";
 import { MonitoringPage } from "./pages/Monitoring";
