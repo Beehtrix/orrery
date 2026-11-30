@@ -4,6 +4,7 @@ import {
   CalendarClockIcon,
   ClipboardListIcon,
   FlaskConicalIcon,
+  GitCompareArrowsIcon,
   GitPullRequestIcon,
   LockIcon,
   MessageSquareTextIcon,
@@ -37,6 +38,7 @@ import { useTheme } from '@/theme';
 import { get, post, useEvents, useLoad } from './api';
 import { isDemoMode } from './demo/mode';
 import { AutomationsPage } from './pages/Automations';
+import { ComparePage } from './pages/Compare';
 import { DeploymentsPage } from './pages/Deployments';
 import { AnnouncementDialog } from './pages/deployments/AnnouncementDialog';
 import type { Deployment } from './pages/deployments/shared';
@@ -103,6 +105,7 @@ const NAV: { group: string; items: NavItem[] }[] = [
       { path: '/workitems', label: 'Work items', icon: <ClipboardListIcon /> },
       { path: '/flows', label: 'Flows', icon: <RouteIcon /> },
       { path: '/e2e', label: 'E2E tests', icon: <FlaskConicalIcon /> },
+      { path: '/compare', label: 'Compare models', icon: <GitCompareArrowsIcon /> },
       { path: '/deployments', label: 'Deployments', icon: <RocketIcon /> },
     ],
   },
@@ -198,6 +201,8 @@ function Shell() {
   useEvents('dependabot', () => dependabot.reload());
   const e2eRuns = useLoad<{ status: string }[]>('/api/e2e/runs?limit=50');
   useEvents('e2e.run', () => e2eRuns.reload());
+  const comparisons = useLoad<{ status: string }[]>('/api/compare');
+  useEvents('compare', () => comparisons.reload());
   useBrowserNotifications(navigate);
   const [sessions, updateSessions] = useSessionsPrefs();
   const sessionsTree = useSessionsTree(sessions.showArchived);
@@ -226,6 +231,9 @@ function Shell() {
       break;
     case 'e2e':
       page = <E2ePage path={path} navigate={navigate} />;
+      break;
+    case 'compare':
+      page = <ComparePage comparisonId={id} navigate={navigate} />;
       break;
     case 'deployments':
       page = <DeploymentsPage deploymentId={id} navigate={navigate} />;
@@ -300,6 +308,10 @@ function Shell() {
               tooltip: `${plural(active, noun)} working`,
             }
           : undefined;
+      }
+      case '/compare': {
+        const comparing = (comparisons.data ?? []).filter((x) => x.status === 'running' || x.status === 'judging').length;
+        return comparing ? { tone: 'active', count: comparing, tooltip: plural(comparing, 'comparison') + ' running' } : undefined;
       }
       case '/mcp':
         return failing

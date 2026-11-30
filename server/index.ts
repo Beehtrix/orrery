@@ -8,6 +8,7 @@ import { startChatNotifications } from './chat.js';
 import { config, paths } from './config.js';
 import { openDb, pruneOldRows } from './db.js';
 import { registerBridge } from './engine/bridge.js';
+import { compare } from './compare/service.js';
 import { configureGit } from './git.js';
 import { seedAssets } from './library.js';
 import { dependabot } from './dependabot/service.js';
@@ -89,6 +90,7 @@ async function main(): Promise<void> {
   monitoring.init();
   deployments.init();
   flows.init();
+  compare.init();
   e2eRunner.init();
   dependabot.init();
   reviews.init();
@@ -130,6 +132,7 @@ async function main(): Promise<void> {
     monitoring.shutdown();
     deployments.shutdown();
     flows.shutdown();
+    compare.shutdown();
     e2eRunner.shutdown();
     await recorder.shutdown();
     dependabot.shutdown();

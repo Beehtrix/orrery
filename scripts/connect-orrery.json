@@ -1,0 +1,30 @@
+{
+  "format": "orrery/config",
+  "version": 1,
+  "exportedAt": "2026-11-29T00:00:00.000Z",
+  "appVersion": "0.1.0",
+  "sections": {
+    "ado": [
+      {
+        "key": "orrery",
+        "data": {
+          "provider": "github",
+          "organization": "arax-zaeimi",
+          "project": "orrery",
+          "team": "",
+          "areaPath": "",
+          "workItemTypes": [],
+          "stateAfterPullRequest": ""
+        }
+      }
+    ],
+    "repos": [
+      {
+        "key": "orrery",
+        "data": {
+          "url": "https://github.com/arax-zaeimi/orrery.git"
+        }
+      }
+    ]
+  }
+}

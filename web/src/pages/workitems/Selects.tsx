@@ -1,4 +1,15 @@
-import { CheckIcon, ChevronDownIcon, ClipboardCheckIcon, CopyIcon, EllipsisIcon, ExternalLinkIcon, LinkIcon, UserCheckIcon, UserXIcon } from 'lucide-react';
+import {
+  CheckIcon,
+  ChevronDownIcon,
+  ClipboardCheckIcon,
+  CopyIcon,
+  EllipsisIcon,
+  ExternalLinkIcon,
+  LinkIcon,
+  UserCheckIcon,
+  UserXIcon,
+  GitCompareArrowsIcon,
+} from 'lucide-react';
 import { useEffect, useState } from 'react';
 import { Button } from '@/components/ui/button';
 import {
@@ -204,7 +215,7 @@ export function StateSelect({
   );
 }
 
-export function CopyMenu({ item, onCopied }: { item: WorkItem; onCopied: (m: string) => void }) {
+export function CopyMenu({ item, onCopied, onCompare }: { item: WorkItem; onCopied: (m: string) => void; onCompare?: () => void }) {
   const run = (label: string, text: string, html?: string): void => void copy(text, html).then(() => onCopied(`${label} copied`));
   return (
     <DropdownMenu>
@@ -219,6 +230,11 @@ export function CopyMenu({ item, onCopied }: { item: WorkItem; onCopied: (m: str
             <ExternalLinkIcon /> Open
           </a>
         </DropdownMenuItem>
+        {onCompare && (
+          <DropdownMenuItem onSelect={onCompare}>
+            <GitCompareArrowsIcon /> Compare models...
+          </DropdownMenuItem>
+        )}
         <DropdownMenuSeparator />
         <DropdownMenuItem onSelect={() => run('Link', item.url)}>
           <LinkIcon /> Copy link

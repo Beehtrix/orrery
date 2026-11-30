@@ -11,6 +11,7 @@ The name comes from the clockwork model of the solar system: many independent pa
 | **Chat**                          | Investigate issues across dev, staging and production with any engine and the MCP servers you pick (databases, logs, wikis, clouds, source control, work items). Tabular answers download as CSV, diagrams render as Mermaid. Restore or fork a chat from any message, change its model, reasoning effort and servers mid-conversation, and let it drive the app itself (start a flow, run an E2E test...) with your approval for every change. |
 | **E2E tests**                     | End-to-end tests designed on a canvas or recorded in a live browser: HTTP calls, browser steps with sign-in, messages, database checks and commands, run per environment and exported as evidence (HTML, Markdown, JUnit, zip). Stories, bugs and dev tasks design them; technical and FA test tasks replay the story's tests.                                                                    |
 | **Work items**                    | Your sprint and backlog from Azure DevOps, Jira, GitHub Issues, GitLab Issues or Linear as a tree. Per task: **Implement** (agent codes in a git worktree, reviews itself, fixes, opens the pull request), **Test** (local, dev or staging technical test with evidence), **Subtask** and **Estimate sprint**. States follow the pull request: in review when it opens, closed when it merges. |
+| **Compare models**                | Give one task (a work item, a question or a prompt) to several engines and models, in parallel or one after another within what your machine can take, and compare cost, tokens, time, code quality and accuracy side by side to pick the model that suits you. |
 | **Flows**                         | A story's pipeline as steps: implement, review, merge, wait for the dev deploy, test, release. Runs unattended and stops for a human when needed.                                                                                                                                                                                                                                              |
 | **Monitoring**                    | A daily report of errors per service from Datadog, security findings from Dependabot and Snyk, and a suggested fix per finding that an agent can implement.                                                                                                                                                                                                                                    |
 | **Deployments**                   | Optional GitOps releases through Azure Pipelines with Argo CD or Datadog rollout checks (configure your repository and pipelines in Settings). Start one from a task or story (its deploy task is created when missing), or watch a release someone else started from its pipeline run or pull request link; production releases tag the board's sign-off people.                              |
@@ -59,6 +60,41 @@ The four newer trackers follow their documented APIs only: Trello REST, ClickUp 
 - **monday.com**: the labels of the Status column are the states (done labels are finished), the first People column is the assignee and the first Long text column the description. Subitems are the child tasks; links are posted as updates.
 
 Their string ids get a stable local number the first time they are seen; the work item keeps its own link.
+
+## Compare models
+
+**Compare models** runs one task with several engines and models and shows the results next to each other, so you can choose a model by evidence instead of by reputation. Start it from the page, or from the compare icon on any work item (the text of the work item becomes the task).
+
+| Task      | What each candidate does                                                                                                     |
+| --------- | ---------------------------------------------------------------------------------------------------------------------------- |
+| Implement | Codes the task in its own git checkout and branch of your repository. Nothing is pushed and no pull request is opened.        |
+| Investigate | Answers a question with read-only MCP servers (and your repository, if you pick one). API connections can take part.         |
+| Custom    | Gets any prompt in its own checkout.                                                                                          |
+
+Every candidate gets exactly the same text and works in a private clone, at the same commit, without a remote. A setup command (`npm ci`...) prepares the clone before its time starts. Agents that approve their own actions are switched to asking the app, which denies pushes and destructive commands. One that ends its turn before it reports to be finished is reminded; if that does not help it is **incomplete** and not ranked.
+
+**With and without a framework.** Each candidate can work with [Spec Kit](https://github.com/github/spec-kit), [OpenSpec](https://github.com/Fission-AI/OpenSpec) (both at a pinned version) or a framework of your own: a setup command, the steps to send, and its files. Add the same model with and without it, and the framework is the only difference. Its documents are left out of the diff and hidden from the judge; time, tokens and cost are recorded for each step.
+
+**What decides**, from the most to the least reliable:
+
+1. **Facts.** Checks run by the app on a clean copy of what was committed: your check command (also on the unchanged code, so failures that were there before show), a hidden acceptance test the candidates never see, whether a candidate's own tests fail on the original code, and integrity notes (edited tests, changed configuration, skipped checks).
+2. **The judge.** Three independent passes, each with new letters in a new order; the median counts. The judge reports findings and the app computes the scores from them (10, minus 6 for a blocker, 3 for a major and 1 for a minor finding per criterion). A finding needs a literal quote: one that does not exist in the result, or that is outside the task, is thrown out. Facts limit the scores: correctness is at most 3 when the check fails. The overall score is the weakest criterion, not the average, and nothing that fails its checks can win.
+3. **Confidence.** High, medium or low, with every reason: nothing executed, unfinished candidates, a small judge or one that is also a candidate, passes that disagree, fewer than three runs of each, or a difference too small to tell apart. Use **Runs of each** to see how much a model varies.
+
+**What is recorded for each candidate**, as it happens, in the database and in `compare/<comparison>/<candidate>/events.jsonl` of the data volume: tokens (with cache) and cost as the engine reports them, checked against Claude Code's own session log where there is one; the exact model behind an alias; the time of the model apart from the tools it waited for; tool calls, denied permissions, files, lines and a complexity heuristic of the code that ships. An engine that reports no cost shows none, or an estimate from a price you enter (an upper bound: cached input is priced in full).
+
+The scoreboard combines these with weights you set (presets: balanced, quality first, lowest cost, fastest). Cost, speed and simplicity are in proportion: twice the cost scores half. Results within 5 points are called a tie. A candidate that cannot be scored on something (no cost reported, no tests) is judged on the rest, not on zero. The report exports as Markdown.
+
+**Your machine is protected.** Agents compile and run tests, so too many at once can freeze a PC or get the container killed. Before anything starts the app reads the machine (cores and memory, the limits of the container, CPU load, GPU) and tells you whether the candidates fit:
+
+- **ok**: they fit with room to spare. **warn**: they fit in memory but would slow the machine; you must confirm. **block**: memory would run out; the app refuses and suggests running them one after another or a few at a time.
+- You choose how to run them: automatically (as many as fit), all in parallel, one after another, or a number at the same time. Candidates on the same local model server (Ollama, LM Studio) always run one at a time.
+- A candidate only starts when the memory it needs is really free, counting what the ones that just started have not used yet; with the CPU saturated, the next one waits for the one before it. This holds even when you confirmed a strained run.
+- **Machine limits** sets your own cap on agents at once and how much memory and CPU stay free for everything else.
+
+Check, setup and framework commands run with the permissions of the app, so only use commands you would run yourself. Candidates share one machine and one user account: they are kept apart by private clones, not by a sandbox.
+
+The memory and CPU a candidate needs are estimates for a typical coding agent (about 1.4 GB and one core to implement, 0.8 GB to investigate). Run Docker with enough memory (see Requirements), as the container's own limits are what the planner sees.
 
 ## Team chat
 
@@ -139,6 +175,7 @@ flowchart LR
 - `server/trackers`: the `Tracker` interface and one adapter per provider; add a provider by implementing it and registering it in `trackers/index.ts`.
 - `server/mcp`: catalog, gateway, read-only policy, OAuth, upstream connections.
 - `server/runs`, `server/flows`, `server/monitoring`, `server/deploy`: the features above.
+- `server/compare`: model comparison: capacity planner (`capacity.ts`), scheduler and judge (`service.ts`), per-candidate recorder and event log, diff and complexity analysis.
 - `assets/agents`, `assets/skills`: bundled agent and skill files, seeded into the agents' home on first start.
 
 ## Development

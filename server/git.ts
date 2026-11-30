@@ -114,7 +114,7 @@ export async function ensureHostCheckout(repo: RepoConfig, branch: string): Prom
   return { dir, base, note: await syncBranch(dir, base) };
 }
 
-async function git(args: string[], cwd?: string, timeoutMs = 600_000): Promise<string> {
+export async function git(args: string[], cwd?: string, timeoutMs = 600_000): Promise<string> {
   const r = await execText('git', args, { cwd, timeoutMs, env: { ...process.env, GIT_TERMINAL_PROMPT: '0' } });
   if (r.code !== 0) {
     throw new Error(`git ${args[0]} failed: ${(r.stderr || r.stdout).trim().slice(-1500)}`);

@@ -48,6 +48,10 @@ export const paths = {
   repos: path.join(dataDir, 'repos'),
   worktrees: path.join(dataDir, 'worktrees'),
   workspace: path.join(dataDir, 'workspace'),
+  /** Per candidate of a model comparison: event log, patch, answer and verification output. */
+  compare: path.join(dataDir, 'compare'),
+  /** Private clones of the candidates and the clean copies they are checked in. */
+  compareWork: path.join(dataDir, 'compare-work'),
   krb5Conf: path.join(dataDir, 'krb5', 'krb5.conf'),
   krb5Cache: path.join(dataDir, 'krb5', 'krb5cc'),
   web: path.join(appRoot, 'dist', 'web'),

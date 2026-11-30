@@ -4,7 +4,7 @@ import type { RunOwner } from '../worker.js';
 import { ToolConsole } from './live.js';
 import { type ToolActivity, applyToolUpdate, describeActivity } from './toolActivity.js';
 
-export type RunKind = 'chat' | 'implement' | 'subtask' | 'test' | 'automation' | 'monitoring' | 'fix' | 'autopilot' | 'publish';
+export type RunKind = 'chat' | 'implement' | 'subtask' | 'test' | 'automation' | 'monitoring' | 'fix' | 'autopilot' | 'publish' | 'compare';
 /** container = agent in its own checkout (host folder when mounted, else a worktree in the data volume); local = same, always in your mounted folder; vscode = prepared for you to run in VS Code. */
 export type ImplementMode = 'container' | 'local' | 'vscode';
 export type RunStatus =
@@ -75,6 +75,8 @@ export interface RunMeta {
   findings?: TestFinding[];
   summary?: string;
   automationId?: string;
+  /** Model comparison this run is a candidate (or the judge) of. */
+  comparison?: { id: string; candidateId?: string; role: 'candidate' | 'judge' };
   monitoringReportId?: string;
   findingId?: string;
   progress?: { text: string; done?: number; total?: number };

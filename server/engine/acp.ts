@@ -1,7 +1,7 @@
 import { type ChildProcess, execFile, spawn } from 'node:child_process';
 import { Readable, Writable } from 'node:stream';
 import * as acp from '@agentclientprotocol/sdk';
-import type { PermissionCall, PromptImage, SessionEvent } from './types.js';
+import type { PermissionCall, PromptImage, SessionEvent, UsageReport } from './types.js';
 
 export type AcpMcpServer = { type: 'http'; name: string; url: string; headers: { name: string; value: string }[] };
 
@@ -30,6 +30,9 @@ export interface AcpSessionOptions {
   onEvent: (event: SessionEvent) => void;
   onPermission: (call: PermissionCall) => Promise<boolean>;
   onLog?: (line: string) => void;
+  onUsage?: (usage: UsageReport) => void;
+  /** Leave the agent's self-approving mode, so that its actions go through onPermission. */
+  askPermission?: boolean;
 }
 
 /** JSON-RPC error code of ACP's "authentication required". */
@@ -73,7 +76,8 @@ function thoughtLevel(options: acp.SessionConfigOption[] | null | undefined): { 
 export class AcpSession {
   private proc?: ChildProcess;
   private connection?: acp.ClientSideConnection;
-  private sessionId?: string;
+  /** Id of the ACP session, once started. */
+  sessionId?: string;
   private exitError?: string;
   /** Models the CLI offers, as reported when the session starts. */
   availableModels: { modelId: string; name: string; description?: string | null; _meta?: Record<string, unknown> | null }[] = [];
@@ -133,6 +137,9 @@ export class AcpSession {
       this.currentModelId = choices.current;
     }
     await this.selectModel();
+    if (this.options.askPermission) {
+      await this.leaveAutoMode(session.modes);
+    }
     if (this.options.reasoningEffort) {
       await this.configure({ effort: this.options.reasoningEffort }).catch((e: unknown) =>
         this.options.onLog?.(`Could not set the reasoning effort ${this.options.reasoningEffort}: ${e instanceof Error ? e.message : String(e)}`),
@@ -155,6 +162,20 @@ export class AcpSession {
       this.currentModelId = wanted;
     } catch (e) {
       this.options.onLog?.(`Could not select model ${wanted}: ${e instanceof Error ? e.message : String(e)}`);
+    }
+  }
+
+  /** Throws when the mode cannot be changed: the caller relies on the app's permission policy being asked. */
+  private async leaveAutoMode(modes: acp.NewSessionResponse['modes']): Promise<void> {
+    const option = this.configOptions.find((o) => o.category === 'mode' || o.id === 'mode');
+    const current = option?.type === 'select' ? option.currentValue : modes?.currentModeId;
+    if (!current || !['auto', 'acceptEdits', 'bypassPermissions', 'dontAsk'].includes(current)) {
+      return;
+    }
+    if (option) {
+      await this.setOption(option.id, 'default');
+    } else {
+      await this.connection!.setSessionMode({ sessionId: this.sessionId!, modeId: 'default' });
     }
   }
 
@@ -230,6 +251,21 @@ export class AcpSession {
       prompt.push({ type: 'text', text: files ? `${text}\n\nImages attached by the user:\n${files}` : text });
     }
     const result = await this.connection.prompt({ sessionId: this.sessionId, prompt });
+    const u = result.usage;
+    if (u) {
+      const n = (v: number | null | undefined): number | undefined => (typeof v === 'number' && Number.isFinite(v) ? v : undefined);
+      const cached = (n(u.cachedReadTokens) ?? 0) + (n(u.cachedWriteTokens) ?? 0);
+      // Agents differ: for some the input includes what came from the cache. Their own total tells which.
+      const includesCache = cached > 0 && u.inputTokens >= cached && u.totalTokens === u.inputTokens + u.outputTokens;
+      this.options.onUsage?.({
+        inputTokens: includesCache ? u.inputTokens - cached : n(u.inputTokens),
+        outputTokens: n(u.outputTokens),
+        reasoningTokens: n(u.thoughtTokens),
+        cacheReadTokens: n(u.cachedReadTokens),
+        cacheWriteTokens: n(u.cachedWriteTokens),
+        model: this.currentModelId,
+      });
+    }
     return result.stopReason;
   }
 
@@ -319,6 +355,14 @@ export class AcpSession {
               rawInput: u.rawInput,
               rawOutput: u.rawOutput,
               content: u.content ?? undefined,
+            });
+            break;
+          case 'usage_update':
+            // The cost is cumulative for the session; the context numbers show how full the window is.
+            this.options.onUsage?.({
+              contextUsed: u.used,
+              contextSize: u.size,
+              cost: u.cost ? { amount: u.cost.amount, currency: u.cost.currency } : undefined,
             });
             break;
           default:

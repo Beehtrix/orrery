@@ -49,6 +49,24 @@ export interface ReviewResult {
   findings: ReviewFinding[];
 }
 
+/** Token consumption and cost an engine reports for one prompt turn (a delta, not a running total), or a cumulative cost. */
+export interface UsageReport {
+  inputTokens?: number;
+  outputTokens?: number;
+  cacheReadTokens?: number;
+  cacheWriteTokens?: number;
+  reasoningTokens?: number;
+  /** Cumulative cost of the engine session so far, as the engine itself reports it (ACP agents). */
+  cost?: { amount: number; currency: string };
+  /** Cost of this one call, as the endpoint reports it (OpenRouter). */
+  costDelta?: { amount: number; currency: string };
+  /** The model that answered, when the engine says. */
+  model?: string;
+  /** Tokens in the context window after the turn, and its size. */
+  contextUsed?: number;
+  contextSize?: number;
+}
+
 export interface EngineSessionOptions {
   runId: string;
   cwd: string;
@@ -70,6 +88,12 @@ export interface EngineSessionOptions {
   /** Resolves true to allow. */
   onPermission(call: PermissionCall): Promise<boolean>;
   onLog(line: string): void;
+  /** Called after each prompt turn with what it consumed, for the engines that report it. */
+  onUsage?(usage: UsageReport): void;
+  /** Process environment changes for this session; undefined removes a variable. */
+  env?: Record<string, string | undefined>;
+  /** Make the agent ask the app before it acts, when it would otherwise decide by itself (Claude Code starts in its "auto" mode). */
+  askPermission?: boolean;
 }
 
 /** An image pasted by the user, with the file it was saved to. */
@@ -83,6 +107,8 @@ export interface EngineSession {
   /** Model and reasoning effort in use once started, when the engine reports them. */
   readonly model?: string;
   readonly effort?: string;
+  /** Id of the session in the engine itself, when it has one (used to find the engine's own usage records). */
+  readonly sessionId?: string;
   start(): Promise<void>;
   /** Changes the model or reasoning effort without a new session, when the engine can. */
   configure?(change: { model?: string; effort?: string }): Promise<boolean>;

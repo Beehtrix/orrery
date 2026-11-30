@@ -122,7 +122,7 @@ export interface RunMeta {
 
 export interface RunSnapshot {
   id: string;
-  kind: 'chat' | 'implement' | 'subtask' | 'test' | 'automation' | 'monitoring' | 'fix' | 'autopilot' | 'publish';
+  kind: 'chat' | 'implement' | 'subtask' | 'test' | 'automation' | 'monitoring' | 'fix' | 'autopilot' | 'publish' | 'compare';
   title: string;
   status: string;
   meta: RunMeta;

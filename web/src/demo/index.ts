@@ -12,6 +12,7 @@ import './fixtures/automations';
 import './fixtures/rabbitmq';
 import './fixtures/config';
 import './fixtures/e2e';
+import './fixtures/compare';
 import { dispatch, DemoHttpError } from './router';
 import { clone, sleep } from './util';
 
