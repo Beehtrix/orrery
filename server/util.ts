@@ -59,7 +59,10 @@ export function escapeHtml(s: string): string {
 }
 
 export function clip(text: string, max: number): string {
-  return text.length > max ? `${text.slice(0, max)}...` : text;
+  if (text.length <= max) return text;
+  if (max <= 0) return '';
+  if (max <= 3) return '.'.repeat(max);
+  return `${text.slice(0, max - 3)}...`;
 }
 
 export function errorMessage(e: unknown): string {
